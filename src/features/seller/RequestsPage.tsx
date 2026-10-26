@@ -1,0 +1,79 @@
+import { useState } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { PackageSearch } from "lucide-react";
+import { Card } from "@/components/ui/Card";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Button } from "@/components/ui/Button";
+import { ordersRepository } from "@/lib/repositories";
+import { money } from "@/lib/format";
+import { pushToast } from "@/lib/toast-store";
+import { useRealtimeOrders } from "@/lib/realtime/hooks";
+
+function DeclineRow({ requestId, onDone }: { requestId: string; onDone: () => void }) {
+  const [reason, setReason] = useState("");
+  const qc = useQueryClient();
+  const decline = useMutation({
+    mutationFn: () => ordersRepository.decline(requestId, reason),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["requests"] }); pushToast("info", "Request declined."); onDone(); },
+    onError: (e: Error) => pushToast("error", e.message),
+  });
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2">
+      <input
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+        placeholder="Reason for declining (required)"
+        className="min-w-[200px] flex-1 rounded-control border border-border px-2.5 py-1.5 text-[13px]"
+      />
+      <Button variant="destructive" loading={decline.isPending} onClick={() => decline.mutate()}>Confirm decline</Button>
+      <Button variant="ghost" onClick={onDone}>Cancel</Button>
+    </div>
+  );
+}
+
+/** §"Command Model": accept/reject with explicit reasons when declining. */
+export function SellerRequestsPage() {
+  const [declining, setDeclining] = useState<string | null>(null);
+  const qc = useQueryClient();
+  const { data, isLoading } = useQuery({ queryKey: ["requests"], queryFn: () => ordersRepository.listRequests() });
+  useRealtimeOrders();
+
+  const accept = useMutation({
+    mutationFn: (id: string) => ordersRepository.accept(id),
+    onSuccess: (order) => {
+      qc.invalidateQueries({ queryKey: ["requests"] });
+      qc.invalidateQueries({ queryKey: ["orders"] });
+      pushToast("success", `Accepted — ${order.itemSummary}. The buyer can now deposit; you'll be notified.`);
+    },
+    onError: (e: Error) => pushToast("error", e.message),
+  });
+
+  return (
+    <div className="space-y-4">
+      <h1>Requests</h1>
+      {isLoading && <p className="text-[13.5px] text-body">Loading…</p>}
+      {data && data.length === 0 && <EmptyState icon={PackageSearch} title="No open requests" description="New buyer requests will appear here." />}
+      {data && data.length > 0 && (
+        <div className="space-y-2">
+          {data.map((r) => (
+            <Card key={r.id}>
+              <div className="mb-2 flex items-center justify-between">
+                <p className="font-medium">{r.itemSummary}</p>
+                <p className="font-medium">{money(r.total, r.currency)}</p>
+              </div>
+              <p className="mb-3 text-[13px] text-body">From {r.buyerName} · needed by {r.deliveryDeadline}</p>
+              {declining === r.id ? (
+                <DeclineRow requestId={r.id} onDone={() => setDeclining(null)} />
+              ) : (
+                <div className="flex gap-2">
+                  <Button variant="secondary" onClick={() => setDeclining(r.id)}>Decline</Button>
+                  <Button loading={accept.isPending} onClick={() => accept.mutate(r.id)}>Accept order</Button>
+                </div>
+              )}
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,83 @@
+import { supabase } from "@/lib/supabase";
+import { isProductionMode } from "@/lib/app-mode";
+import { RepositoryError, notConfiguredError } from "./errors";
+import * as mockDb from "@/lib/mock-db";
+import { maskAccount, type PayoutProfileInput, type PayoutVerification } from "@/lib/withdrawal";
+
+/** Minor units (kobo/cents) everywhere — formatting to major units happens only at the edge, in the UI. */
+export interface WalletBalancesView { availableMinor: number; reservedMinor: number; pendingMinor: number; withdrawnMinor: number }
+export interface WalletActivityItem { id: string; at: string; type: string; direction: "in" | "out"; amountMinor: number; currency: string; orderId: string | null }
+export interface PayoutAccount { id: string; accountHolderName: string; bankName: string; masked: string; currency: string; country: string; verificationStatus: PayoutVerification; isDefault: boolean }
+export type WithdrawalResult = { ok: true } | { ok: false; code: string; message: string };
+
+function client() { if (!supabase) throw notConfiguredError("Supabase"); return supabase; }
+
+export const walletRepository = {
+  async get(currency = "NGN"): Promise<{ balances: WalletBalancesView; activity: WalletActivityItem[] }> {
+    if (!isProductionMode) {
+      const w = await mockDb.getWallet(currency);
+      return { balances: { availableMinor: w.balances.availableMinor, reservedMinor: w.balances.reservedMinor, pendingMinor: w.balances.pendingMinor, withdrawnMinor: w.balances.withdrawnMinor }, activity: w.activity };
+    }
+    const db = client();
+    const [{ data: bal, error: e1 }, { data: led, error: e2 }] = await Promise.all([
+      db.from("wallet_balances").select("*").eq("currency", currency).maybeSingle(),
+      // Only the available-account side of each transfer is "my money moving" (RLS already limits rows to the caller).
+      db.from("financial_ledger").select("id, created_at, entry_type, direction, amount_minor, currency, order_id, account").like("account", "user_available:%").eq("currency", currency).eq("status", "posted").order("created_at", { ascending: false }).limit(30),
+    ]);
+    if (e1 || e2) throw new RepositoryError((e1 ?? e2)!.message, "network");
+    // deno-lint-ignore no-explicit-any
+    const activity = (led ?? []).map((r: any) => ({ id: r.id, at: r.created_at, type: r.entry_type, direction: (r.direction === "credit" ? "in" : "out") as "in" | "out", amountMinor: Number(r.amount_minor), currency: r.currency, orderId: r.order_id }));
+    return { balances: { availableMinor: Number(bal?.available_minor ?? 0), reservedMinor: Number(bal?.reserved_minor ?? 0), pendingMinor: Number(bal?.pending_minor ?? 0), withdrawnMinor: Number(bal?.withdrawn_minor ?? 0) }, activity };
+  },
+
+  async listPayoutAccounts(): Promise<PayoutAccount[]> {
+    if (!isProductionMode) return (await mockDb.listPayoutProfiles()).map((p) => ({ id: p.id, accountHolderName: p.accountHolderName, bankName: p.bankName, masked: p.masked, currency: p.currency, country: p.country, verificationStatus: p.verificationStatus, isDefault: p.isDefault }));
+    const { data, error } = await client().from("payout_profiles").select("*").order("created_at", { ascending: true });
+    if (error) throw new RepositoryError(error.message, "network");
+    // deno-lint-ignore no-explicit-any
+    return (data ?? []).map((r: any) => ({ id: r.id, accountHolderName: r.account_holder_name, bankName: r.bank_name, masked: maskAccount(r.account_identifier), currency: r.currency, country: r.country, verificationStatus: r.verification_status, isDefault: r.is_default }));
+  },
+
+  /** The payment provider's banks (name + code). Empty when bank payouts aren't available — the form then falls back to a typed bank name. */
+  async listBanks(): Promise<{ name: string; code: string }[]> {
+    if (!isProductionMode) return [];
+    const { data, error } = await client().functions.invoke("payout-banks", { body: {} });
+    if (error) return [];
+    return (data?.banks ?? []) as { name: string; code: string }[];
+  },
+
+  /** New accounts start unverified — only TES operations can verify one (a database trigger enforces it). */
+  async addPayoutAccount(input: PayoutProfileInput): Promise<void> {
+    if (!isProductionMode) { await mockDb.addPayoutProfile(input); return; }
+    const db = client();
+    const { data: auth } = await db.auth.getUser();
+    if (!auth.user) throw new RepositoryError("Sign in to add a payout account.", "auth");
+    const { error } = await db.from("payout_profiles").insert({ user_id: auth.user.id, account_holder_name: input.accountHolderName.trim(), bank_name: input.bankName.trim(), account_identifier: input.accountIdentifier.replace(/[\s-]/g, ""), currency: input.currency, country: input.country, bank_code: input.bankCode ?? null });
+    if (error) throw new RepositoryError(error.message, "validation");
+  },
+
+  /** Production: start a real top-up. Returns the provider's checkout URL. Nothing is credited until the provider's signed webhook is verified server-side. */
+  async startTopUp(amountMinor: number, callbackUrl: string): Promise<{ authorizationUrl: string }> {
+    if (!isProductionMode) throw new RepositoryError("Use “Add test funds” in demo mode.", "validation");
+    const { data, error } = await client().functions.invoke("initiate-topup", { body: { amountMinor, currency: "NGN", callbackUrl } });
+    if (error) { let msg = error.message; try { msg = (await (error as unknown as { context: Response }).context.json()).error ?? msg; } catch { /* keep generic */ } throw new RepositoryError(msg, "business"); }
+    return { authorizationUrl: data.authorizationUrl };
+  },
+
+  /** DEMO ONLY — stands in for a payment rail. No top-up command exists on the server yet, so production never offers this. */
+  async demoTopUp(amountMinor: number, currency: string): Promise<void> { if (!isProductionMode) await mockDb.demoTopUp(amountMinor, currency); },
+
+  /** DEMO ONLY — stands in for TES operations. Does nothing in production (accounts can't be self-verified). */
+  async demoVerify(profileId: string): Promise<void> { if (!isProductionMode) await mockDb.demoVerifyPayoutProfile(profileId); },
+
+  /** Returns the refusal reason instead of throwing, so the UI can show it plainly. Never reports success it can't back up. */
+  async requestWithdrawal(input: { amountMinor: number; currency: string; payoutProfileId: string }): Promise<WithdrawalResult> {
+    if (!isProductionMode) { const d = await mockDb.requestWithdrawal(input); return d.ok ? { ok: true } : { ok: false, code: d.code, message: d.message }; }
+    const { data, error } = await client().functions.invoke("request-withdrawal", { body: { ...input, idempotencyKey: crypto.randomUUID() } });
+    if (error) {
+      // supabase-js hides the JSON body of a 409 inside error.context — the refusal reason is in there.
+      try { const body = await (error as unknown as { context: Response }).context.json(); return { ok: false, code: body.code ?? "error", message: body.error ?? error.message }; } catch { return { ok: false, code: "error", message: error.message }; }
+    }
+    return data?.ok ? { ok: true } : { ok: false, code: data?.code ?? "error", message: data?.error ?? "The withdrawal could not be requested." };
+  },
+};

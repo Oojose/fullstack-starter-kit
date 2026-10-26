@@ -8,3 +8,6 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+- The app's screens use `@/lib/router-compat` (react-router-style API on top of TanStack Router) rendered client-only from `src/routes/index.tsx` and `src/routes/$.tsx`; keeps the imported route table intact without react-router-dom.
+- Pure business rules shared with the original edge functions live in `src/shared/`; the original edge functions, migrations and docs are kept under `reference/` for reference only.
