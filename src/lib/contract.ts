@@ -3,7 +3,7 @@
 export {
   isInspectionActive, recordInspectionAgreement, withdrawInspectionAgreement, contractSettlementClause, decideOnReceipt,
   canRaiseDispute, evaluateRelease, INSPECTION_HOURS, isWindowOpen, type InspectionAgreement, type ReleaseReason,
-} from "../../supabase/functions/_shared/inspection";
-export { allocateContract } from "../../supabase/functions/_shared/allocation";
-export { feeShares, feeShareStatus, assertFeeShareSettled } from "../../supabase/functions/_shared/feeShare";
-export { SELECTION_MODES, planSelection, afterBuyerDecision, canReassign, type SelectionMode } from "../../supabase/functions/_shared/deliverySelection";
+} from "@/shared/inspection";
+export { allocateContract } from "@/shared/allocation";
+export { feeShares, feeShareStatus, assertFeeShareSettled } from "@/shared/feeShare";
+export { SELECTION_MODES, planSelection, afterBuyerDecision, canReassign, type SelectionMode } from "@/shared/deliverySelection";
