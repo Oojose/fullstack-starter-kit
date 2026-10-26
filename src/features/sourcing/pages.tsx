@@ -1,0 +1,364 @@
+import { useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ShoppingBasket } from "lucide-react";
+import { Card } from "@/components/ui/Card";
+import { Button } from "@/components/ui/Button";
+import { StatusBadge, type StatusTone } from "@/components/ui/StatusBadge";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { ErrorState } from "@/components/ui/ErrorState";
+import { sourcingRepository, walletRepository, sourcerRepository } from "@/lib/repositories";
+import { DEFAULT_CATEGORY_SCHEMAS, getCategorySchema, visibleFields, validateCategoryAttributes, SEED_MARKETS, SOURCING_LABEL, type SourcingStatus } from "@/lib/sourcing";
+import { useRole } from "@/app/RoleContext";
+import { isProductionMode } from "@/lib/app-mode";
+import { money } from "@/lib/format";
+import { MoneyBreakdown } from "@/components/ui/MoneyBreakdown";
+import { sourcingBreakdown, sourcingStage } from "@/lib/breakdown";
+import { pushToast } from "@/lib/toast-store";
+import { LocationPicker, type PickedLocation } from "@/components/ui/LocationPicker";
+import { DisputeThread } from "@/features/orders/DisputeThread";
+import { mergeTimeline, OUTCOME_LABEL, ACK_LABEL, type VerificationOutcome, type ClientAck } from "@/lib/collaboration";
+import { useRealtimeSourcing } from "@/lib/realtime/hooks";
+import { EvidencePicker, EvidenceList, VerificationSection, MessagesPanel } from "./Collaboration";
+import type { EvidenceItem } from "@/lib/repositories";
+import { routeBase } from "@/app/nav";
+
+const CCY = "NGN";
+const major = (m: number) => m / 100;
+const toneFor = (s: SourcingStatus): StatusTone =>
+  ["SETTLED", "CLOSED", "FUNDED", "RESOLVED"].includes(s) ? "success" : ["REJECTED", "CANCELLED", "EXPIRED", "DISPUTED", "PROCUREMENT_FAILED", "DELIVERY_FAILED", "REFUNDED"].includes(s) ? "danger" : ["QUOTE_READY", "CLIENT_APPROVAL_REQUIRED", "SOURCER_OFFERED"].includes(s) ? "warning" : "info";
+const inputCls = "min-h-10 w-full rounded-control border border-border px-3 text-[13.5px]";
+
+// ------------------------------------------------------------------ list
+export function SourcingListPage() {
+  useRealtimeSourcing();
+  const { role } = useRole();
+  const navigate = useNavigate();
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["sourcing"], queryFn: () => sourcingRepository.list() });
+  if (isLoading) return <div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-16" />)}</div>;
+  if (isError) return <ErrorState message="Sourcing requests couldn't load." onRetry={() => refetch()} />;
+  const isSourcer = role === "sourcer";
+  const waiting = (data?.requests ?? []).filter((r) => data!.offeredToMe.includes(r.id));
+  const rest = (data?.requests ?? []).filter((r) => !data!.offeredToMe.includes(r.id));
+  const row = (r: (typeof rest)[number]) => (
+    <li key={r.id}><Link to={`/${routeBase(role)}/sourcing/${r.id}`} className="block"><Card className="flex items-center justify-between gap-3 hover:bg-canvas">
+      <div className="min-w-0"><p className="truncate text-[13.5px] font-medium">{r.productType} · {r.quantity}{r.unit ? ` ${r.unit}` : ""}</p><p className="text-[12.5px] text-body">{r.marketName ?? "Any market"} · budget {money(major(r.budgetMinor), r.currency)}{isSourcer ? ` · for ${r.clientName}` : ""}</p></div>
+      <StatusBadge tone={toneFor(r.status)}>{SOURCING_LABEL[r.status]}</StatusBadge>
+    </Card></Link></li>
+  );
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1>{isSourcer ? "Sourcing requests" : "Sourcing"}</h1>
+        {!isSourcer && <Link to={`/${routeBase(role)}/sourcing/new`} className="inline-flex min-h-10 items-center rounded-control bg-primary px-3.5 text-[13.5px] font-medium text-white hover:bg-primary-hover">Request a Sourcer</Link>}
+      </div>
+      {!isSourcer && <p className="text-[13px] text-body">A Sourcer buys goods in a market for you. Your budget is held (not spent) while you wait; you approve the final price before any money moves to escrow.</p>}
+      {waiting.length > 0 && <section aria-label="Waiting for your reply" className="space-y-2"><h2>Waiting for your reply</h2><ul className="space-y-2">{waiting.map(row)}</ul></section>}
+      {rest.length === 0 && waiting.length === 0
+        ? <EmptyState icon={ShoppingBasket} title={isSourcer ? "No requests yet" : "No sourcing requests yet"} description={isSourcer ? "Requests matched to you appear here and in your inbox." : "Ask a Sourcer to find and buy something in a market for you."} actionLabel={isSourcer ? undefined : "Request a Sourcer"} onAction={isSourcer ? undefined : () => navigate(`/${routeBase(role)}/sourcing/new`)} />
+        : rest.length > 0 && <section aria-label="Requests" className="space-y-2">{waiting.length > 0 && <h2>All requests</h2>}<ul className="space-y-2">{rest.map(row)}</ul></section>}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ new request
+export function NewSourcingPage() {
+  const { role } = useRole();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const schemasQ = useQuery({ queryKey: ["category-schemas"], queryFn: () => sourcerRepository.listCategorySchemas() });
+  const schemas = schemasQ.data ?? DEFAULT_CATEGORY_SCHEMAS;
+  const [category, setCategory] = useState("");
+  const [attrs, setAttrs] = useState<Record<string, string | boolean>>({});
+  const [productType, setProductType] = useState("");
+  const [quantity, setQuantity] = useState(1);
+  const [unit, setUnit] = useState("");
+  const [marketId, setMarketId] = useState("");
+  const [place, setPlace] = useState<PickedLocation | null>(null);
+  const [budget, setBudget] = useState("");
+  const [requiredBy, setRequiredBy] = useState("");
+  const [bargaining, setBargaining] = useState<"sourcer" | "client" | "both">("sourcer");
+  const [instructions, setInstructions] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const wallet = useQuery({ queryKey: ["wallet", CCY], queryFn: () => walletRepository.get(CCY) });
+  const schema = getCategorySchema(category || schemas[0]!.id, schemas);
+  const fields = visibleFields(schema, attrs);
+  const budgetMinor = Math.round(Number(budget) * 100);
+  const available = wallet.data?.balances.availableMinor ?? 0;
+  const short = budgetMinor > 0 && available < budgetMinor;
+
+  const create = useMutation({
+    mutationFn: () => sourcingRepository.create({ category: schema.id, productType, quantity, unit: unit || undefined, attributes: attrs, marketId: marketId || null, location: place?.latitude != null && place.longitude != null ? { text: place.label, lat: place.latitude, lng: place.longitude } : null, currency: CCY, maxBudget: Number(budget), requiredBy: requiredBy || null, bargainingMode: bargaining, instructions }),
+    onSuccess: (r) => { qc.invalidateQueries({ queryKey: ["sourcing"] }); qc.invalidateQueries({ queryKey: ["wallet"] }); pushToast("success", r.sourcersMatched ? "Request sent to a Sourcer. Your budget is held until you approve a quote." : "Request created."); navigate(`/${routeBase(role)}/sourcing/${r.requestId}`); },
+    onError: (e: Error) => pushToast("error", e.message),
+  });
+  const submit = () => {
+    const v = validateCategoryAttributes(schema, attrs); setErrors(v.errors);
+    if (!v.ok) return;
+    if (!productType.trim()) return setErrors({ product: "Say what you want bought." });
+    if (!(budgetMinor > 0)) return setErrors({ budget: "Enter the most you're prepared to spend." });
+    setErrors({}); create.mutate();
+  };
+  const err = (k: string) => errors[k] && <p role="alert" className="mt-0.5 text-[12px] text-danger">{errors[k]}</p>;
+
+  return (
+    <div className="max-w-2xl space-y-4">
+      <Link to={`/${routeBase(role)}/sourcing`} className="text-[13px] text-primary hover:underline">← Sourcing</Link>
+      <h1>Request a Sourcer</h1>
+      <Card className="space-y-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div><label htmlFor="cat" className="mb-1 block text-[13px] font-medium">Category</label>
+            <select id="cat" className={inputCls} value={schema.id} onChange={(e) => { setCategory(e.target.value); setAttrs({}); setErrors({}); }}>{schemas.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select></div>
+          <div><label htmlFor="prod" className="mb-1 block text-[13px] font-medium">What do you want bought?</label><input id="prod" className={inputCls} value={productType} onChange={(e) => setProductType(e.target.value)} placeholder="e.g. Lenovo ThinkPad T14" />{err("product")}</div>
+          <div className="grid grid-cols-2 gap-3">
+            <div><label htmlFor="qty" className="mb-1 block text-[13px] font-medium">Quantity</label><input id="qty" type="number" min={1} className={inputCls} value={quantity} onChange={(e) => setQuantity(Number(e.target.value))} /></div>
+            <div><label htmlFor="unit" className="mb-1 block text-[13px] font-medium">Unit (optional)</label><input id="unit" className={inputCls} value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="kg, crate…" /></div>
+          </div>
+          <div><label htmlFor="mkt" className="mb-1 block text-[13px] font-medium">Market</label>
+            <select id="mkt" className={inputCls} value={marketId} onChange={(e) => setMarketId(e.target.value)}><option value="">Any (let TES match)</option>{SEED_MARKETS.filter((m) => m.country === "NG").map((m) => <option key={m.id} value={m.id}>{m.name} — {m.city}</option>)}</select></div>
+          {!marketId && <LocationPicker id="req-place" label="Where are you? (optional)" placeholder="Street, area or city" value={place} onChange={setPlace} hint="If you don't pick a market, we match you to the nearest one to this place." />}
+        </div>
+
+        <fieldset className="space-y-3 border-t border-border pt-3"><legend className="px-1 text-[13px] font-semibold">{schema.label} details</legend>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {fields.map((f) => (
+              <div key={f.key} className={f.type === "textarea" ? "sm:col-span-2" : ""}>
+                {f.type === "boolean"
+                  ? <label className="flex min-h-10 items-center gap-2 text-[13.5px]"><input type="checkbox" checked={Boolean(attrs[f.key])} onChange={(e) => setAttrs({ ...attrs, [f.key]: e.target.checked })} />{f.label}</label>
+                  : <><label htmlFor={`f-${f.key}`} className="mb-1 block text-[13px] font-medium">{f.label}{f.required && <span className="text-danger"> *</span>}{f.unit && <span className="font-normal text-body"> ({f.unit})</span>}</label>
+                    {f.type === "select" ? <select id={`f-${f.key}`} className={inputCls} value={String(attrs[f.key] ?? "")} onChange={(e) => setAttrs({ ...attrs, [f.key]: e.target.value })}><option value="">Choose…</option>{f.options?.map((o) => <option key={o} value={o}>{o}</option>)}</select>
+                      : f.type === "textarea" ? <textarea id={`f-${f.key}`} rows={2} className="w-full rounded-control border border-border px-3 py-2 text-[13.5px]" value={String(attrs[f.key] ?? "")} onChange={(e) => setAttrs({ ...attrs, [f.key]: e.target.value })} />
+                      : <input id={`f-${f.key}`} type={f.type === "number" ? "number" : "text"} className={inputCls} value={String(attrs[f.key] ?? "")} onChange={(e) => setAttrs({ ...attrs, [f.key]: e.target.value })} />}
+                    {f.help && <p className="mt-0.5 text-[11.5px] text-body">{f.help}</p>}</>}
+                {err(f.key)}
+              </div>
+            ))}
+          </div>
+        </fieldset>
+
+        <div className="grid gap-3 border-t border-border pt-3 sm:grid-cols-2">
+          <div><label htmlFor="budget" className="mb-1 block text-[13px] font-medium">Most you'll spend ({CCY})</label><input id="budget" type="number" min={0} className={inputCls} value={budget} onChange={(e) => setBudget(e.target.value)} />{err("budget")}
+            <p className="mt-0.5 text-[12px] text-body">Available in your wallet: <b>{money(major(available), CCY)}</b>. This amount is held while you wait and released if nothing is bought.</p></div>
+          <div><label htmlFor="by" className="mb-1 block text-[13px] font-medium">Needed by (optional)</label><input id="by" type="date" className={inputCls} value={requiredBy} onChange={(e) => setRequiredBy(e.target.value)} /></div>
+          <div className="sm:col-span-2" role="radiogroup" aria-label="Who negotiates the price">
+            <p className="mb-1 text-[13px] font-medium">Who negotiates the price?</p>
+            <div className="flex flex-wrap gap-2">{([["sourcer", "Let the Sourcer"], ["client", "I will"], ["both", "Either of us"]] as const).map(([v, l]) => <button key={v} type="button" role="radio" aria-checked={bargaining === v} onClick={() => setBargaining(v)} className={`min-h-10 rounded-full border px-3.5 text-[13px] font-medium ${bargaining === v ? "border-primary bg-primary-subtle text-primary" : "border-border bg-surface text-body hover:bg-canvas"}`}>{l}</button>)}</div>
+          </div>
+          <div className="sm:col-span-2"><label htmlFor="ins" className="mb-1 block text-[13px] font-medium">Instructions (optional)</label><textarea id="ins" rows={2} className="w-full rounded-control border border-border px-3 py-2 text-[13.5px]" value={instructions} onChange={(e) => setInstructions(e.target.value)} /></div>
+        </div>
+
+        {short && (
+          <p role="alert" className="rounded-control bg-warning-subtle px-3 py-2 text-[13px]">Your available funds don't cover this budget. {isProductionMode ? "Add money" : "Add test funds"} on your <Link to={`/${routeBase(role)}/wallet`} className="font-medium text-primary hover:underline">Wallet</Link> first.</p>
+        )}
+        <Button loading={create.isPending} disabled={short} onClick={submit}>Send request</Button>
+      </Card>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ detail
+function QuoteForm({ requestId, label }: { requestId: string; label: string }) {
+  const qc = useQueryClient();
+  const [f, setF] = useState({ goods: "", fee: "", delivery: "", note: "" });
+  const total = (Number(f.goods) || 0) + (Number(f.fee) || 0) + (Number(f.delivery) || 0);
+  const send = useMutation({
+    mutationFn: () => sourcingRepository.submitQuote({ requestId, goodsCostMinor: Math.round((Number(f.goods) || 0) * 100), sourcerFeeMinor: Math.round((Number(f.fee) || 0) * 100), deliveryFeeMinor: Math.round((Number(f.delivery) || 0) * 100), note: f.note || undefined }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["sourcing"] }); setF({ goods: "", fee: "", delivery: "", note: "" }); pushToast("success", "Quote sent."); },
+    onError: (e: Error) => pushToast("error", e.message),
+  });
+  const field = (k: "goods" | "fee" | "delivery", l: string) => <div><label htmlFor={`q-${k}`} className="mb-1 block text-[12.5px] font-medium">{l} ({CCY})</label><input id={`q-${k}`} type="number" min={0} className={inputCls} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></div>;
+  return (
+    <Card className="space-y-3">
+      <h2>{label}</h2>
+      <div className="grid gap-3 sm:grid-cols-3">{field("goods", "Cost of the goods")}{field("fee", "Sourcer fee")}{field("delivery", "Delivery")}</div>
+      <input aria-label="Note" className={inputCls} placeholder="Note (optional)" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
+      <p className="text-[13px]" aria-live="polite">Total the client pays: <b>{money(total, CCY)}</b></p>
+      <Button disabled={!(total > 0)} loading={send.isPending} onClick={() => send.mutate()}>Send quote</Button>
+    </Card>
+  );
+}
+
+const PAY_METHODS = [["cash", "Cash"], ["bank_transfer", "Bank transfer"], ["pos", "POS"], ["other", "Other"]] as const;
+
+/** Sourcer: record what was ACTUALLY paid to the market seller. It can't exceed the approved quote; any saving returns to the client. */
+function PurchaseForm({ requestId, quotedMinor, currency }: { requestId: string; quotedMinor: number; currency: string }) {
+  const qc = useQueryClient();
+  const [f, setF] = useState({ seller: "", amount: "", method: "cash", receipt: "", notes: "", phone: "", location: "" });
+  const [ev, setEv] = useState<EvidenceItem[]>([]);
+  const sellers = useQuery({ queryKey: ["external-sellers"], queryFn: () => sourcingRepository.listExternalSellers() });
+  const known = sellers.data?.find((x) => x.name.toLowerCase() === f.seller.trim().toLowerCase());
+  const [failing, setFailing] = useState(false);
+  const [reason, setReason] = useState("");
+  const amountMinor = Math.round(Number(f.amount) * 100);
+  const over = amountMinor > quotedMinor;
+  const done = () => { qc.invalidateQueries({ queryKey: ["sourcing"] }); };
+  const save = useMutation({ mutationFn: () => sourcingRepository.progress(requestId, "record_purchase", { sellerName: f.seller, amountMinor, paymentMethod: f.method, receiptNumber: f.receipt, notes: f.notes, evidence: ev, sellerPhone: f.phone, sellerLocation: f.location }), onSuccess: () => { done(); qc.invalidateQueries({ queryKey: ["external-sellers"] }); pushToast("success", "Purchase recorded."); }, onError: (e: Error) => pushToast("error", e.message) });
+  const fail = useMutation({ mutationFn: () => sourcingRepository.progress(requestId, "procurement_failed", { reason }), onSuccess: () => { done(); pushToast("success", "The client was refunded in full."); }, onError: (e: Error) => pushToast("error", e.message) });
+  return (
+    <Card className="space-y-3">
+      <h2>Record your purchase</h2>
+      <p className="text-[13px] text-body">Enter what you actually paid the market seller. The client approved up to {money(major(quotedMinor), currency)} — you're reimbursed what you really paid plus your fee, and any saving goes back to them.</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div><label htmlFor="p-seller" className="mb-1 block text-[12.5px] font-medium">Who did you buy from?</label><input id="p-seller" list="known-sellers" className={inputCls} value={f.seller} onChange={(e) => setF({ ...f, seller: e.target.value })} /><datalist id="known-sellers">{(sellers.data ?? []).map((x) => <option key={x.id} value={x.name} />)}</datalist>{known && <p className="mt-0.5 text-[12px] text-body">Saved seller{known.location ? ` · ${known.location}` : ""}</p>}</div>
+        <div><label htmlFor="p-amt" className="mb-1 block text-[12.5px] font-medium">Amount you paid ({currency})</label><input id="p-amt" type="number" min={0} className={inputCls} value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} />{over && <p role="alert" className="mt-0.5 text-[12px] text-danger">That's above the approved quote — ask the client for a revised quote first.</p>}</div>
+        <div><label htmlFor="p-method" className="mb-1 block text-[12.5px] font-medium">How did you pay?</label><select id="p-method" className={inputCls} value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>{PAY_METHODS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
+        <div><label htmlFor="p-rcpt" className="mb-1 block text-[12.5px] font-medium">Receipt number (optional)</label><input id="p-rcpt" className={inputCls} value={f.receipt} onChange={(e) => setF({ ...f, receipt: e.target.value })} /></div>
+      </div>
+      {!known && f.seller.trim() && <div className="grid gap-3 sm:grid-cols-2"><div><label htmlFor="p-loc" className="mb-1 block text-[12.5px] font-medium">Where is the stall? (optional)</label><input id="p-loc" className={inputCls} value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} /></div><div><label htmlFor="p-phone" className="mb-1 block text-[12.5px] font-medium">Their phone (optional)</label><input id="p-phone" inputMode="tel" className={inputCls} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></div></div>}
+      <div><p className="mb-1 text-[12.5px] font-medium">Proof of payment {f.method === "bank_transfer" || f.method === "pos" ? "(required)" : "(receipt photo, or a receipt number above)"}</p><EvidencePicker requestId={requestId} items={ev} onChange={setEv} kind={f.method === "bank_transfer" ? "bank_transfer_proof" : f.method === "pos" ? "pos_receipt" : f.method === "cash" ? "cash_receipt" : "receipt"} label="Attach receipt or transfer proof" max={6} /></div>
+      <div className="flex flex-wrap gap-2"><Button loading={save.isPending} disabled={!f.seller.trim() || !(f.amount !== "" && amountMinor >= 0) || over} onClick={() => save.mutate()}>Save purchase</Button><Button variant="ghost" onClick={() => setFailing((v) => !v)}>I couldn't buy it</Button></div>
+      {failing && <div className="space-y-2 rounded-control bg-warning-subtle p-3"><label htmlFor="p-why" className="block text-[13px] font-medium">Why couldn't you buy it? (the client is refunded in full)</label><input id="p-why" className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} /><Button variant="destructive" disabled={!reason.trim()} loading={fail.isPending} onClick={() => fail.mutate()}>Refund the client</Button></div>}
+    </Card>
+  );
+}
+
+const SOURCER_NEXT: Record<string, { action: "start_procurement" | "arrange_delivery" | "in_transit" | "mark_delivered"; label: string; hint: string }> = {
+  FUNDED: { action: "start_procurement", label: "Start buying", hint: "The money is in escrow. Go and buy the goods — you pay the market seller yourself." },
+  PURCHASED: { action: "arrange_delivery", label: "Arrange delivery", hint: "You've bought the goods. Now get them to the client." },
+  DELIVERY_PENDING: { action: "in_transit", label: "Mark as on the way", hint: "Tell the client the goods are on their way." },
+  IN_TRANSIT: { action: "mark_delivered", label: "Mark as delivered", hint: "The client confirms receipt — only then are you paid." },
+};
+
+function SourcerSteps({ r }: { r: { id: string; status: SourcingStatus; quotedGoodsMinor: number; currency: string } }) {
+  const qc = useQueryClient();
+  const next = SOURCER_NEXT[r.status];
+  const step = useMutation({ mutationFn: () => sourcingRepository.progress(r.id, next!.action), onSuccess: () => qc.invalidateQueries({ queryKey: ["sourcing"] }), onError: (e: Error) => pushToast("error", e.message) });
+  if (r.status === "PROCUREMENT_IN_PROGRESS") return <PurchaseForm requestId={r.id} quotedMinor={r.quotedGoodsMinor} currency={r.currency} />;
+  if (!next) return null;
+  return <Card className="space-y-2"><p className="text-[13px] text-body">{next.hint}</p><Button loading={step.isPending} onClick={() => step.mutate()}>{next.label}</Button></Card>;
+}
+
+/** Client: only YOUR confirmation releases the money — the Sourcer saying "delivered" never does. */
+function ReceiptPanel({ requestId, savingMinor, currency }: { requestId: string; savingMinor: number | null; currency: string }) {
+  const qc = useQueryClient();
+  const [reporting, setReporting] = useState(false);
+  const [reason, setReason] = useState("");
+  const confirm = useMutation({ mutationFn: () => sourcingRepository.confirmReceipt(requestId), onSuccess: (r) => { qc.invalidateQueries({ queryKey: ["sourcing"] }); qc.invalidateQueries({ queryKey: ["wallet"] }); pushToast("success", r.savingMinor > 0 ? `Receipt confirmed. ${money(major(r.savingMinor), currency)} came back to your wallet.` : "Receipt confirmed. Your Sourcer has been paid."); }, onError: (e: Error) => pushToast("error", e.message) });
+  const dispute = useMutation({ mutationFn: () => sourcingRepository.confirmReceipt(requestId, { dispute: true, reason }), onSuccess: () => { qc.invalidateQueries({ queryKey: ["sourcing"] }); pushToast("success", "Dispute opened. The funds are held."); }, onError: (e: Error) => pushToast("error", e.message) });
+  return (
+    <Card className="space-y-3">
+      <h2>Confirm you received your goods</h2>
+      <p className="text-[13px] text-body">Check the goods first. Confirming pays your Sourcer{savingMinor ? ` and returns ${money(major(savingMinor), currency)} that wasn't spent to your wallet` : ""}.</p>
+      {!reporting ? <div className="flex flex-wrap gap-2"><Button loading={confirm.isPending} onClick={() => confirm.mutate()}>I received it — release payment</Button><Button variant="destructive" onClick={() => setReporting(true)}>Report a problem</Button></div>
+        : <div className="space-y-2"><label htmlFor="r-why" className="block text-[13px] font-medium">What went wrong?</label><input id="r-why" className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} /><div className="flex gap-2"><Button variant="destructive" disabled={!reason.trim()} loading={dispute.isPending} onClick={() => dispute.mutate()}>Open dispute</Button><Button variant="ghost" onClick={() => setReporting(false)}>Back</Button></div></div>}
+    </Card>
+  );
+}
+
+/** §36: one ordered record of everything on the request — status changes, verification rounds and messages together. */
+function RequestTimeline({ requestId, events, verifications, canSeeMessages }: { requestId: string; events: { to: SourcingStatus; reason?: string | null; at: string }[]; verifications: { id: string; targetItem: string; outcome: string; clientAck: string; createdAt: string }[]; canSeeMessages: boolean }) {
+  const msgs = useQuery({ queryKey: ["sourcing-messages", requestId], queryFn: () => sourcingRepository.listMessages(requestId), enabled: canSeeMessages });
+  const items = mergeTimeline(
+    events.map((e) => ({ at: e.at, kind: "status" as const, actorId: null, text: `${SOURCING_LABEL[e.to]}${e.reason ? ` — ${e.reason}` : ""}` })),
+    verifications.map((v) => ({ at: v.createdAt, kind: "verification" as const, actorId: null, text: `Verification: ${v.targetItem} — ${OUTCOME_LABEL[v.outcome as VerificationOutcome] ?? v.outcome}${v.clientAck !== "pending" ? ` (client: ${ACK_LABEL[v.clientAck as ClientAck] ?? v.clientAck})` : ""}` })),
+    (msgs.data ?? []).map((m) => ({ at: m.createdAt, kind: "message" as const, actorId: m.senderId, text: `${m.senderName}: ${m.body.length > 140 ? `${m.body.slice(0, 139)}…` : m.body}` })),
+  );
+  return (
+    <section aria-label="History"><h2 className="mb-2">History</h2>
+      <ol className="space-y-1.5">{items.map((e, i) => <li key={i} className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-surface px-3 py-2 text-[13px]"><span><span className="mr-1.5 rounded-full bg-canvas px-2 py-0.5 text-[11.5px] text-body">{e.kind}</span>{e.text}</span><span className="text-body">{new Date(e.at).toLocaleString()}</span></li>)}</ol></section>
+  );
+}
+
+export function SourcingDetailPage() {
+  useRealtimeSourcing(useParams().requestId);
+  const { requestId } = useParams();
+  const { role, userId } = useRole();
+  const qc = useQueryClient();
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState("");
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["sourcing", requestId], queryFn: () => sourcingRepository.get(requestId!), enabled: Boolean(requestId) });
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["sourcing"] }); qc.invalidateQueries({ queryKey: ["wallet"] }); };
+  const respond = useMutation({ mutationFn: (d: "accept" | "reject") => sourcingRepository.respond(requestId!, d, reason), onSuccess: (_r, d) => { refresh(); setRejecting(false); pushToast("success", d === "accept" ? "You accepted this request." : "Request passed on."); }, onError: (e: Error) => pushToast("error", e.message) });
+  const schemasQ = useQuery({ queryKey: ["category-schemas"], queryFn: () => sourcerRepository.listCategorySchemas() });
+  const approve = useMutation({ mutationFn: (quoteId: string) => sourcingRepository.approveQuote(requestId!, quoteId), onSuccess: () => { refresh(); pushToast("success", "Quote approved. Your payment is now held in escrow."); }, onError: (e: Error) => pushToast("error", e.message) });
+
+  if (isLoading) return <Skeleton className="h-48" />;
+  if (isError) return <ErrorState message="This request couldn't load." onRetry={() => refetch()} />;
+  if (!data) return <EmptyState icon={ShoppingBasket} title="Request not found" description="It may not be available to you." />;
+  const { request: r, quotes, events, myOffer, verifications } = data;
+  const isClient = r.clientId === userId; const isMySourcing = r.sourcerId === userId;
+  const latest = quotes[quotes.length - 1];
+  const canQuote = ["SOURCER_ACCEPTED", "VERIFYING", "NEGOTIATING", "QUOTE_READY"].includes(r.status);
+  const sourcerMayQuote = isMySourcing && canQuote && r.bargainingMode !== "client";
+  const clientMayCounter = isClient && canQuote && r.bargainingMode !== "sourcer" && quotes.length > 0;
+  const clientMayProposeFirst = isClient && canQuote && r.bargainingMode === "client" && quotes.length === 0;
+  const clientMayApprove = isClient && ["QUOTE_READY", "CLIENT_APPROVAL_REQUIRED"].includes(r.status) && latest && !latest.accepted;
+  const schema = getCategorySchema(r.category, schemasQ.data ?? DEFAULT_CATEGORY_SCHEMAS);
+
+  return (
+    <div className="max-w-2xl space-y-4">
+      <Link to={`/${routeBase(role)}/sourcing`} className="text-[13px] text-primary hover:underline">← {role === "sourcer" ? "Requests" : "Sourcing"}</Link>
+      <div className="flex flex-wrap items-start justify-between gap-2"><h1>{r.productType}</h1><StatusBadge tone={toneFor(r.status)}>{SOURCING_LABEL[r.status]}</StatusBadge></div>
+
+      <Card className="space-y-2 text-[13.5px]">
+        <div className="flex justify-between"><span className="text-body">Quantity</span><span>{r.quantity}{r.unit ? ` ${r.unit}` : ""}</span></div>
+        <div className="flex justify-between"><span className="text-body">Market</span><span>{r.marketName ?? "Any"}{r.marketAutoResolved ? " (nearest to your location)" : ""}</span></div>
+        <div className="flex justify-between"><span className="text-body">{isClient ? "Your budget" : "Client's budget"}</span><span>{money(major(r.budgetMinor), r.currency)}</span></div>
+        <div className="flex justify-between"><span className="text-body">{isClient ? "Sourcer" : "Client"}</span><span>{(isClient ? r.sourcerName : r.clientName) ?? "Being matched"}</span></div>
+        <div className="flex justify-between"><span className="text-body">Price negotiated by</span><span>{r.bargainingMode === "sourcer" ? "The Sourcer" : r.bargainingMode === "client" ? "The client" : "Either"}</span></div>
+        {Object.entries(r.attributes).filter(([, v]) => v !== "" && v !== false).map(([k, v]) => <div key={k} className="flex justify-between"><span className="text-body">{schema.fields.find((f) => f.key === k)?.label ?? k}</span><span>{String(v)}</span></div>)}
+        {r.instructions && <p className="border-t border-border pt-2 text-body">{r.instructions}</p>}
+      </Card>
+
+      {(isClient || isMySourcing) && r.quotedGoodsMinor > 0 && <MoneyBreakdown breakdown={sourcingBreakdown(r)} stage={sourcingStage(r.status)} currency={r.currency} />}
+      {isClient && r.reservedMinor > 0 && <p className="rounded-control bg-canvas px-3 py-2 text-[13px] text-body">{money(major(r.reservedMinor), r.currency)} of your wallet is held for this request. It isn't spent until you approve a quote, and it's released if nothing is bought.</p>}
+
+      {myOffer?.status === "offered" && r.status === "SOURCER_OFFERED" && (
+        <Card className="space-y-3">
+          <h2>Will you take this request?</h2>
+          {myOffer.expiresAt && <p className="text-[12.5px] text-warning">Reply by {new Date(myOffer.expiresAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} — then it passes to the next Sourcer.</p>}
+          {!rejecting ? <div className="flex gap-2"><Button loading={respond.isPending} onClick={() => respond.mutate("accept")}>Accept</Button><Button variant="secondary" onClick={() => setRejecting(true)}>Decline…</Button></div> : (
+            <div className="space-y-2"><label htmlFor="why" className="block text-[13px] font-medium">Why are you declining?</label><input id="why" className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} />
+              <div className="flex gap-2"><Button variant="destructive" disabled={!reason.trim()} loading={respond.isPending} onClick={() => respond.mutate("reject")}>Decline request</Button><Button variant="ghost" onClick={() => setRejecting(false)}>Back</Button></div></div>
+          )}
+        </Card>
+      )}
+
+      <VerificationSection requestId={r.id} status={r.status} verifications={verifications} isClient={isClient} isSourcer={isMySourcing} />
+
+      {quotes.length > 0 && (
+        <section aria-label="Quotes" className="space-y-2"><h2>Quotes</h2>
+          {quotes.map((q, i) => (
+            <Card key={q.id} className={i === quotes.length - 1 ? "border-primary/40" : "opacity-70"}>
+              <div className="flex items-center justify-between"><p className="text-[13px] font-semibold">v{q.version} · from the {q.proposerRole}</p>{q.accepted && <StatusBadge tone="success">approved</StatusBadge>}</div>
+              <div className="mt-1 grid gap-1 text-[13px] sm:grid-cols-3"><span><span className="text-body">Goods </span>{money(major(q.goodsCostMinor), r.currency)}</span><span><span className="text-body">Sourcer fee </span>{money(major(q.sourcerFeeMinor), r.currency)}</span><span><span className="text-body">Delivery </span>{money(major(q.deliveryFeeMinor), r.currency)}</span></div>
+              <p className="mt-1 text-[13.5px] font-medium">Total {money(major(q.totalMinor), r.currency)}</p>{q.note && <p className="text-[12.5px] text-body">{q.note}</p>}
+            </Card>
+          ))}
+          {clientMayApprove && latest && (
+            <div className="space-y-1.5">
+              <Button loading={approve.isPending} onClick={() => approve.mutate(latest.id)}>Approve &amp; pay {money(major(latest.totalMinor), r.currency)} into escrow</Button>
+              {latest.totalMinor > r.reservedMinor && <p className="text-[12.5px] text-body">This is more than the {money(major(r.reservedMinor), r.currency)} held — the difference will be taken from your available wallet funds.</p>}
+              <p className="text-[12.5px] text-body">Your Sourcer pays the market seller out of this. Anything unspent stays yours.</p>
+            </div>
+          )}
+        </section>
+      )}
+
+      {sourcerMayQuote && <QuoteForm requestId={r.id} label={latest ? "Send a revised quote" : "Send your quote"} />}
+      {(clientMayCounter || clientMayProposeFirst) && <QuoteForm requestId={r.id} label={quotes.length ? "Counter with your own price" : "Propose a price"} />}
+      {isMySourcing && <SourcerSteps r={r} />}
+      {isClient && r.status === "DELIVERED_PENDING_RECEIPT" && <ReceiptPanel requestId={r.id} savingMinor={r.savingMinor} currency={r.currency} />}
+      {isMySourcing && r.status === "DELIVERED_PENDING_RECEIPT" && <p role="status" className="rounded-control bg-canvas px-3 py-2 text-[13px] text-body">Delivered — waiting for the client to confirm they received it. You're paid when they do.</p>}
+      {isClient && r.status === "FUNDED" && <p role="status" className="rounded-control bg-success-subtle px-3 py-2 text-[13px] text-body">Funded — your payment is in escrow and your Sourcer can start buying.</p>}
+      {r.actualGoodsMinor != null && (
+        <Card className="space-y-1 text-[13.5px]"><h2>Purchase</h2>
+          {r.purchase && <p><span className="text-body">Bought from </span>{r.purchase.sellerName} <span className="text-body">· paid by {r.purchase.paymentMethod.replace("_", " ")}{r.purchase.receiptNumber ? ` · receipt ${r.purchase.receiptNumber}` : ""}</span></p>}
+          <p><span className="text-body">Cost of the goods </span>{money(major(r.actualGoodsMinor), r.currency)} <span className="text-body">(approved up to {money(major(r.quotedGoodsMinor), r.currency)})</span></p>
+          {r.purchase?.evidence && r.purchase.evidence.length > 0 && <div><p className="mb-1 text-body">Proof of payment</p><EvidenceList items={r.purchase.evidence} /></div>}
+          {r.savingMinor != null && r.savingMinor > 0 && <p className="text-success">{isClient ? `You'll get ${money(major(r.savingMinor), r.currency)} back when you confirm receipt.` : `${money(major(r.savingMinor), r.currency)} saving goes back to the client.`}</p>}
+        </Card>
+      )}
+      {r.status === "DISPUTED" && <p role="status" className="rounded-control bg-warning-subtle px-3 py-2 text-[13px]">Under dispute — the funds are held until TES operations review it and resolve it with a written note. Add your side below, and use Messages for anything else.</p>}
+      {(r.status === "DISPUTED" || r.status === "RESOLVED" || r.status === "REFUNDED") && (role === "buyer" || role === "seller" || role === "agent" || role === "sourcer") && (userId === r.clientId || userId === r.sourcerId) && <DisputeThread subject={{ id: r.id, kind: "sourcing", status: r.status }} viewer={userId === r.sourcerId ? "sourcer" : "client"} />}
+      {r.status === "REFUNDED" && <p role="status" className="rounded-control bg-canvas px-3 py-2 text-[13px] text-body">Refunded — the goods couldn't be bought, so the client's payment was returned in full.</p>}
+      {r.status === "CLOSED" && <p role="status" className="rounded-control bg-success-subtle px-3 py-2 text-[13px] text-body">Completed and settled.</p>}
+      {r.status === "REJECTED" && <p role="status" className="rounded-control bg-warning-subtle px-3 py-2 text-[13px]">No Sourcer took this request{isClient ? " — your held funds were released." : "."}</p>}
+
+      {(isClient || isMySourcing) && <MessagesPanel requestId={r.id} status={r.status} userId={userId} />}
+
+      <RequestTimeline requestId={r.id} events={events} verifications={verifications} canSeeMessages={isClient || isMySourcing} />
+    </div>
+  );
+}

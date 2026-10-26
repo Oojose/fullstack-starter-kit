@@ -1,0 +1,84 @@
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { MessageCircle, Send as TelegramIcon, Smartphone, MonitorSmartphone } from "lucide-react";
+import { Card } from "@/components/ui/Card";
+import { Button } from "@/components/ui/Button";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { conversationsRepository, messagesRepository } from "@/lib/repositories";
+import { pushToast } from "@/lib/toast-store";
+import { useRealtimeMessages } from "@/lib/realtime/hooks";
+
+const CHANNEL_ICON = { in_app: MonitorSmartphone, whatsapp: MessageCircle, telegram: TelegramIcon, email: Smartphone, system: MonitorSmartphone } as const;
+const CHANNEL_LABEL = { in_app: "TES", whatsapp: "WhatsApp", telegram: "Telegram", email: "Email", system: "System" } as const;
+
+function formatTime(iso: string) {
+  return new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+}
+
+/**
+ * §16: one unified timeline. Every message shows who sent it and which channel it actually
+ * arrived through — WhatsApp and Telegram messages appear inline with TES messages, never in
+ * a separate "WhatsApp history" view, because there is only one conversation.
+ */
+type Props = { orderId: string; dealId?: never } | { dealId: string; orderId?: never };
+
+export function CommunicationTimeline(props: Props) {
+  const qc = useQueryClient();
+  const [draft, setDraft] = useState("");
+  const scopeKey = props.orderId ? ["order", props.orderId] : ["deal", props.dealId];
+
+  const { data: conversation, isLoading: loadingConv } = useQuery({
+    queryKey: ["conversation-for", ...scopeKey],
+    queryFn: () => (props.orderId ? conversationsRepository.getForOrder(props.orderId) : conversationsRepository.getForDeal(props.dealId!)),
+  });
+  const { data: messages, isLoading: loadingMsgs } = useQuery({
+    queryKey: ["messages", conversation?.id], queryFn: () => messagesRepository.list(conversation!.id),
+    enabled: Boolean(conversation),
+  });
+  useRealtimeMessages(conversation?.id);
+
+  const send = useMutation({
+    mutationFn: () => messagesRepository.send(conversation!.id, draft),
+    onSuccess: () => { setDraft(""); qc.invalidateQueries({ queryKey: ["messages", conversation?.id] }); },
+    onError: (e: Error) => pushToast("error", e.message),
+  });
+
+  if (loadingConv || loadingMsgs) return <Skeleton className="h-40" />;
+  if (!conversation) return null; // no conversation yet for this order — nothing to show
+
+  return (
+    <Card className="space-y-3">
+      <h2>Communication</h2>
+      <div className="max-h-72 space-y-3 overflow-y-auto pr-1">
+        {(messages ?? []).map((m) => {
+          const Icon = CHANNEL_ICON[m.channel];
+          const isSystem = m.channel === "system";
+          return (
+            <div key={m.id} className={isSystem ? "text-center" : ""}>
+              {isSystem ? (
+                <p className="text-[12px] text-body">{m.body} · {formatTime(m.createdAt)}</p>
+              ) : (
+                <div className="flex items-start gap-2">
+                  <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-body" />
+                  <div>
+                    <p className="text-[12.5px] font-medium">{m.sender} <span className="font-normal text-body">· {CHANNEL_LABEL[m.channel]} · {formatTime(m.createdAt)}</span></p>
+                    <p className="text-[13.5px]">{m.body}</p>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
+        {(!messages || messages.length === 0) && <p className="text-[13px] text-body">No messages yet.</p>}
+      </div>
+      <div className="flex gap-2 border-t border-border pt-3">
+        <input
+          value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Message the other party in TES…"
+          className="flex-1 rounded-control border border-border px-3 py-2 text-[13.5px]"
+          onKeyDown={(e) => { if (e.key === "Enter" && draft.trim()) send.mutate(); }}
+        />
+        <Button loading={send.isPending} disabled={!draft.trim()} onClick={() => send.mutate()}>Send</Button>
+      </div>
+    </Card>
+  );
+}
