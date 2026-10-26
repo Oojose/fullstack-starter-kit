@@ -1,4 +1,4 @@
-import { Navigate } from "react-router-dom";
+import { Navigate } from "@/lib/router-compat";
 import { ShoppingCart, Store, Handshake, ShoppingBasket, RotateCcw } from "lucide-react";
 import { useRole } from "@/app/RoleContext";
 import { PERSONAS } from "@/lib/demo/personas";

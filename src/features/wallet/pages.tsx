@@ -1,6 +1,6 @@
 import { WalletExtras } from "@/features/trust/WalletExtras";
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "@/lib/router-compat";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDownLeft, ArrowUpRight, Landmark } from "lucide-react";
 import { Card } from "@/components/ui/Card";

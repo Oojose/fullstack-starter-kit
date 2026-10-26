@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { Link, Navigate } from "@/lib/router-compat";
 import { supabase } from "@/lib/supabase";
 import { useRole } from "@/app/RoleContext";
 import { Button } from "@/components/ui/Button";

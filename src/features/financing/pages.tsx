@@ -1,5 +1,5 @@
 import { Landmark } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "@/lib/router-compat";
 import { EmptyState } from "@/components/ui/EmptyState";
 
 /** No underwriting exists yet, so this page shows no borrowing capacity or APR — inventing those

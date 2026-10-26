@@ -4,7 +4,7 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { Link } from "react-router-dom";
+import { Link } from "@/lib/router-compat";
 import { deliveryRepository, ordersRepository } from "@/lib/repositories";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { pushToast } from "@/lib/toast-store";

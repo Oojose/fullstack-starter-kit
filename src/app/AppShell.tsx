@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { NavLink, Outlet, Navigate, Link, useNavigate, useLocation } from "react-router-dom";
+import { NavLink, Outlet, Navigate, Link, useNavigate, useLocation } from "@/lib/router-compat";
 import { Search, Bell, MoreHorizontal, LogOut, X } from "lucide-react";
 import { clsx } from "clsx";
 import { useQuery, useQueryClient } from "@tanstack/react-query";

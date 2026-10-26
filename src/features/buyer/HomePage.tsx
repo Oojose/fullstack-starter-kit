@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ordersRepository, notificationsRepository } from "@/lib/repositories";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "@/lib/router-compat";
 import { money } from "@/lib/format";
 import { PendingDealsCard } from "@/features/communication/PendingDealsCard";
 import { Button } from "@/components/ui/Button";

@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { Routes, Route, Navigate, useLocation } from "@/lib/router-compat";
 import { AppShell } from "@/app/AppShell";
 import { RolePicker } from "@/app/RolePicker";
 import { SignInPage } from "@/app/auth/SignInPage";

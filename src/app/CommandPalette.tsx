@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "@/lib/router-compat";
 import { Search, CornerDownLeft } from "lucide-react";
 import type { NavItem } from "@/app/nav";
 

@@ -1,7 +1,7 @@
 import type { Order } from "@/types/domain";
 import { DISPUTE_CATEGORIES } from "@/types/trust";
 import { TrackingPanel } from "@/features/trust/TrackingPanel";
-import { useParams, Link, useNavigate } from "react-router-dom";
+import { useParams, Link, useNavigate } from "@/lib/router-compat";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ShoppingCart } from "lucide-react";

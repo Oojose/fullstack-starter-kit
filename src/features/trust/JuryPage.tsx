@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams } from "@/lib/router-compat";
 import { useRole } from "@/app/RoleContext";
 import { routeBase } from "@/app/nav";
 import { Field, areaCls } from "./ui";

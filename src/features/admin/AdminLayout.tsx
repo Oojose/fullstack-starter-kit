@@ -1,4 +1,4 @@
-import { NavLink, Outlet, Link, Navigate } from "react-router-dom";
+import { NavLink, Outlet, Link, Navigate } from "@/lib/router-compat";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import { clsx } from "clsx";
