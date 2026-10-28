@@ -39,12 +39,13 @@ function fail(error: { message: string } | null) { if (error) throw new Reposito
 export const adminRepository = {
   /** UI gating only — the database re-checks is_platform_admin on every write. */
   async isAdmin(): Promise<boolean> {
-    if (!isProductionMode) return true;
+    if (!isProductionMode) return false;
     const db = client();
-    const { data: auth } = await db.auth.getUser();
-    if (!auth.user) return false;
-    const { data } = await db.from("profiles").select("is_platform_admin").eq("id", auth.user.id).single();
-    return Boolean(data?.is_platform_admin);
+    const { data: auth, error: authError } = await db.auth.getUser();
+    if (authError || !auth.user) return false;
+    const { data, error } = await db.rpc("caller_is_platform_admin");
+    if (error) throw new RepositoryError("Couldn't verify administrator access.", "auth");
+    return data === true;
   },
 
   async listDisputes(): Promise<Order[]> {

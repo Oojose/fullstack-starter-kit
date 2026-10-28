@@ -30,17 +30,22 @@ export function BuyerHomePage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h1>Home</h1>
+        <h1>Overview</h1>
         <Link to="/buyer/deals/new"><Button variant="secondary">Propose a deal</Button></Link>
       </div>
 
       <PendingDealsCard />
 
       <section aria-label="Priority actions" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {unread.length === 0 && atRisk.length === 0 ? (
+        {unread.length === 0 && atRisk.length === 0 && needsMe.length === 0 ? (
           <Card className="sm:col-span-2 lg:col-span-3"><p className="text-[13.5px] text-body">Nothing needs your attention right now.</p></Card>
         ) : (
           <>
+            {needsMe.filter((o) => !atRisk.includes(o)).map((o) => <Card key={o.id}>
+              <StatusBadge tone="pending">Waiting on you</StatusBadge>
+              <p className="my-2 text-body font-medium text-ink">{o.itemSummary}</p>
+              <Link to={`/buyer/orders/${o.id}`} className="text-primary">Review order →</Link>
+            </Card>)}
             {atRisk.map((o) => (
               <Card key={o.id} className="border-warning/30">
                 <div className="mb-1 flex items-center gap-2"><AlertTriangle className="h-4 w-4 text-warning" /><StatusBadge tone="warning">At risk</StatusBadge></div>

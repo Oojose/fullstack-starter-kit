@@ -10,11 +10,12 @@ import { ordersRepository } from "@/lib/repositories";
 import { money } from "@/lib/format";
 import { PendingDealsCard } from "@/features/communication/PendingDealsCard";
 import { pushToast } from "@/lib/toast-store";
+import { ErrorState } from "@/components/ui/ErrorState";
 
 export function SellerHomePage() {
   const qc = useQueryClient();
-  const { data: requests, isLoading: loadingReq } = useQuery({ queryKey: ["requests"], queryFn: () => ordersRepository.listRequests() });
-  const { data: orders, isLoading: loadingOrders } = useQuery({ queryKey: ["orders"], queryFn: () => ordersRepository.listForSeller() });
+  const { data: requests, isLoading: loadingReq, refetch: reloadRequests } = useQuery({ queryKey: ["requests"], queryFn: () => ordersRepository.listRequests() });
+  const { data: orders, isLoading: loadingOrders, refetch: reloadOrders } = useQuery({ queryKey: ["orders"], queryFn: () => ordersRepository.listForSeller() });
 
   const accept = useMutation({
     mutationFn: (id: string) => ordersRepository.accept(id),
@@ -27,7 +28,7 @@ export function SellerHomePage() {
   });
 
   if (loadingReq || loadingOrders) return <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-24" />)}</div>;
-  if (!requests || !orders) return null;
+  if (!requests || !orders) return <ErrorState message="Your workspace couldn't load." onRetry={() => { void reloadRequests(); void reloadOrders(); }} />;
 
   const dueSoon = orders.filter((o) => o.status === "SHIPPED" || o.status === "DELIVERED_PENDING_REVIEW");
   const amountDue = dueSoon.reduce((s, o) => s + o.total, 0);
@@ -35,7 +36,7 @@ export function SellerHomePage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h1>Home</h1>
+        <h1>Overview</h1>
         <Link to="/seller/deals/new"><Button variant="secondary">Propose a deal</Button></Link>
       </div>
 
@@ -66,8 +67,8 @@ export function SellerHomePage() {
       <section aria-label="Snapshot" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Card><p className="text-meta uppercase text-body">Active orders</p><p className="text-[26px] font-semibold">{orders.length}</p></Card>
         <Card><p className="text-meta uppercase text-body">Amount due to you</p><p className="text-[26px] font-semibold">{money(amountDue, "NGN")}</p></Card>
-        <Card><p className="text-meta uppercase text-body">On-time rate</p><p className="text-[26px] font-semibold">96%</p></Card>
-        <Card><p className="text-meta uppercase text-body">Trust score</p><p className="text-[26px] font-semibold">92</p></Card>
+        <Card><p className="text-meta uppercase text-body">New requests</p><p className="text-[26px] font-semibold">{requests.length}</p></Card>
+        <Card><p className="text-meta uppercase text-body">At risk</p><p className="text-[26px] font-semibold text-warning">{orders.filter((o) => o.riskState === "at_risk").length}</p></Card>
       </section>
 
       <section>

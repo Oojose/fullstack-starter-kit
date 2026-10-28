@@ -5,26 +5,27 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { dealsRepository } from "@/lib/repositories";
 import { money } from "@/lib/format";
+import { ErrorState } from "@/components/ui/ErrorState";
 
 /** Agent Home: what needs action across every deal they're brokering, and this period's commission. */
 export function AgentHomePage() {
-  const { data, isLoading } = useQuery({ queryKey: ["deals"], queryFn: () => dealsRepository.listForAgent() });
+  const { data, isLoading, refetch } = useQuery({ queryKey: ["deals"], queryFn: () => dealsRepository.listForAgent() });
 
   if (isLoading) return <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-24" />)}</div>;
-  if (!data) return null;
+  if (!data) return <ErrorState message="Your deals couldn't load." onRetry={() => void refetch()} />;
 
   const active = data.filter((d) => d.status !== "completed" && d.status !== "fell_through");
   const commissionEarned = data.filter((d) => d.status === "completed").reduce((s, d) => s + d.estValue * (d.commissionPct / 100), 0);
 
   return (
     <div className="space-y-6">
-      <h1>Home</h1>
+      <h1>Overview</h1>
 
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Card><p className="text-meta uppercase text-body">Active deals</p><p className="text-[26px] font-semibold">{active.length}</p></Card>
         <Card><p className="text-meta uppercase text-body">Pipeline value</p><p className="text-[26px] font-semibold">{money(active.reduce((s, d) => s + d.estValue, 0), "NGN")}</p></Card>
         <Card><p className="text-meta uppercase text-body">Commission earned</p><p className="text-[26px] font-semibold">{money(commissionEarned, "NGN")}</p></Card>
-        <Card><p className="text-meta uppercase text-body">This week's alerts</p><p className="text-[26px] font-semibold">3</p></Card>
+        <Card><p className="text-meta uppercase text-body">Negotiating</p><p className="text-[26px] font-semibold">{active.filter((d) => d.status === "negotiating").length}</p></Card>
       </section>
 
       <section>
