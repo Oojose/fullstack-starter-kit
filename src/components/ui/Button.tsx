@@ -20,11 +20,11 @@ export const Button = forwardRef<HTMLButtonElement, Props>(
         // min-h-10 (40px): a deliberate middle ground between Material Design's 48dp touch
         // target and the blueprint's explicit "compact, not huge controls" direction (§4) —
         // 40px clears WCAG 2.5.5 AA (24px) with real margin without the bulk of full Material sizing.
-        "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-control px-3.5 py-2 text-[13.5px] font-medium transition-colors duration-local active:scale-[0.98]",
+        "inline-flex min-h-11 items-center justify-center gap-2 rounded-control px-3.5 py-2 text-[14px] font-medium transition-colors duration-local active:scale-[0.98]",
         "disabled:cursor-not-allowed disabled:opacity-50",
-        variant === "primary" && "bg-primary text-white hover:bg-primary-hover",
+        variant === "primary" && "bg-primary text-primary-foreground hover:bg-primary-hover",
         variant === "secondary" && "border border-border bg-surface text-ink hover:bg-canvas",
-        variant === "destructive" && "bg-danger text-white hover:bg-danger/90",
+        variant === "destructive" && "bg-danger text-primary-foreground hover:bg-danger/90",
         variant === "ghost" && "text-body hover:bg-canvas hover:text-ink",
         className
       )}
