@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { clsx } from "clsx";
 import type { Role } from "@/types/domain";
 import { routeBase } from "@/app/nav";
+import { AuthLayout } from "./AuthLayout";
 
 const ROLES: { role: Role; label: string; icon: typeof ShoppingCart }[] = [
   { role: "buyer", label: "Buyer", icon: ShoppingCart },
@@ -38,7 +39,7 @@ export function SignUpPage() {
     if (!supabase) { setError("Supabase isn't configured in this environment."); return; }
     setSubmitting(true); setError(null);
     const { error } = await supabase.auth.signUp({
-      email, password, options: { data: { role, display_name: displayName } },
+      email: email.trim(), password, options: { emailRedirectTo: window.location.origin, data: { role, display_name: displayName.trim() } },
     });
     setSubmitting(false);
     if (error) { setError(error.message); return; }
@@ -47,51 +48,46 @@ export function SignUpPage() {
 
   if (checkEmail) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-canvas px-4 text-center">
-        <div className="max-w-sm rounded-card border border-border bg-surface p-6 shadow-subtle">
-          <h1 className="mb-2 text-[18px]">Check your email</h1>
-          <p className="text-[13.5px] text-body">We sent a confirmation link to {email}. Once confirmed, sign in to enter TES.</p>
-        </div>
-      </div>
+      <AuthLayout title="Check your email">
+        <p className="text-body">We sent a confirmation link to {email}. Once confirmed, sign in to enter TES.</p>
+        <Link to="/sign-in" className="mt-6 inline-flex text-primary">Back to sign in →</Link>
+      </AuthLayout>
     );
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-canvas px-4">
-      <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-card border border-border bg-surface p-6 shadow-subtle">
-        <div className="mb-2 text-center">
-          <img src="/brand/wordmark.svg" alt="TES" className="mx-auto mb-2 h-10 w-auto" />
-          <h1 className="text-[20px]">Create your TES account</h1>
-        </div>
+    <AuthLayout title="Create your account">
+      <form onSubmit={submit} className="space-y-5">
         {error && <p role="alert" className="rounded-control bg-danger/10 px-3 py-2 text-[13px] text-danger">{error}</p>}
 
         <div>
-          <p className="mb-1.5 text-[13px] font-medium">I'm a…</p>
-          <div className="grid grid-cols-3 gap-2">
+          <p className="mb-2 text-[13px] font-medium">Account type</p>
+          <div className="grid grid-cols-2 gap-2">
             {ROLES.map((r) => (
-              <button key={r.role} type="button" onClick={() => setRole(r.role)}
-                className={clsx("flex flex-col items-center gap-1 rounded-control border px-2 py-2.5 text-[12.5px] font-medium",
+              <Button variant="secondary" key={r.role} type="button" aria-pressed={role === r.role} onClick={() => setRole(r.role)}
+                className={clsx("flex items-center gap-2 rounded-control border px-2 py-3 text-[13px] font-medium",
                   role === r.role ? "border-primary/40 bg-primary-subtle text-primary" : "border-border text-body hover:bg-canvas")}>
                 <r.icon className="h-4 w-4" />{r.label}
-              </button>
+              </Button>
             ))}
           </div>
         </div>
         <div>
           <label htmlFor="name" className="mb-1 block text-[13px] font-medium">Name / business name</label>
-          <input id="name" required value={displayName} onChange={(e) => setDisplayName(e.target.value)} className="w-full rounded-control border border-border px-3 py-2 text-[13.5px]" />
+          <input id="name" autoComplete="name" required value={displayName} onChange={(e) => setDisplayName(e.target.value)} className="w-full rounded-control border border-border px-3 py-2 text-body" />
         </div>
         <div>
           <label htmlFor="email" className="mb-1 block text-[13px] font-medium">Email</label>
-          <input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="w-full rounded-control border border-border px-3 py-2 text-[13.5px]" />
+          <input id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="w-full rounded-control border border-border px-3 py-2 text-body" />
         </div>
         <div>
           <label htmlFor="password" className="mb-1 block text-[13px] font-medium">Password</label>
-          <input id="password" type="password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} className="w-full rounded-control border border-border px-3 py-2 text-[13.5px]" />
+          <input id="password" type="password" autoComplete="new-password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} className="w-full rounded-control border border-border px-3 py-2 text-body" />
+          <p className="mt-1.5 text-meta text-body">At least 8 characters.</p>
         </div>
         <Button type="submit" loading={submitting} className="w-full justify-center">Create account</Button>
         <p className="text-center text-[13px] text-body">Already have an account? <Link to="/sign-in" className="font-medium text-primary hover:underline">Sign in</Link></p>
       </form>
-    </div>
+    </AuthLayout>
   );
 }

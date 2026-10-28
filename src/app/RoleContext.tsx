@@ -43,6 +43,7 @@ function DemoRoleProvider({ children }: PropsWithChildren) {
 }
 
 function ProductionRoleProvider({ children }: PropsWithChildren) {
+  const qc = useQueryClient();
   const [role, setRoleState] = useState<Role | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -60,7 +61,13 @@ function ProductionRoleProvider({ children }: PropsWithChildren) {
     }
     loadProfile();
 
-    const { data: sub } = supabase.auth.onAuthStateChange(() => { setLoading(true); loadProfile(); });
+    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
+      if (!["SIGNED_IN", "SIGNED_OUT", "USER_UPDATED"].includes(event)) return;
+      if (event === "SIGNED_OUT") { setRoleState(null); setUserId(null); setLoading(false); return; }
+      setLoading(true);
+      // Leave the Auth callback before issuing another Auth request.
+      setTimeout(() => { if (!cancelled) void loadProfile(); }, 0);
+    });
     return () => { cancelled = true; sub.subscription.unsubscribe(); };
   }, []);
 
@@ -68,7 +75,7 @@ function ProductionRoleProvider({ children }: PropsWithChildren) {
     // eslint-disable-next-line no-console
     console.warn("Role is assigned by the account (profiles.role) and cannot be changed from the browser.");
   };
-  const signOut = async () => { await supabase?.auth.signOut(); setRoleState(null); setUserId(null); await clearOfflineCaches(); };
+  const signOut = async () => { await qc.cancelQueries(); qc.clear(); await supabase?.auth.signOut(); setRoleState(null); setUserId(null); await clearOfflineCaches(); };
 
   return <RoleContext.Provider value={{ role, setRole, loading, userId, signOut, persona: null, setPersona: () => {} }}>{children}</RoleContext.Provider>;
 }
