@@ -7,6 +7,6 @@ export function Brand({ compact = false, inverse = false }: { compact?: boolean;
       <path d="M12 14h16M20 14v14M12 24l8 4 8-4" stroke="currentColor" strokeWidth="2.5" />
       <path d="M29 7v7" className="stroke-primary" strokeWidth="3" />
     </svg>
-    {!compact && <span className="text-[25px] font-semibold leading-none">TES<span className="block pt-1 text-[10px] font-medium uppercase text-body">Trade · Escrow · Delivery</span></span>}
+    {!compact && <span className="text-[25px] font-semibold leading-none">TES<span className={clsx("block pt-1 text-[10px] font-medium uppercase", inverse ? "text-navigation-muted" : "text-body")}>Trade · Escrow · Delivery</span></span>}
   </span>;
 }
