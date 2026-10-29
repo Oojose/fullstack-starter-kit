@@ -6271,40 +6271,67 @@ export type Database = {
           account_name: string | null
           account_number: string | null
           bank_name: string | null
+          bank_slug: string | null
+          consent_at: string | null
+          consent_version: string | null
           country: string
           created_at: string
           currency: string
+          failure_reason: string | null
           id: string
           provider: string
+          provider_account_id: string | null
+          provider_customer_code: string | null
           provider_ref: string | null
+          requested_at: string | null
           status: string
+          updated_at: string
           user_id: string
+          validation_status: string
         }
         Insert: {
           account_name?: string | null
           account_number?: string | null
           bank_name?: string | null
+          bank_slug?: string | null
+          consent_at?: string | null
+          consent_version?: string | null
           country: string
           created_at?: string
           currency: string
+          failure_reason?: string | null
           id?: string
           provider: string
+          provider_account_id?: string | null
+          provider_customer_code?: string | null
           provider_ref?: string | null
+          requested_at?: string | null
           status?: string
+          updated_at?: string
           user_id: string
+          validation_status?: string
         }
         Update: {
           account_name?: string | null
           account_number?: string | null
           bank_name?: string | null
+          bank_slug?: string | null
+          consent_at?: string | null
+          consent_version?: string | null
           country?: string
           created_at?: string
           currency?: string
+          failure_reason?: string | null
           id?: string
           provider?: string
+          provider_account_id?: string | null
+          provider_customer_code?: string | null
           provider_ref?: string | null
+          requested_at?: string | null
           status?: string
+          updated_at?: string
           user_id?: string
+          validation_status?: string
         }
         Relationships: [
           {
@@ -7772,6 +7799,7 @@ export type Database = {
       my_capability: { Args: { p_capability: string }; Returns: Json }
       my_staff_roles: { Args: never; Returns: string[] }
       my_verification: { Args: never; Returns: Json }
+      payment_ops_overview: { Args: never; Returns: Json }
       phone_is_valid: {
         Args: { p_country: string; p_national: string }
         Returns: boolean
