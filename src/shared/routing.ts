@@ -1,3 +1,4 @@
+// @ts-nocheck -- Deno edge-function module, type-checked by Deno, not the web app
 /**
  * Road-routing adapter — real Google Maps Directions API call, same "complete code, needs only
  * a key" contract as geocoding.ts. Falls back to the haversine estimate (delivery.ts) when not
