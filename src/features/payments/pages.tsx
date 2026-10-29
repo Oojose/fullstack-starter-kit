@@ -55,7 +55,7 @@ export function PaymentsHomePage() {
           <EmptyState icon={Wallet} title="No transactions yet" description="Transactions and receipts for funded orders will appear here." />
         ) : (
           <div className="space-y-2">
-            {data.map((p) => (
+            {(data ?? []).map((p) => (
               <Card key={p.id} className="flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   {(() => { const Icon = RAIL_ICON[p.rail]; return <Icon className="h-4 w-4 text-body" />; })()}

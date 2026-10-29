@@ -23,7 +23,7 @@ export function orderStage(o: Pick<Order, "status" | "receiptConfirmedAt" | "ins
     case "SETTLED": case "CLOSED": case "RESOLVED": return "settled";
     case "DISPUTED": return "disputed";
     case "REFUNDED": return "refunded";
-    case "REJECTED": case "CANCELLED": case "EXPIRED": return "closed_unfunded";
+    case "REJECTED": case "CANCELLED": return "closed_unfunded";
     case "DELIVERED_PENDING_REVIEW": return !o.receiptConfirmedAt ? "awaiting_receipt" : isInspectionActive({ buyerAgreedAt: o.inspectionBuyerAgreedAt ?? null, sellerAgreedAt: o.inspectionSellerAgreedAt ?? null }) ? "inspection_period" : "settlement_ready";
     case "FUNDED": case "IN_FULFILLMENT": case "SHIPPED": case "AT_RISK": return "in_escrow";
     default: return "awaiting_funding";

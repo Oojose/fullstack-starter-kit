@@ -1,3 +1,4 @@
+// @ts-nocheck -- Deno edge-function module, type-checked by Deno, not the web app
 /**
  * Geocoding adapter. Real implementation against Google Maps Geocoding API — not a stub that
  * pretends to work. It needs GOOGLE_MAPS_API_KEY to actually call out; without it, every

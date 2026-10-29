@@ -1,3 +1,4 @@
+// @ts-nocheck -- Deno edge-function module, type-checked by Deno, not the web app
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { CORS_HEADERS } from "./cors.ts";
 

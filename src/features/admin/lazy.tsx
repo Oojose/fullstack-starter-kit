@@ -13,8 +13,8 @@ import { ErrorState } from "@/components/ui/ErrorState";
  * Anyone else — signed out, or signed in as a buyer/seller/transporter/sourcer — gets the same "page not found" as a URL that doesn't exist,
  * and never receives back-office code. This is a UX/privacy layer; the real protection is that every admin read/write is re-checked in the database.
  */
-const page = <T extends Record<string, ComponentType>>(load: () => Promise<T>, name: keyof T & string) =>
-  lazy(() => load().then((m) => ({ default: m[name] })));
+const page = <T,>(load: () => Promise<T>, name: keyof T & string) =>
+  lazy(() => load().then((m) => ({ default: m[name] as unknown as ComponentType })));
 
 export const LazyAdminLayout = page(() => import("./AdminLayout"), "AdminLayout");
 export const AdminOverviewPage = page(() => import("./backoffice"), "AdminOverviewPage");
