@@ -14,7 +14,7 @@ export function MoneyBreakdown({ breakdown, stage, currency, title = "Where the 
         <ol className="flex flex-wrap gap-x-1 gap-y-1 text-[12px]" aria-label="Settlement status">
           {STAGE_ORDER.filter((s) => !(s === "inspection_period" && stage !== "inspection_period")).map((s) => {
             const i = STAGE_ORDER.indexOf(s); const state = i < idx ? "done" : i === idx ? "now" : "todo";
-            return <li key={s} aria-current={state === "now" ? "step" : undefined} className={`rounded-full px-2.5 py-1 ${state === "now" ? "bg-primary text-white" : state === "done" ? "bg-success-subtle text-ink" : "bg-canvas text-body"}`}>{state === "done" ? "✓ " : ""}{STAGE_LABEL[s]}</li>;
+            return <li key={s} aria-current={state === "now" ? "step" : undefined} className={`rounded-full px-2.5 py-1 ${state === "now" ? "bg-primary text-primary-foreground" : state === "done" ? "bg-success-subtle text-ink" : "bg-canvas text-body"}`}>{state === "done" ? "✓ " : ""}{STAGE_LABEL[s]}</li>;
           })}
         </ol>
       )}

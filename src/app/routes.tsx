@@ -1,8 +1,10 @@
+import { Suspense } from "react";
 import { Routes, Route, Navigate, useLocation } from "@/lib/router-compat";
 import { AppShell } from "@/app/AppShell";
 import { RolePicker } from "@/app/RolePicker";
 import { SignInPage } from "@/app/auth/SignInPage";
 import { SignUpPage } from "@/app/auth/SignUpPage";
+import { ForgotPasswordPage, ResetPasswordPage } from "@/app/auth/RecoveryPages";
 import { useRole } from "@/app/RoleContext";
 import { isProductionMode } from "@/lib/app-mode";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -30,12 +32,8 @@ import { AgentNotificationsPage } from "@/features/agent/NotificationsPage";
 import { WalletPage } from "@/features/wallet/pages";
 import { SourcingListPage, NewSourcingPage, SourcingDetailPage } from "@/features/sourcing/pages";
 import { SourcerProfilePage } from "@/features/sourcing/ProfilePage";
-import { AdminLayout } from "@/features/admin/AdminLayout";
-import { AdminDisputesPage, AdminFeesPage, AdminCommissionPage, AdminDispatchPage } from "@/features/admin/pages";
-import { AdminOverviewPage, AdminLeaderboardsPage, AdminUsersPage, AdminTransactionsPage, AdminFinancePage, AdminRequestsPage } from "@/features/admin/backoffice";
-import { AdminSourcersPage, AdminSourcerDispatchPage, AdminCategoriesPage, AdminAuditPage } from "@/features/admin/governance";
 import { routeBase } from "@/app/nav";
-import { AdminSupportPage, AdminDisputeWorkspacePage, AdminVerificationPage, AdminLogisticsPage, AdminCountriesPage, AdminStaffPage, AdminJuryPage } from "@/features/admin/workspace";
+import { AdminGate, AdminDisputesPage, AdminFeesPage, AdminCommissionPage, AdminDispatchPage, AdminOverviewPage, AdminLeaderboardsPage, AdminUsersPage, AdminTransactionsPage, AdminFinancePage, AdminRequestsPage, AdminSourcersPage, AdminSourcerDispatchPage, AdminCategoriesPage, AdminAuditPage, AdminSupportPage, AdminDisputeWorkspacePage, AdminVerificationPage, AdminLogisticsPage, AdminCountriesPage, AdminStaffPage, AdminJuryPage } from "@/features/admin/lazy";
 import { SupportListPage, SupportTicketPage } from "@/features/trust/SupportPages";
 import { DisputesListPage, DisputeDetailPage, OpenDisputePage } from "@/features/trust/DisputePages";
 import { VerificationPage } from "@/features/trust/VerificationPage";
@@ -77,29 +75,29 @@ const trustRoutes = (
 
 /** Back-office routes. Used by the main app (at /admin) and by the standalone admin entry (admin.html). */
 export const adminRoutes = (
-      <Route path="/admin" element={<AdminLayout />}>
+      <Route path="/admin" element={<AdminGate />}>
         <Route index element={<Navigate to="overview" replace />} />
-        <Route path="overview" element={<AdminOverviewPage />} />
-        <Route path="leaderboards" element={<AdminLeaderboardsPage />} />
-        <Route path="users" element={<AdminUsersPage />} />
-        <Route path="transactions" element={<AdminTransactionsPage />} />
-        <Route path="finance" element={<AdminFinancePage />} />
-        <Route path="requests" element={<AdminRequestsPage />} />
-        <Route path="support" element={<AdminSupportPage />} />
-        <Route path="cases" element={<AdminDisputeWorkspacePage />} />
-        <Route path="verification" element={<AdminVerificationPage />} />
-        <Route path="delivery-alerts" element={<AdminLogisticsPage />} />
-        <Route path="jury" element={<AdminJuryPage />} />
-        <Route path="countries" element={<AdminCountriesPage />} />
-        <Route path="staff" element={<AdminStaffPage />} />
-        <Route path="disputes" element={<AdminDisputesPage />} />
-        <Route path="fees" element={<AdminFeesPage />} />
-        <Route path="commission" element={<AdminCommissionPage />} />
-        <Route path="dispatch" element={<AdminDispatchPage />} />
-        <Route path="sourcers" element={<AdminSourcersPage />} />
-        <Route path="sourcer-dispatch" element={<AdminSourcerDispatchPage />} />
-        <Route path="forms" element={<AdminCategoriesPage />} />
-        <Route path="audit" element={<AdminAuditPage />} />
+        <Route path="overview" element={<Suspense fallback={null}><AdminOverviewPage /></Suspense>} />
+        <Route path="leaderboards" element={<Suspense fallback={null}><AdminLeaderboardsPage /></Suspense>} />
+        <Route path="users" element={<Suspense fallback={null}><AdminUsersPage /></Suspense>} />
+        <Route path="transactions" element={<Suspense fallback={null}><AdminTransactionsPage /></Suspense>} />
+        <Route path="finance" element={<Suspense fallback={null}><AdminFinancePage /></Suspense>} />
+        <Route path="requests" element={<Suspense fallback={null}><AdminRequestsPage /></Suspense>} />
+        <Route path="support" element={<Suspense fallback={null}><AdminSupportPage /></Suspense>} />
+        <Route path="cases" element={<Suspense fallback={null}><AdminDisputeWorkspacePage /></Suspense>} />
+        <Route path="verification" element={<Suspense fallback={null}><AdminVerificationPage /></Suspense>} />
+        <Route path="delivery-alerts" element={<Suspense fallback={null}><AdminLogisticsPage /></Suspense>} />
+        <Route path="jury" element={<Suspense fallback={null}><AdminJuryPage /></Suspense>} />
+        <Route path="countries" element={<Suspense fallback={null}><AdminCountriesPage /></Suspense>} />
+        <Route path="staff" element={<Suspense fallback={null}><AdminStaffPage /></Suspense>} />
+        <Route path="disputes" element={<Suspense fallback={null}><AdminDisputesPage /></Suspense>} />
+        <Route path="fees" element={<Suspense fallback={null}><AdminFeesPage /></Suspense>} />
+        <Route path="commission" element={<Suspense fallback={null}><AdminCommissionPage /></Suspense>} />
+        <Route path="dispatch" element={<Suspense fallback={null}><AdminDispatchPage /></Suspense>} />
+        <Route path="sourcers" element={<Suspense fallback={null}><AdminSourcersPage /></Suspense>} />
+        <Route path="sourcer-dispatch" element={<Suspense fallback={null}><AdminSourcerDispatchPage /></Suspense>} />
+        <Route path="forms" element={<Suspense fallback={null}><AdminCategoriesPage /></Suspense>} />
+        <Route path="audit" element={<Suspense fallback={null}><AdminAuditPage /></Suspense>} />
       </Route>
 );
 
@@ -109,6 +107,8 @@ export function AppRoutes() {
       <Route path="/" element={<RootGate />} />
       <Route path="/sign-in" element={<SignInPage />} />
       <Route path="/sign-up" element={<SignUpPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
 
       <Route path="/buyer" element={<AppShell />}>
         {trustRoutes}

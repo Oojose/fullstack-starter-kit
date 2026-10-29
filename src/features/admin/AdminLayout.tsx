@@ -8,8 +8,8 @@ import { useRole } from "@/app/RoleContext";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { ToastHost } from "@/app/ToastHost";
-import { routeBase } from "@/app/nav";
 import { Brand } from "@/components/ui/Brand";
+import { routeBase } from "@/app/nav";
 
 const TABS = [
   { href: "/admin/overview", label: "Overview" },
@@ -35,26 +35,28 @@ const TABS = [
   { href: "/admin/audit", label: "Audit log" },
 ];
 
-/** The separate back office renders only after database-validated administrator access. */
+/** Admin is a capability on an existing account, not a fourth role/tenant — so it lives outside the
+ *  role shells and is gated by profiles.is_platform_admin (re-checked by the database on every write). */
+const STANDALONE = typeof window !== "undefined" && (window as unknown as { __TES_ADMIN_ONLY__?: boolean }).__TES_ADMIN_ONLY__ === true;
 
 export function AdminLayout() {
   const { role } = useRole();
   const { data: isAdmin, isLoading, isError, refetch } = useQuery({ queryKey: ["is-admin"], queryFn: () => adminRepository.isAdmin() });
-  if (!role) return <Navigate to={isProductionMode ? "/sign-in" : "/"} replace />;
+  if (!role) return <Navigate to={STANDALONE || isProductionMode ? "/sign-in" : "/"} replace />;
   if (isLoading) return <div className="p-8"><Skeleton className="h-10 w-64" /></div>;
   if (isError) return <div className="p-8"><ErrorState message="Couldn't verify admin access." onRetry={() => refetch()} /></div>;
-  if (!isAdmin) return <Navigate to={`/${routeBase(role)}/home`} replace />;
+  if (!isAdmin) return <Navigate to={STANDALONE ? "/sign-in" : `/${routeBase(role)}/home`} replace />;   // AdminGate normally shows "page not found" before this is ever reached
 
   return (
     <div className="min-h-screen bg-canvas pt-[env(safe-area-inset-top,0px)]">
       <header className="bg-navigation text-navigation-foreground">
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
-          <Brand compact inverse /><span className="text-[15px] font-semibold">TES Back Office</span>
-          <Link to={`/${routeBase(role)}/home`} className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-control px-2 text-[13px] text-navigation-muted hover:bg-navigation-active"><ArrowLeft className="h-4 w-4" aria-hidden />Back to app</Link>
+          {!STANDALONE && <Link to={`/${routeBase(role)}/home`} className="inline-flex min-h-10 items-center gap-1.5 rounded-control px-2 text-[13px] text-navigation-muted hover:bg-navigation-active hover:text-navigation-foreground"><ArrowLeft className="h-4 w-4" aria-hidden />Back to app</Link>}
+          <Brand inverse compact /><span className="text-[15px] font-semibold tracking-tight">TES Back Office</span><span className="rounded-full bg-[#ecb06a] px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide text-[#111418]">Staff only</span>
         </div>
         <nav aria-label="Admin" className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4">
           {TABS.map((t) => (
-            <NavLink key={t.href} to={t.href} className={({ isActive }) => clsx("whitespace-nowrap border-b-2 px-3 py-2.5 text-[13.5px] font-medium", isActive ? "border-primary bg-navigation-active text-navigation-foreground" : "border-transparent text-navigation-muted hover:text-navigation-foreground")}>{t.label}</NavLink>
+            <NavLink key={t.href} to={t.href} className={({ isActive }) => clsx("whitespace-nowrap border-b-2 px-3 py-2.5 text-[13.5px] font-medium", isActive ? "border-[#4c90f0] text-navigation-foreground" : "border-transparent text-navigation-muted hover:text-navigation-foreground")}>{t.label}</NavLink>
           ))}
         </nav>
       </header>

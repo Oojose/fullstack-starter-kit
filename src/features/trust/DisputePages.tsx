@@ -26,7 +26,7 @@ export function DisputesListPage() {
         <EmptyState icon={Scale} title="No disputes" description="If something goes wrong with an order, report it from the order page. You'll be able to follow the case here." />
       ) : <div className="space-y-2">{data.map((d) => (
         <Link key={d.id} to={`/${base}/disputes/${d.id}`} className="block rounded-card border border-border bg-surface p-4 shadow-subtle hover:bg-canvas">
-          <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-[14px] font-medium text-ink">{d.ref} · {label(d.category)}</p><div className="flex items-center gap-2">{d.needs_my_response && <span className="rounded-full bg-primary px-2 py-0.5 text-[12px] font-medium text-white">Your answer needed</span>}<Status value={d.status} /></div></div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-[14px] font-medium text-ink">{d.ref} · {label(d.category)}</p><div className="flex items-center gap-2">{d.needs_my_response && <span className="rounded-full bg-primary px-2 py-0.5 text-[12px] font-medium text-primary-foreground">Your answer needed</span>}<Status value={d.status} /></div></div>
           <p className="mt-1 text-[12.5px] text-body">You're the {d.party_role} · updated {fmtDate(d.updated_at)}</p>
         </Link>))}</div>}
       <p className="text-[13px] text-body">Experienced members can help decide cases that can't be settled. <Link to={`/${base}/jury`} className="font-medium text-primary hover:underline">Learn about the community panel</Link></p>
@@ -63,7 +63,7 @@ export function OpenDisputePage() {
 
 function ProgressBar({ status }: { status: DisputeStatus }) {
   const cur = stageOf(status); const idx = STAGES.findIndex((s) => s.key === cur);
-  return <ol className="flex flex-wrap gap-1.5" aria-label="Case progress">{STAGES.map((s, i) => <li key={s.key} aria-current={i === idx ? "step" : undefined} className={`rounded-full border px-2.5 py-1 text-[12px] font-medium ${i < idx ? "border-success/30 bg-success/10 text-success" : i === idx ? "border-primary bg-primary text-white" : "border-border text-body"}`}>{s.label}</li>)}</ol>;
+  return <ol className="flex flex-wrap gap-1.5" aria-label="Case progress">{STAGES.map((s, i) => <li key={s.key} aria-current={i === idx ? "step" : undefined} className={`rounded-full border px-2.5 py-1 text-[12px] font-medium ${i < idx ? "border-success/30 bg-success/10 text-success" : i === idx ? "border-primary bg-primary text-primary-foreground" : "border-border text-body"}`}>{s.label}</li>)}</ol>;
 }
 
 export function outcomeText(p: DisputeProposal, currency: string | null, amount: number | null): string {

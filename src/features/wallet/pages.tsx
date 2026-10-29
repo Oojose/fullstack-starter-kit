@@ -1,5 +1,6 @@
 import { WalletExtras } from "@/features/trust/WalletExtras";
-import { useState } from "react";
+import { VirtualAccountCard } from "@/features/wallet/VirtualAccountCard";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "@/lib/router-compat";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDownLeft, ArrowUpRight, Landmark } from "lucide-react";
@@ -57,17 +58,72 @@ function AddAccountForm({ onDone }: { onDone: () => void }) {
   );
 }
 
+const TERMINAL = new Set(["completed", "failed", "reversed", "rejected"]);
+
+/** Live status of one payout. Polls the server (which asks the payment provider) until the bank has confirmed or refused. Never claims "paid" on its own. */
+function WithdrawalProgress({ id, amountLabel, destination, initial, onDone }: { id: string; amountLabel: string; destination: string; initial: string; onDone: () => void }) {
+  const qc = useQueryClient();
+  const q = useQuery({
+    queryKey: ["withdrawal-status", id],
+    queryFn: () => walletRepository.refreshWithdrawal(id),
+    initialData: initial === "completed" ? { status: "completed" as const, reason: null } : undefined,
+    refetchInterval: (query) => (query.state.data && TERMINAL.has(query.state.data.status) ? false : 3000),
+    refetchIntervalInBackground: false,
+    retry: 2,
+  });
+  const status = q.data?.status ?? "processing";
+  const done = TERMINAL.has(status);
+  const steps = [
+    { label: "Request received", state: "done" },
+    { label: "Sent to your bank", state: status === "requested" ? "active" : "done" },
+    { label: status === "failed" || status === "reversed" || status === "rejected" ? "Returned to your wallet" : "Paid out", state: done ? "done" : "todo" },
+  ];
+  useEffect(() => { if (done) qc.invalidateQueries({ queryKey: ["wallet"] }); }, [done, qc]);
+  return (
+    <div role="status" aria-live="polite" className="space-y-3 rounded-card border border-border bg-canvas p-4">
+      <p className="text-[14px] font-semibold text-ink">
+        {status === "completed" ? `${amountLabel} paid out to ${destination}` : done ? "This withdrawal didn't go through" : `Sending ${amountLabel} to ${destination}`}
+      </p>
+      <ol className="space-y-1.5 text-[13px]">
+        {steps.map((st) => (
+          <li key={st.label} className={st.state === "todo" ? "text-body" : st.state === "active" ? "font-medium text-primary" : "text-ink"}>
+            <span aria-hidden className="mr-2 inline-block w-4">{st.state === "done" ? "✓" : st.state === "active" ? "•" : "○"}</span>{st.label}
+          </li>
+        ))}
+      </ol>
+      <p className="text-[12.5px] text-body">
+        {status === "completed" ? "Confirmed by the payment provider."
+          : done ? (q.data?.reason ?? "The bank couldn't complete the transfer.") + " Your money is back in your available balance."
+          : "Most transfers reach the bank within seconds. This updates the moment your bank confirms; you can leave this page — your balance and history will show the result."}
+      </p>
+      {done && <Button variant="secondary" onClick={onDone}>Done</Button>}
+    </div>
+  );
+}
+
 function WithdrawForm({ accounts, availableMinor }: { accounts: { id: string; bankName: string; masked: string; verificationStatus: string; isDefault: boolean }[]; availableMinor: number }) {
   const [amount, setAmount] = useState("");
   const [profileId, setProfileId] = useState(accounts.find((a) => a.isDefault)?.id ?? accounts[0]?.id ?? "");
   const [refusal, setRefusal] = useState<string | null>(null);
+  const [review, setReview] = useState(false);
+  const [tracking, setTracking] = useState<{ id: string; status: string; amountLabel: string; destination: string } | null>(null);
   const qc = useQueryClient();
   const minor = Math.round(Number(amount) * 100);
+  const acct = accounts.find((a) => a.id === profileId);
+  const destination = acct ? `${acct.bankName} ${acct.masked}` : "your bank";
+  const overBalance = minor > availableMinor;
   const submit = useMutation({
     mutationFn: () => walletRepository.requestWithdrawal({ amountMinor: minor, currency: CURRENCY, payoutProfileId: profileId }),
-    onSuccess: (r) => { if (r.ok) { setRefusal(null); setAmount(""); qc.invalidateQueries({ queryKey: ["wallet"] }); pushToast("success", "Withdrawal requested."); } else setRefusal(r.message); },
-    onError: (e: Error) => setRefusal(e.message),
+    onSuccess: (r) => {
+      setReview(false);
+      if (r.ok) {
+        setRefusal(null); const label = money(toMajor(minor), CURRENCY); setAmount(""); qc.invalidateQueries({ queryKey: ["wallet"] });
+        if (r.id) setTracking({ id: r.id, status: r.status ?? "processing", amountLabel: label, destination }); else pushToast("success", "Withdrawal requested.");
+      } else setRefusal(r.message);
+    },
+    onError: (e: Error) => { setReview(false); setRefusal(e.message); },
   });
+  if (tracking) return <Card className="space-y-3"><h2>Withdraw</h2><WithdrawalProgress id={tracking.id} amountLabel={tracking.amountLabel} destination={tracking.destination} initial={tracking.status} onDone={() => setTracking(null)} /></Card>;
   return (
     <Card className="space-y-3">
       <h2>Withdraw</h2>
@@ -75,18 +131,27 @@ function WithdrawForm({ accounts, availableMinor }: { accounts: { id: string; ba
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
           <label htmlFor="wd-amount" className="mb-1 block text-[12.5px] font-medium">Amount ({CURRENCY})</label>
-          <input id="wd-amount" type="number" inputMode="decimal" min={0} value={amount} onChange={(e) => { setAmount(e.target.value); setRefusal(null); }} className="min-h-10 w-full rounded-control border border-border px-3 text-[13.5px]" />
-          <button type="button" className="mt-1 text-[12px] font-medium text-primary hover:underline" onClick={() => setAmount(String(toMajor(availableMinor)))}>Use all available ({money(toMajor(availableMinor), CURRENCY)})</button>
+          <input id="wd-amount" type="number" inputMode="decimal" min={0} value={amount} onChange={(e) => { setAmount(e.target.value); setRefusal(null); setReview(false); }} aria-invalid={overBalance} className="min-h-10 w-full rounded-control border border-border px-3 text-[13.5px]" />
+          <button type="button" className="mt-1 text-[12px] font-medium text-primary hover:underline" onClick={() => { setAmount(String(toMajor(availableMinor))); setReview(false); }}>Use all available ({money(toMajor(availableMinor), CURRENCY)})</button>
+          {overBalance && <p role="alert" className="mt-1 text-[12px] text-warning">That's more than your available balance.</p>}
         </div>
         <div>
           <label htmlFor="wd-acct" className="mb-1 block text-[12.5px] font-medium">To</label>
-          <select id="wd-acct" value={profileId} onChange={(e) => setProfileId(e.target.value)} className="min-h-10 w-full rounded-control border border-border px-3 text-[13.5px]">
+          <select id="wd-acct" value={profileId} onChange={(e) => { setProfileId(e.target.value); setReview(false); }} className="min-h-10 w-full rounded-control border border-border px-3 text-[13.5px]">
             {accounts.map((a) => <option key={a.id} value={a.id}>{a.bankName} {a.masked}{a.verificationStatus !== "verified" ? ` (${a.verificationStatus})` : ""}</option>)}
           </select>
         </div>
       </div>
       {refusal && <p role="alert" className="rounded-control bg-warning-subtle px-3 py-2 text-[13px]"><b>Not requested.</b> {refusal} No money has moved.</p>}
-      <Button loading={submit.isPending} disabled={!(minor > 0) || !profileId} onClick={() => submit.mutate()}>Request withdrawal</Button>
+      {review ? (
+        <div className="space-y-2 rounded-card border border-border bg-canvas p-3">
+          <p className="text-[13.5px] text-ink">Send <b>{money(toMajor(minor), CURRENCY)}</b> to <b>{destination}</b>?</p>
+          <p className="text-[12.5px] text-body">The money leaves your wallet now and goes straight to your bank. Most transfers arrive within seconds; if the bank can't complete it, the money comes back to your wallet automatically.</p>
+          <div className="flex gap-2"><Button loading={submit.isPending} onClick={() => submit.mutate()}>Confirm and send</Button><Button variant="ghost" disabled={submit.isPending} onClick={() => setReview(false)}>Back</Button></div>
+        </div>
+      ) : (
+        <Button disabled={!(minor > 0) || !profileId || overBalance} onClick={() => setReview(true)}>Review withdrawal</Button>
+      )}
     </Card>
   );
 }
@@ -97,16 +162,10 @@ export function WalletPage() {
   const qc = useQueryClient();
   const [adding, setAdding] = useState(false);
   const [params] = useSearchParams();
-  const returning = params.get("topup") === "1";   // came back from the provider's checkout; the credit arrives via webhook, so poll briefly
-  const wallet = useQuery({ queryKey: ["wallet", CURRENCY], queryFn: () => walletRepository.get(CURRENCY), refetchInterval: returning ? 4000 : false });
+  const returning = params.get("topup") === "1";   // legacy return link; deposits now arrive by bank transfer and are credited from Paystack's verified webhook
+  const wallet = useQuery({ queryKey: ["wallet", CURRENCY], queryFn: () => walletRepository.get(CURRENCY), refetchInterval: isProductionMode ? 15000 : returning ? 4000 : false });
   const accounts = useQuery({ queryKey: ["payout-accounts"], queryFn: () => walletRepository.listPayoutAccounts() });
   const [topUp, setTopUp] = useState("");
-  const [topUpError, setTopUpError] = useState<string | null>(null);
-  const realTopUp = useMutation({
-    mutationFn: () => walletRepository.startTopUp(Math.round(Number(topUp) * 100), `${window.location.origin}/${role}/wallet?topup=1`),
-    onSuccess: (r) => { window.location.assign(r.authorizationUrl); },   // hand off to the provider's secure checkout
-    onError: (e: Error) => setTopUpError(e.message),
-  });
   const addFunds = useMutation({ mutationFn: () => walletRepository.demoTopUp(Math.round(Number(topUp) * 100), CURRENCY), onSuccess: () => { setTopUp(""); qc.invalidateQueries({ queryKey: ["wallet"] }); pushToast("success", "Test funds added."); }, onError: (e: Error) => pushToast("error", e.message) });
   const verify = useMutation({ mutationFn: (id: string) => walletRepository.demoVerify(id), onSuccess: () => qc.invalidateQueries({ queryKey: ["payout-accounts"] }) });
 
@@ -125,17 +184,7 @@ export function WalletPage() {
       </div>
       <p className="text-[12.5px] text-body">Money still in escrow on open orders isn't yours yet — it lands here when an order settles. See <Link to={role === "sourcer" ? "/sourcer/sourcing" : `/${routeBase(role)}/orders`} className="text-primary hover:underline">{role === "sourcer" ? "your requests" : "your orders"}</Link> for what's in progress.</p>
 
-      {returning && <p role="status" className="rounded-control bg-canvas px-3 py-2 text-[13px] text-body">Thanks — we're confirming your payment with the provider. Your balance updates here as soon as it's confirmed.</p>}
-      {isProductionMode && (
-        <Card className="space-y-2">
-          <div className="flex flex-wrap items-end gap-3">
-            <div><label htmlFor="realtopup" className="mb-1 block text-[12.5px] font-medium">Add money ({CURRENCY})</label><input id="realtopup" type="number" min={0} value={topUp} onChange={(e) => { setTopUp(e.target.value); setTopUpError(null); }} className="min-h-10 w-44 rounded-control border border-border px-3 text-[13.5px]" /></div>
-            <Button variant="secondary" disabled={!(Number(topUp) > 0)} loading={realTopUp.isPending} onClick={() => realTopUp.mutate()}>Continue to payment</Button>
-          </div>
-          {topUpError && <p role="alert" className="text-[13px] text-warning">{topUpError}</p>}
-          <p className="text-[12px] text-body">You'll pay on the payment provider's secure page. Your wallet is only credited once the provider confirms the payment.</p>
-        </Card>
-      )}
+      {isProductionMode && <VirtualAccountCard />}
       {!isProductionMode && (
         <Card className="flex flex-wrap items-end gap-3">
           <div><label htmlFor="topup" className="mb-1 block text-[12.5px] font-medium">Add test funds ({CURRENCY})</label><input id="topup" type="number" min={0} value={topUp} onChange={(e) => setTopUp(e.target.value)} placeholder="e.g. 200000" className="min-h-10 w-44 rounded-control border border-border px-3 text-[13.5px]" /></div>

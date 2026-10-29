@@ -51,7 +51,7 @@ export function SourcingListPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1>{isSourcer ? "Sourcing requests" : "Sourcing"}</h1>
-        {!isSourcer && <Link to={`/${routeBase(role)}/sourcing/new`} className="inline-flex min-h-10 items-center rounded-control bg-primary px-3.5 text-[13.5px] font-medium text-white hover:bg-primary-hover">Request a Sourcer</Link>}
+        {!isSourcer && <Link to={`/${routeBase(role)}/sourcing/new`} className="inline-flex min-h-10 items-center rounded-control bg-primary px-3.5 text-[13.5px] font-medium text-primary-foreground hover:bg-primary-hover">Request a Sourcer</Link>}
       </div>
       {!isSourcer && <p className="text-[13px] text-body">A Sourcer buys goods in a market for you. Your budget is held (not spent) while you wait; you approve the final price before any money moves to escrow.</p>}
       {waiting.length > 0 && <section aria-label="Waiting for your reply" className="space-y-2"><h2>Waiting for your reply</h2><ul className="space-y-2">{waiting.map(row)}</ul></section>}

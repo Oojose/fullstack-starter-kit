@@ -77,8 +77,8 @@ States: **Built** = implemented and covered by the checks above where stated. **
 | Webhook plus independent server-side verification before crediting | Built, not run |
 | Wallet summary: available, reserved, pending, deposits and withdrawals in motion, funds tied up in disputes, withdrawal readiness | Built, database-tested |
 | Reconciliation report (deposits vs ledger) | Built, database-tested |
-| Dedicated virtual accounts | **Needs configuration.** Tables, webhook branch and display exist; nothing creates the accounts yet (no call to the provider's account-creation API) |
-| Provider-hosted card checkout | Existing top-up flow (redirect to the provider's page). Never run against a provider |
+| Dedicated virtual accounts | **Code written, not run.** `create-virtual-account` (consent, identity gate, Paystack customer + validation + account), event handling in `payment-webhook`, deposit matching on Paystack's verified record, `reconcile-deposits`. Needs Paystack approval, secrets, deployment and the test matrix in `supabase/PAYSTACK_GO_LIVE.md`. Unit-tested logic only (no Paystack account used) |
+| Provider-hosted card checkout | Existing top-up flow, now **off by default** (`CARD_TOPUPS_ENABLED`) and not shown in the customer UI. Never run against a provider |
 | Crypto | Not built. Listed as a disabled method with no provider |
 | Withdrawals | Existing flow, now gated by verification. Never run against a provider |
 

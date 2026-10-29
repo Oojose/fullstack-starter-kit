@@ -17,10 +17,9 @@ export const Button = forwardRef<HTMLButtonElement, Props>(
       disabled={disabled || loading}
       aria-busy={loading}
       className={clsx(
-        // min-h-10 (40px): a deliberate middle ground between Material Design's 48dp touch
-        // target and the blueprint's explicit "compact, not huge controls" direction (§4) —
-        // 40px clears WCAG 2.5.5 AA (24px) with real margin without the bulk of full Material sizing.
-        "inline-flex min-h-11 items-center justify-center gap-2 rounded-control px-3.5 py-2 text-[14px] font-medium transition-colors duration-local active:scale-[0.98]",
+        // 44px on touch screens (Material / Apple guidance), 36px from the `sm` breakpoint up: the compact density of Blueprint-style operations
+        // software. Both clear WCAG 2.5.8 (24px) with margin.
+        "inline-flex min-h-11 items-center justify-center gap-2 rounded-control px-3.5 py-2 text-[14px] font-medium sm:min-h-9 sm:text-[13.5px] transition-colors duration-local active:scale-[0.98]",
         "disabled:cursor-not-allowed disabled:opacity-50",
         variant === "primary" && "bg-primary text-primary-foreground hover:bg-primary-hover",
         variant === "secondary" && "border border-border bg-surface text-ink hover:bg-canvas",
