@@ -20,7 +20,7 @@ export function CommandPalette({ open, onClose, items, extra = [] }: Props) {
 
   const go = (href: string) => { onClose(); navigate(href); };
   return (
-    <div className="fixed inset-0 z-40 flex items-start justify-center bg-ink/40 px-4 pt-[15vh]" onMouseDown={onClose} role="presentation">
+    <div className="fixed inset-0 z-40 flex items-start justify-center bg-navigation/60 px-4 pt-[15vh]" onMouseDown={onClose} role="presentation">
       <div role="dialog" aria-modal="true" aria-label="Jump to" onMouseDown={(e) => e.stopPropagation()}
         className="w-full max-w-md overflow-hidden rounded-card border border-border bg-surface shadow-xl">
         <div className="flex items-center gap-2 border-b border-border px-3">

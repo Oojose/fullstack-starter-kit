@@ -8,7 +8,13 @@ import { maskAccount, type PayoutProfileInput, type PayoutVerification } from "@
 export interface WalletBalancesView { availableMinor: number; reservedMinor: number; pendingMinor: number; withdrawnMinor: number }
 export interface WalletActivityItem { id: string; at: string; type: string; direction: "in" | "out"; amountMinor: number; currency: string; orderId: string | null }
 export interface PayoutAccount { id: string; accountHolderName: string; bankName: string; masked: string; currency: string; country: string; verificationStatus: PayoutVerification; isDefault: boolean }
-export type WithdrawalResult = { ok: true } | { ok: false; code: string; message: string };
+/** The caller's own dedicated bank-transfer account (RLS limits the rows to the owner). Only `active` carries account details. */
+export interface VirtualAccountView { status: "none" | "requested" | "active" | "failed"; currency: string; accountNumber?: string; bankName?: string; accountName?: string; reason?: string }
+export interface VirtualAccountRequest { consent: boolean; firstName: string; lastName: string; phone: string; bvn?: string; accountNumber?: string; bankCode?: string }
+export type VirtualAccountResult = { ok: true; view: VirtualAccountView; note?: string } | { ok: false; code: string; message: string };
+export type WithdrawalStatus = "requested" | "processing" | "completed" | "failed" | "reversed" | "rejected";
+/** `id`/`status` are present in production: `completed` only when the payment provider itself has confirmed the payout. */
+export type WithdrawalResult = { ok: true; id?: string; status?: WithdrawalStatus; note?: string } | { ok: false; code: string; message: string };
 
 function client() { if (!supabase) throw notConfiguredError("Supabase"); return supabase; }
 
@@ -56,6 +62,26 @@ export const walletRepository = {
     if (error) throw new RepositoryError(error.message, "validation");
   },
 
+  /** Production: the signed-in customer's own virtual account (or `none`). Never another user's — enforced by row-level security. */
+  async getVirtualAccount(currency = "NGN"): Promise<VirtualAccountView> {
+    if (!isProductionMode) return { status: "none", currency };
+    const { data, error } = await client().from("virtual_accounts").select("status, currency, account_number, bank_name, account_name, failure_reason").eq("provider", "paystack").eq("currency", currency).maybeSingle();
+    if (error) throw new RepositoryError(error.message, "network");
+    if (!data) return { status: "none", currency };
+    return { status: data.status === "closed" ? "none" : data.status, currency: data.currency, ...(data.status === "active" ? { accountNumber: data.account_number, bankName: data.bank_name, accountName: data.account_name } : {}), ...(data.status === "failed" ? { reason: data.failure_reason ?? undefined } : {}) };
+  },
+
+  /** Ask the server to create/retrieve the account. Reports exactly what the server says (active, pending or failed with a reason) — never assumes success. BVN/bank details are sent once and not kept. */
+  async requestVirtualAccount(input: VirtualAccountRequest): Promise<VirtualAccountResult> {
+    if (!isProductionMode) return { ok: false, code: "demo", message: "Bank-transfer deposits are only available in production mode." };
+    const { data, error } = await client().functions.invoke("create-virtual-account", { body: input });
+    if (error) {
+      try { const body = await (error as unknown as { context: Response }).context.json(); return { ok: false, code: body.code ?? "error", message: body.error ?? error.message }; } catch { return { ok: false, code: "error", message: error.message }; }
+    }
+    if (!data?.ok) return { ok: false, code: data?.code ?? "error", message: data?.error ?? "We couldn't set up your account number." };
+    return { ok: true, view: { status: data.status, currency: data.currency, accountNumber: data.accountNumber, bankName: data.bankName, accountName: data.accountName, reason: data.reason }, note: data.note };
+  },
+
   /** Production: start a real top-up. Returns the provider's checkout URL. Nothing is credited until the provider's signed webhook is verified server-side. */
   async startTopUp(amountMinor: number, callbackUrl: string): Promise<{ authorizationUrl: string }> {
     if (!isProductionMode) throw new RepositoryError("Use “Add test funds” in demo mode.", "validation");
@@ -78,6 +104,14 @@ export const walletRepository = {
       // supabase-js hides the JSON body of a 409 inside error.context — the refusal reason is in there.
       try { const body = await (error as unknown as { context: Response }).context.json(); return { ok: false, code: body.code ?? "error", message: body.error ?? error.message }; } catch { return { ok: false, code: "error", message: error.message }; }
     }
-    return data?.ok ? { ok: true } : { ok: false, code: data?.code ?? "error", message: data?.error ?? "The withdrawal could not be requested." };
+    return data?.ok ? { ok: true, id: data.id, status: data.status, note: data.note } : { ok: false, code: data?.code ?? "error", message: data?.error ?? "The withdrawal could not be requested." };
+  },
+
+  /** Production: ask the server for the REAL status of one of my withdrawals (it asks the payment provider; the browser can't set it). */
+  async refreshWithdrawal(id: string): Promise<{ status: WithdrawalStatus; reason: string | null }> {
+    if (!isProductionMode) return { status: "completed", reason: null };
+    const { data, error } = await client().functions.invoke("refresh-withdrawal", { body: { withdrawalId: id } });
+    if (error || !data?.ok) throw new RepositoryError(error?.message ?? "Couldn't check the withdrawal.", "network");
+    return { status: data.status, reason: data.reason ?? null };
   },
 };

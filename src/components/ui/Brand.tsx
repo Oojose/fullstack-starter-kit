@@ -1,12 +1,23 @@
 import { clsx } from "clsx";
 
-export function Brand({ compact = false, inverse = false }: { compact?: boolean; inverse?: boolean }) {
-  return <span className={clsx("inline-flex shrink-0 items-center gap-2.5", inverse ? "text-navigation-foreground" : "text-ink")}>
-    <svg viewBox="0 0 40 40" className="h-9 w-9" aria-hidden="true" fill="none">
-      <path d="M5 11 20 3l15 8v18l-15 8-15-8V11Z" stroke="currentColor" strokeWidth="2" />
-      <path d="M12 14h16M20 14v14M12 24l8 4 8-4" stroke="currentColor" strokeWidth="2.5" />
-      <path d="M29 7v7" className="stroke-primary" strokeWidth="3" />
-    </svg>
-    {!compact && <span className="text-[25px] font-semibold leading-none">TES<span className={clsx("block pt-1 text-[10px] font-medium uppercase", inverse ? "text-navigation-muted" : "text-body")}>Trade · Escrow · Delivery</span></span>}
-  </span>;
+/**
+ * TES mark: a tile holding a "T" whose crossbar is split in two (trade between two parties) over a blue block at the foot of the stem (funds held
+ * in escrow until delivery). Colours come from design tokens, so it is correct on light, dark and on the dark navigation rail (`inverse`).
+ */
+export function Brand({ compact = false, inverse = false, tagline = false, className }: { compact?: boolean; inverse?: boolean; tagline?: boolean; className?: string }) {
+  return (
+    <span className={clsx("inline-flex shrink-0 items-center gap-2.5", inverse ? "text-navigation-foreground" : "text-ink", className)}>
+      <svg viewBox="0 0 64 64" className="h-8 w-8" role="img" aria-label={compact ? "TES" : undefined} aria-hidden={compact ? undefined : true}>
+        <rect x="4" y="4" width="56" height="56" rx="8" fill="currentColor" />
+        <path d="M14 17h16v7H14zM34 17h16v7H34zM28.5 24h7v16h-7z" style={{ fill: inverse ? "var(--color-navigation)" : "var(--color-surface)" }} />
+        <path d="M28.5 43h7v7h-7z" style={{ fill: inverse ? "#4c90f0" : "var(--color-primary)" }} />
+      </svg>
+      {!compact && (
+        <span className="leading-none">
+          <span className="block text-[19px] font-bold tracking-[0.06em]">TES</span>
+          {tagline && <span className={clsx("mt-1 block text-[10px] font-medium uppercase tracking-[0.12em]", inverse ? "text-navigation-muted" : "text-body")}>Trade · Escrow · Delivery</span>}
+        </span>
+      )}
+    </span>
+  );
 }

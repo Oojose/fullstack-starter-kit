@@ -1,1 +1,36 @@
 project_id = "lsiijedcrbutnelurynw"
+
+# verify_jwt = false is set ONLY for functions that cannot carry a signed-in user's JWT and that authenticate the caller INSIDE the function:
+#   provider/channel webhooks  -> HMAC signature or secret token (payment, payout, verification, WhatsApp, Telegram)
+#   scheduled jobs / internal  -> x-cron-secret or the service-role key (checked in code with requireServiceRole)
+# Every other function takes the signed-in user's JWT and re-checks it in code with getCallerId(). Do not add a function here unless it verifies its caller itself.
+
+# --- webhooks (signature / secret) ---
+[functions.payment-webhook]
+verify_jwt = false
+[functions.payout-webhook]
+verify_jwt = false
+[functions.verification-callback]
+verify_jwt = false
+[functions.ingest-whatsapp-webhook]
+verify_jwt = false
+[functions.ingest-telegram-webhook]
+verify_jwt = false
+
+# --- scheduled jobs (x-cron-secret) ---
+[functions.reconcile-withdrawals]
+verify_jwt = false
+[functions.reconcile-deposits]
+verify_jwt = false
+[functions.release-expired-inspections]
+verify_jwt = false
+
+# --- scheduled / internal (service-role bearer, checked in code) ---
+[functions.deliver-notifications]
+verify_jwt = false
+[functions.expire-sourcing-offers]
+verify_jwt = false
+[functions.expire-and-advance-delivery-offers]
+verify_jwt = false
+[functions.send-notification]
+verify_jwt = false

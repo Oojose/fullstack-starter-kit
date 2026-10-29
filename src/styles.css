@@ -2,74 +2,118 @@
 @source "../src";
 @import "tw-animate-css";
 
-/* TES operations workspace: neutral surfaces, focused blue actions, semantic status colors. */
+/*
+ * TES design system.
+ * Direction: an operations workspace — dense, calm, data-first (Palantir Blueprint / Foundry), with Google's plain-language clarity and
+ * generous touch targets. Neutral cool-grey surfaces, ONE action blue, semantic status colours, a dark navigation rail.
+ * Every colour below is a token; components use the token names only, so light and dark themes stay consistent.
+ * Contrast: body text ≥ 4.5:1 on its surface in both themes; the action blue carries white (light) / near-black (dark) text at ≥ 4.5:1.
+ * Type: Inter (open source), 14px body, tabular figures for money. Scale 12 / 14 / 16 / 24.
+ */
 @theme {
-  --color-primary: oklch(0.49 0.19 258);
-  --color-primary-hover: oklch(0.42 0.18 258);
-  --color-primary-subtle: oklch(0.96 0.02 258);
-  --color-primary-foreground: oklch(1 0 0);
-  --color-ink: oklch(0.22 0.005 260);
-  --color-body: oklch(0.47 0.008 260);
+  /* action */
+  --color-primary: #2d72d2;
+  --color-primary-hover: #215db0;
+  --color-primary-subtle: #e6effb;
+  --color-primary-foreground: #ffffff;
+  /* text */
+  --color-ink: #1c2127;
+  --color-body: #5f6b7c;
+  /* surfaces */
   --color-surface: #ffffff;
-  --color-canvas: oklch(0.978 0.003 260);
-  --color-navigation: oklch(0.22 0.005 260);
-  --color-navigation-foreground: oklch(0.93 0.003 260);
-  --color-navigation-muted: oklch(0.68 0.007 260);
-  --color-navigation-active: oklch(0.31 0.008 260);
+  --color-canvas: #f6f7f9;
+  --color-border: #dce0e5;
+  /* navigation rail: dark in both themes (Palantir-style) */
+  --color-navigation: #111418;
+  --color-navigation-foreground: #f6f7f9;
+  --color-navigation-muted: #abb3bf;
+  --color-navigation-active: #252a31;
+  /* shadcn-compatible aliases used by the root error/404 screens */
   --color-background: var(--color-canvas);
   --color-foreground: var(--color-ink);
   --color-muted-foreground: var(--color-body);
   --color-input: var(--color-border);
   --color-accent: var(--color-primary-subtle);
-  --color-success: #15803d;
-  --color-success-subtle: #ecfdf3;
-  --color-warning: #b45309;
-  --color-warning-subtle: #fff7e6;
-  --color-danger: #8f1d1d;
-  --color-danger-subtle: #fbeaea;
-  --color-border: #e4e4e7;
+  /* status */
+  --color-success: #1c6e42;
+  --color-success-subtle: #e6f4ec;
+  --color-warning: #935610;
+  --color-warning-subtle: #fdf1de;
+  --color-danger: #ac2f33;
+  --color-danger-subtle: #fbe9ea;
 
-  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
 
-  --text-meta: 12.5px;
+  --text-meta: 12px;
   --text-meta--line-height: 1.4;
-  --text-body: 14.5px;
-  --text-body--line-height: 1.55;
-  --text-section: 19px;
-  --text-section--line-height: 1.3;
+  --text-body: 14px;
+  --text-body--line-height: 1.5;
+  --text-section: 16px;
+  --text-section--line-height: 1.35;
   --text-section--font-weight: 600;
-  --text-page: 30px;
-  --text-page--line-height: 1.2;
-  --text-page--font-weight: 650;
+  --text-page: 24px;
+  --text-page--line-height: 1.25;
+  --text-page--font-weight: 600;
 
-  --radius-card: 6px;
-  --radius-control: 4px;
-  --shadow-subtle: 0 1px 2px rgba(10, 10, 10, 0.06);
-  --duration-local: 180ms;
-  --duration-panel: 280ms;
+  --radius-card: 4px;
+  --radius-control: 3px;
+  --shadow-subtle: 0 0 0 1px rgb(17 20 24 / 0.04), 0 1px 2px rgb(17 20 24 / 0.08);
+  --duration-local: 150ms;
+  --duration-panel: 240ms;
 }
 
 @utility duration-local {
-  transition-duration: 180ms;
+  transition-duration: 150ms;
 }
 @utility duration-panel {
-  transition-duration: 280ms;
+  transition-duration: 240ms;
 }
 
 @layer base {
-  :root { color-scheme: light; }
+  :root { color-scheme: light dark; }
+  /* Dark theme follows the device setting. Same token names, so nothing else changes. */
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --color-primary: #4c90f0;
+      --color-primary-hover: #6aa5f4;
+      --color-primary-subtle: #1f3350;
+      --color-primary-foreground: #111418;
+      --color-ink: #f6f7f9;
+      --color-body: #abb3bf;
+      --color-surface: #1c2127;
+      --color-canvas: #111418;
+      --color-border: #383e47;
+      --color-navigation: #0b0e11;
+      --color-navigation-active: #1c2127;
+      --color-success: #5cc08a;
+      --color-success-subtle: #12301f;
+      --color-warning: #ecb06a;
+      --color-warning-subtle: #382a14;
+      --color-danger: #f08a8d;
+      --color-danger-subtle: #3b1a1c;
+      --shadow-subtle: 0 0 0 1px rgb(255 255 255 / 0.05), 0 1px 2px rgb(0 0 0 / 0.4);
+    }
+  }
   * { border-color: var(--color-border); }
   button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
-  body { color: var(--color-body); font-size: 14.5px; font-family: var(--font-sans); font-feature-settings: "cv11", "ss01"; }
+  html { -webkit-text-size-adjust: 100%; text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; }
+  body { color: var(--color-body); font-size: 14px; line-height: 1.5; font-family: var(--font-sans); font-feature-settings: "cv11", "ss03"; background: var(--color-canvas); }
   .tnum, table td, table th { font-variant-numeric: tabular-nums; }
-  h1 { font-size: 30px; line-height: 1.2; font-weight: 650; color: var(--color-ink); }
-  h2 { font-size: 19px; line-height: 1.3; font-weight: 600; color: var(--color-ink); }
-  h1, h2, h3, p, span { overflow-wrap: anywhere; letter-spacing: 0; }
-  input, select, textarea { background: var(--color-surface); color: var(--color-ink); }
-  input:not([type="checkbox"]):not([type="radio"]), select { min-height: 44px; }
+  h1 { font-size: 24px; line-height: 1.25; font-weight: 600; letter-spacing: -0.012em; color: var(--color-ink); }
+  h2 { font-size: 16px; line-height: 1.35; font-weight: 600; letter-spacing: -0.005em; color: var(--color-ink); }
+  h3 { font-weight: 600; color: var(--color-ink); }
+  h1, h2, h3, p, span { overflow-wrap: anywhere; }
+  input, select, textarea { background: var(--color-surface); color: var(--color-ink); font: inherit; }
+  input::placeholder, textarea::placeholder { color: color-mix(in oklab, var(--color-body) 70%, transparent); }
+  input:not([type="checkbox"]):not([type="radio"]), select { min-height: 40px; border-radius: var(--radius-control); }
+  input:not([type="checkbox"]):not([type="radio"]):hover, select:hover { border-color: color-mix(in oklab, var(--color-body) 50%, var(--color-border)); }
+  input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -1px; border-color: var(--color-primary); }
   table { width: 100%; }
-  @media (max-width: 639px) { h1 { font-size: 26px; } }
+  th { font-size: 12px; font-weight: 600; color: var(--color-body); text-align: left; }
+  @media (max-width: 639px) { h1 { font-size: 22px; } input:not([type="checkbox"]):not([type="radio"]), select { min-height: 44px; font-size: 16px; } }
   :focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+  ::selection { background: color-mix(in oklab, var(--color-primary) 30%, transparent); }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
   }
