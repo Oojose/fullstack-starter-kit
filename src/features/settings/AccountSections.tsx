@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { accountRepository, passwordProblem, MIN_PASSWORD_LENGTH } from "@/lib/repositories/account";
-import { isProductionMode } from "@/lib/app-mode";
 import { pushToast } from "@/lib/toast-store";
 
 const input = "w-full rounded-control border border-border px-3 py-2 text-[13.5px]";
@@ -35,7 +34,7 @@ export function ProfileSection() {
   );
 }
 
-/** Password change and ending other sessions. Unavailable in the demo build, where there are no passwords. */
+/** Password change and ending other sessions. */
 export function SecuritySection() {
   const { data } = useQuery({ queryKey: ["my-account"], queryFn: () => accountRepository.get() });
   const [pw, setPw] = useState(""); const [confirm, setConfirm] = useState("");
@@ -55,7 +54,6 @@ export function SecuritySection() {
     onSuccess: () => pushToast("success", "Password reset email sent."),
     onError: (e: Error) => pushToast("error", e.message),
   });
-  if (!isProductionMode) return <Card><h2 className="mb-2">Security</h2><p className="text-[13.5px] text-body">Passwords and device sessions apply to live accounts. The demo build signs you in as a sample persona, so there is nothing to change here.</p></Card>;
   return (
     <div className="space-y-4">
       <Card className="space-y-3">

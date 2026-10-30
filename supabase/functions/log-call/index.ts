@@ -1,4 +1,5 @@
 import { serviceClient, getCallerId, jsonResponse, errorResponse, HttpError } from "../_shared/client.ts";
+import { enforceRateLimit } from "../_shared/rateLimit.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
 
 /**
@@ -12,6 +13,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   try {
     const loggedBy = await getCallerId(req);
+    await enforceRateLimit(serviceClient(), loggedBy, "log_call", { limit: 60, windowMs: 3600000 }, "logging calls");   // abuse / cost control
     const { orderId, dealId, counterpartyId, channel, outcome, durationSeconds, note } = await req.json();
     if ((!orderId && !dealId) || !counterpartyId || !["whatsapp", "telegram", "tes_voice"].includes(channel)) {
       throw new HttpError(400, "Either orderId or dealId, plus counterpartyId and a valid channel, are required.");

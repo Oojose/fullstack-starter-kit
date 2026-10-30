@@ -1,7 +1,9 @@
+import { Tabs } from "@/components/ui/Tabs";
+import { PaymentsHomePage } from "@/features/payments/pages";
 import { WalletExtras } from "@/features/trust/WalletExtras";
 import { VirtualAccountCard } from "@/features/wallet/VirtualAccountCard";
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "@/lib/router-compat";
+import { Link } from "@/lib/router-compat";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDownLeft, ArrowUpRight, Landmark } from "lucide-react";
 import { Card } from "@/components/ui/Card";
@@ -12,7 +14,6 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { walletRepository } from "@/lib/repositories";
 import { useRole } from "@/app/RoleContext";
-import { isProductionMode } from "@/lib/app-mode";
 import { money } from "@/lib/format";
 import { pushToast } from "@/lib/toast-store";
 import { routeBase } from "@/app/nav";
@@ -157,25 +158,18 @@ function WithdrawForm({ accounts, availableMinor }: { accounts: { id: string; ba
 }
 
 /** One wallet screen for every role: whatever settles to you lands here, derived from the ledger — never a typed-in number. */
-export function WalletPage() {
+function WalletBody() {
   const { role } = useRole();
-  const qc = useQueryClient();
   const [adding, setAdding] = useState(false);
-  const [params] = useSearchParams();
-  const returning = params.get("topup") === "1";   // legacy return link; deposits now arrive by bank transfer and are credited from Paystack's verified webhook
-  const wallet = useQuery({ queryKey: ["wallet", CURRENCY], queryFn: () => walletRepository.get(CURRENCY), refetchInterval: isProductionMode ? 15000 : returning ? 4000 : false });
+  const wallet = useQuery({ queryKey: ["wallet", CURRENCY], queryFn: () => walletRepository.get(CURRENCY), refetchInterval: 15000});
   const accounts = useQuery({ queryKey: ["payout-accounts"], queryFn: () => walletRepository.listPayoutAccounts() });
-  const [topUp, setTopUp] = useState("");
-  const addFunds = useMutation({ mutationFn: () => walletRepository.demoTopUp(Math.round(Number(topUp) * 100), CURRENCY), onSuccess: () => { setTopUp(""); qc.invalidateQueries({ queryKey: ["wallet"] }); pushToast("success", "Test funds added."); }, onError: (e: Error) => pushToast("error", e.message) });
-  const verify = useMutation({ mutationFn: (id: string) => walletRepository.demoVerify(id), onSuccess: () => qc.invalidateQueries({ queryKey: ["payout-accounts"] }) });
 
   if (wallet.isLoading || accounts.isLoading) return <div className="space-y-3"><Skeleton className="h-24" /><Skeleton className="h-40" /></div>;
   if (wallet.isError || accounts.isError) return <ErrorState message="Your wallet couldn't load." onRetry={() => { wallet.refetch(); accounts.refetch(); }} />;
   const b = wallet.data!.balances; const act = wallet.data!.activity; const accs = accounts.data!;
 
   return (
-    <div className="max-w-3xl space-y-5">
-      <h1>Wallet</h1>
+    <div className="space-y-5">
       <WalletExtras balances={{ available: b.availableMinor, reserved: b.reservedMinor, pending: b.pendingMinor }} currency={CURRENCY} />
       <div className="grid gap-3 sm:grid-cols-4">
         <Card className="sm:col-span-2"><p className="text-meta uppercase text-body">Available</p><p className="text-[28px] font-semibold">{money(toMajor(b.availableMinor), CURRENCY)}</p><p className="text-[12px] text-body">Ready to withdraw</p></Card>
@@ -184,14 +178,7 @@ export function WalletPage() {
       </div>
       <p className="text-[12.5px] text-body">Money still in escrow on open orders isn't yours yet — it lands here when an order settles. See <Link to={role === "sourcer" ? "/sourcer/sourcing" : `/${routeBase(role)}/orders`} className="text-primary hover:underline">{role === "sourcer" ? "your requests" : "your orders"}</Link> for what's in progress.</p>
 
-      {isProductionMode && <VirtualAccountCard />}
-      {!isProductionMode && (
-        <Card className="flex flex-wrap items-end gap-3">
-          <div><label htmlFor="topup" className="mb-1 block text-[12.5px] font-medium">Add test funds ({CURRENCY})</label><input id="topup" type="number" min={0} value={topUp} onChange={(e) => setTopUp(e.target.value)} placeholder="e.g. 200000" className="min-h-10 w-44 rounded-control border border-border px-3 text-[13.5px]" /></div>
-          <Button variant="secondary" disabled={!(Number(topUp) > 0)} loading={addFunds.isPending} onClick={() => addFunds.mutate()}>Add</Button>
-          <p className="basis-full text-[12px] text-body">Demo only — stands in for paying in by bank, card or mobile money, which isn't connected yet. You need available funds to request a Sourcer.</p>
-        </Card>
-      )}
+      <VirtualAccountCard />
 
       <section aria-label="Recent activity" className="space-y-2">
         <h2>Recent activity</h2>
@@ -218,15 +205,27 @@ export function WalletPage() {
               <div><p className="text-[13.5px] font-medium">{a.bankName} {a.masked}{a.isDefault && <span className="ml-2 text-[12px] font-normal text-body">default</span>}</p><p className="text-[12px] text-body">{a.accountHolderName} · {a.currency}</p></div>
               <div className="flex items-center gap-2">
                 <StatusBadge tone={VERIFY_TONE[a.verificationStatus] ?? "neutral"}>{a.verificationStatus === "unverified" ? "awaiting verification" : a.verificationStatus}</StatusBadge>
-                {!isProductionMode && a.verificationStatus !== "verified" && <Button variant="ghost" onClick={() => verify.mutate(a.id)}>Demo: verify</Button>}
               </div>
             </Card></li>
           ))}
         </ul>
-        {accs.some((a) => a.verificationStatus !== "verified") && <p className="text-[12px] text-body">TES operations verify payout accounts — you can't verify your own.{!isProductionMode && " “Demo: verify” stands in for that step in demo mode only."}</p>}
+        {accs.some((a) => a.verificationStatus !== "verified") && <p className="text-[12px] text-body">TES operations verify payout accounts — you can't verify your own.</p>}
       </section>
 
       {accs.length > 0 && <WithdrawForm accounts={accs} availableMinor={b.availableMinor} />}
+    </div>
+  );
+}
+
+/** Money in one place: the wallet (balance, deposits, payouts) and the payment history for orders. (Was two menu items, Wallet and Payments.) */
+export function WalletPage() {
+  const { role } = useRole();
+  const tabs = [{ id: "balance", label: "Balance & payouts", panel: <WalletBody /> }];
+  if (role !== "sourcer") tabs.push({ id: "payments", label: "Order payments", panel: <PaymentsHomePage embedded /> });
+  return (
+    <div className="max-w-3xl space-y-4">
+      <h1>Wallet</h1>
+      {tabs.length > 1 ? <Tabs label="Wallet" tabs={tabs} /> : tabs[0]!.panel}
     </div>
   );
 }

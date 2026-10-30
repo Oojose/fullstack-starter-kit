@@ -28,7 +28,7 @@ export async function loadCandidates(db: Db): Promise<SourcerCandidate[]> {
   return (profiles ?? []).map((p: any) => {
     const m = (metrics ?? []).find((x: any) => x.user_id === p.user_id);
     return {
-      id: p.user_id, name: p.display_name, verificationStatus: p.verification_status, categories: p.categories, languages: p.languages, handling: p.handling, isAvailable: p.is_available,
+      id: p.user_id, name: p.display_name, verificationStatus: p.verification_status, categories: p.categories, offerings: p.offerings ?? [], languages: p.languages, handling: p.handling, isAvailable: p.is_available,
       areas: (areas ?? []).filter((a: any) => a.sourcer_id === p.user_id).map((a: any) => ({ marketId: a.market_id, country: a.country, state: a.state, lga: a.lga, city: a.city, radiusKm: a.service_radius_km })),
       stats: { offered: m?.offered ?? 0, accepted: m?.accepted ?? 0, rejected: m?.rejected ?? 0, expired: m?.expired ?? 0, cancelledAfterAccept: m?.cancelled_after_accept ?? 0, completed: m?.completed ?? 0, failed: m?.failed ?? 0, disputes: m?.disputes ?? 0, avgResponseMinutes: m?.avg_response_minutes ?? null, rating: m?.rating ?? null, activeJobs: 0, lastFailureAt: m?.last_failure_at ?? null },
     } as SourcerCandidate;
@@ -36,7 +36,7 @@ export async function loadCandidates(db: Db): Promise<SourcerCandidate[]> {
 }
 
 export function requestFacts(r: any, marketRow: any | null): SourcingRequestFacts {
-  return { category: r.category, market: marketRow ? { id: marketRow.id, name: marketRow.name, country: marketRow.country, state: marketRow.state, lga: marketRow.lga, city: marketRow.city, lat: marketRow.latitude, lng: marketRow.longitude } : null, country: r.country, state: r.state, lga: r.lga, city: r.city, languages: [], handling: [], requireVerified: (r.verification_requirements ?? []).includes("verified_sourcer") };
+  return { category: r.category, productText: [r.product_type, r.description].filter(Boolean).join(" "), market: marketRow ? { id: marketRow.id, name: marketRow.name, country: marketRow.country, state: marketRow.state, lga: marketRow.lga, city: marketRow.city, lat: marketRow.latitude, lng: marketRow.longitude } : null, country: r.country, state: r.state, lga: r.lga, city: r.city, languages: [], handling: [], requireVerified: (r.verification_requirements ?? []).includes("verified_sourcer") };
 }
 
 /** Rank eligible Sourcers, queue them, and offer rank 1 (sequential, not blasted). Returns how many were queued. */

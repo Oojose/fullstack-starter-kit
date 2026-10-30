@@ -1,4 +1,5 @@
 import { serviceClient, getCallerId, jsonResponse, errorResponse, HttpError } from "../_shared/client.ts";
+import { enforceRateLimit } from "../_shared/rateLimit.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
 import { providerConfig, initializeCheckout, validateTopUpAmount } from "../_shared/paymentProvider.ts";
 
@@ -8,6 +9,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   try {
     const userId = await getCallerId(req);
+    await enforceRateLimit(serviceClient(), userId, "topup", { limit: 10, windowMs: 3600000 }, "starting top-ups");   // abuse / cost control
     // Launch scope is NGN bank transfer into a dedicated virtual account (create-virtual-account). Card checkout stays OFF unless explicitly enabled.
     if (Deno.env.get("CARD_TOPUPS_ENABLED") !== "true") return jsonResponse({ error: "Card top-ups aren't available. Add money by bank transfer to your personal account number.", code: "card_topups_disabled" }, 403);
     const { amountMinor, currency = "NGN", callbackUrl } = await req.json();

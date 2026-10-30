@@ -11,7 +11,7 @@ import type { PaymentRail } from "@/types/domain";
 const RAIL_ICON: Record<PaymentRail, typeof Landmark> = { bank_transfer: Landmark, card: CreditCard, mobile_money: Smartphone, escrow_ton: Link2 };
 const RAIL_LABEL: Record<PaymentRail, string> = { bank_transfer: "Bank transfer", card: "Card", mobile_money: "Mobile money", escrow_ton: "Crypto escrow (TON)" };
 
-export function PaymentsHomePage() {
+export function PaymentsHomePage({ embedded = false }: { embedded?: boolean } = {}) {
   const cryptoOn = isCryptoEnabled();
   const { data, isLoading } = useQuery({ queryKey: ["payments"], queryFn: () => paymentsRepository.listForUser() });
   // Everything on this page is derived from real payment rows — no wallet exists yet, so no "balance".
@@ -25,7 +25,7 @@ export function PaymentsHomePage() {
 
   return (
     <div className="space-y-4">
-      <h1>Payments</h1>
+      {!embedded && <h1>Payments</h1>}
       <div className="grid gap-3 sm:grid-cols-3">
         <Card><p className="text-meta uppercase text-body">Held in escrow</p><p className="text-[26px] font-semibold">{money(held, currency)}</p><p className="text-[12px] text-body">Locked until delivery is approved</p></Card>
         <Card><p className="text-meta uppercase text-body">Released this month</p><p className="text-[26px] font-semibold">{money(releasedThisMonth, currency)}</p></Card>

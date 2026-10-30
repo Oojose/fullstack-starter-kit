@@ -4,7 +4,7 @@
 | What | Repo path | Status |
 |---|---|---|
 | 55 Edge Functions + `_shared` | `supabase/functions/<name>/index.ts` | Restored from `reference/edge-functions` (identical), plus new: `create-virtual-account`, `reconcile-deposits`, `refresh-withdrawal` |
-| Migrations | `supabase/migrations/` | 52 numbered (already applied per you) + 2 Lovable files + new `20261028130000_paystack_virtual_accounts.sql` (**not yet applied**) |
+| Migrations | `supabase/migrations/` | 52 numbered (already applied per you) + 2 Lovable files + new `20261028130000_paystack_virtual_accounts.sql` and `20261029090000_security_privacy_hardening.sql` (**neither applied yet — apply both, in this order, before publishing the new frontend**) |
 | Function auth settings | `supabase/config.toml` | Updated: see below |
 Run `./scripts/restore-supabase-structure.sh` once if `supabase/functions` is empty in your repo.
 
@@ -48,3 +48,10 @@ select cron.schedule('deliver-notifications', '* * * * *',   $$ select net.http_
 
 ## The back office is separate from the app
 `/admin` is not in the public JavaScript: every back-office screen is a separate chunk, downloaded only after the server confirms `profiles.is_platform_admin`. Anyone else sees the same "page not found" as any unknown URL; search engines are told not to index `/admin`. Every admin read and write is also re-checked inside the database, so hiding the screens is a second layer, not the only one. For a fully separate site later, serve the same build on an `admin.` subdomain and restrict it at your host (IP allow-list / SSO).
+
+## Order of rollout for the security/privacy changes
+1. Apply `20261029090000_security_privacy_hardening.sql` on a Supabase **branch** first; run its checks; then on production.
+2. Deploy the Edge Functions (new rate limits, CORS, locked-down internal functions). Set `ALLOWED_ORIGIN` to your domain.
+3. Publish the frontend (reads email/phone through `my_contact()`; works both before and after step 1).
+4. Run `bun install`, commit `bun.lock`.
+5. Watch the console for CSP `[Report Only]` messages, then enforce.

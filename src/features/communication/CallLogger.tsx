@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { openExternal } from "@/lib/safe-url";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Phone, Video, MessageCircle, Send as TelegramIcon } from "lucide-react";
 import { Card } from "@/components/ui/Card";
@@ -42,12 +43,12 @@ export function CallLogger({ counterpartyId, counterpartyPhone, counterpartyTele
   const active = useQuery({ queryKey: ["call-session", scope.orderId ?? scope.dealId], queryFn: () => callsRepository.activeSession(scope), refetchInterval: 10_000 });
   const startCall = useMutation({
     mutationFn: (kind: "audio" | "video") => callsRepository.start({ ...scope, kind }),
-    onSuccess: (r) => { if (r.ok) { window.open(r.url, "_blank", "noopener"); qc.invalidateQueries({ queryKey: ["call-session"] }); } else pushToast("info", r.message); },
+    onSuccess: (r) => { if (r.ok) { openExternal(r.url); qc.invalidateQueries({ queryKey: ["call-session"] }); } else pushToast("info", r.message); },
     onError: (e: Error) => pushToast("error", e.message),
   });
   const joinCall = useMutation({
     mutationFn: () => callsRepository.join(active.data!.id),
-    onSuccess: (r) => { if (r.ok) window.open(r.url, "_blank", "noopener"); else pushToast("error", r.message); },
+    onSuccess: (r) => { if (r.ok) openExternal(r.url); else pushToast("error", r.message); },
   });
   const endCall = useMutation({ mutationFn: () => callsRepository.end(active.data!.id), onSuccess: () => { qc.invalidateQueries({ queryKey: ["call-session"] }); qc.invalidateQueries({ queryKey: ["messages"] }); pushToast("success", "Call ended and recorded."); }, onError: (e: Error) => pushToast("error", e.message) });
   return (

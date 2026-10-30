@@ -1,15 +1,20 @@
 import { authedClient, serviceClient, getCallerId, jsonResponse, errorResponse, HttpError } from "../_shared/client.ts";
+import { enforceRateLimit } from "../_shared/rateLimit.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
 import { recordOrderTransition } from "../_shared/orderHelpers.ts";
 import { loadActiveCommissionPct } from "../_shared/pricingEngine.ts";
+import { cleanFreeText, resolveCategoryId } from "../_shared/catalog.ts";
 
 /** §7.1 steps 7–8: buyer builds an order; TES creates the internal record first. */
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   try {
     const buyerId = await getCallerId(req);
+    await enforceRateLimit(serviceClient(), buyerId, "create_order", { limit: 30, windowMs: 3600000 }, "creating orders");   // abuse / cost control
     const body = await req.json();
-    const { sellerId, itemSummary, quantity, unitPrice, currency = "NGN", deliveryDeadline, rail } = body;
+    const { sellerId, quantity, unitPrice, currency = "NGN", deliveryDeadline, rail } = body;
+    const itemSummary = cleanFreeText(body.itemSummary, 200);          // free text: any product or service, trimmed and length-capped
+    const category = resolveCategoryId(body.category);                  // a catalogue id, or "other" — never free text
 
     if (!sellerId || !itemSummary || !(quantity > 0) || !(unitPrice > 0)) {
       throw new HttpError(400, "sellerId, itemSummary, quantity and unitPrice are all required.");
@@ -38,7 +43,7 @@ Deno.serve(async (req) => {
     const commissionPct = await loadActiveCommissionPct(db);
     const { data: order, error } = await db.from("orders").insert({
       buyer_id: buyerId, seller_id: sellerId, status: "SUBMITTED", currency,
-      subtotal: total, total, delivery_deadline: deliveryDeadline || null, item_summary: itemSummary,
+      subtotal: total, total, delivery_deadline: deliveryDeadline || null, item_summary: itemSummary, category,
       platform_commission_pct: commissionPct,
     }).select().single();
     if (error) throw new HttpError(500, "Could not create the order.");

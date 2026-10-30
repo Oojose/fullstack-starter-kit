@@ -22,6 +22,7 @@ function DeclineRow({ requestId, onDone }: { requestId: string; onDone: () => vo
       <input
         value={reason}
         onChange={(e) => setReason(e.target.value)}
+        aria-label="Reason for declining" maxLength={500}
         placeholder="Reason for declining (required)"
         className="min-w-[200px] flex-1 rounded-control border border-border px-2.5 py-1.5 text-[13px]"
       />
@@ -32,7 +33,7 @@ function DeclineRow({ requestId, onDone }: { requestId: string; onDone: () => vo
 }
 
 /** §"Command Model": accept/reject with explicit reasons when declining. */
-export function SellerRequestsPage() {
+export function SellerRequestsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const [declining, setDeclining] = useState<string | null>(null);
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["requests"], queryFn: () => ordersRepository.listRequests() });
@@ -50,7 +51,7 @@ export function SellerRequestsPage() {
 
   return (
     <div className="space-y-4">
-      <h1>Requests</h1>
+      {!embedded && <h1>Requests</h1>}
       {isLoading && <p className="text-[13.5px] text-body">Loading…</p>}
       {data && data.length === 0 && <EmptyState icon={PackageSearch} title="No open requests" description="New buyer requests will appear here." />}
       {data && data.length > 0 && (

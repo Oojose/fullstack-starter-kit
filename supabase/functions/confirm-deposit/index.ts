@@ -1,4 +1,5 @@
 import { serviceClient, getCallerId, jsonResponse, errorResponse, HttpError } from "../_shared/client.ts";
+import { enforceRateLimit } from "../_shared/rateLimit.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
 import { estimateDelivery, computeDeliveryFee, type VehicleMode, type FeePayer } from "../_shared/delivery.ts";
 import { prepareSelection, executeSelection } from "../_shared/deliveryAssignment.ts";
@@ -20,6 +21,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   try {
     const sellerId = await getCallerId(req);
+    await enforceRateLimit(serviceClient(), sellerId, "confirm_deposit", { limit: 20, windowMs: 3600000 }, "confirming deposits");   // abuse / cost control
     const { orderId, deliveryMode, feePayer, readyAt, selectionMode = "tes_auto", selectedAgentId, deliveryRequirements, specialHandling } = await req.json();
     if (!SELECTION_MODES.includes(selectionMode)) throw new HttpError(400, "Unknown delivery selection mode.");
     if (!orderId || !VALID_MODES.includes(deliveryMode) || !VALID_PAYERS.includes(feePayer)) {

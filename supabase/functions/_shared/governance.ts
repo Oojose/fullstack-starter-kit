@@ -1,5 +1,5 @@
 /**
- * Governance rules (spec §14–§16, §17–§19, §23, §51). Pure — shared by the Edge Functions, the demo store and the admin screens,
+ * Governance rules (spec §14–§16, §17–§19, §23, §51). Pure — shared by the Edge Functions and the admin screens,
  * so the browser previews exactly what the server will accept.
  *
  *  - Sourcer verification lifecycle: a Sourcer can only SUBMIT for review; only operations can approve / reject / suspend.
@@ -41,7 +41,7 @@ export const canReceiveOffers = (s: VerificationStatus): boolean => s !== "rejec
 
 // ------------------------------------------------------------------ sourcer profile
 export interface SourcerProfileInput {
-  displayName: string; categories: string[]; languages: string[]; handling: string[]; isAvailable: boolean;
+  displayName: string; categories: string[]; offerings?: string[]; languages: string[]; handling: string[]; isAvailable: boolean;
   areas: { marketId: string | null; country: string; state: string; lga: string | null; city: string | null; radiusKm: number | null }[];
 }
 export const KNOWN_LANGUAGES = ["en", "yo", "ig", "ha", "pcm", "fr"];
@@ -53,6 +53,7 @@ export function validateSourcerProfile(p: SourcerProfileInput, knownCategoryIds:
   else if (p.displayName.trim().length > 80) e.displayName = "Keep the name under 80 characters.";
   if (!p.categories?.length) e.categories = "Choose at least one category you can buy.";
   else if (p.categories.some((c) => !knownCategoryIds.includes(c))) e.categories = "One of the chosen categories doesn't exist.";
+  if ((p.offerings?.length ?? 0) > 30 || p.offerings?.some((o) => o.length > 60)) e.offerings = "List up to 30 things, each under 60 characters.";
   if (!p.languages?.length) e.languages = "Choose at least one language you can work in.";
   else if (p.languages.some((l) => !KNOWN_LANGUAGES.includes(l))) e.languages = "One of the chosen languages isn't supported.";
   if (p.handling?.some((h) => !KNOWN_HANDLING.includes(h))) e.handling = "One of the handling options isn't supported.";

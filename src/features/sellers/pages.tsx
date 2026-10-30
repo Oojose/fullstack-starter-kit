@@ -30,7 +30,7 @@ export function SellersListPage() {
                   <StatusBadge tone={s.verificationStatus === "verified" ? "success" : "pending"}>{s.verificationStatus}</StatusBadge>
                 </div>
                 <p className="mb-3 text-[13px] text-body">{s.categories.join(" · ")} — {s.country}</p>
-                <div className="flex justify-between text-[13px]"><span className="text-body">On-time rate</span><span className="font-medium">{Math.round(s.onTimeRate * 100)}%</span></div>
+                <div className="flex justify-between text-[13px]"><span className="text-body">On-time rate</span><span className="font-medium">{s.onTimeRate > 0 ? `${Math.round(s.onTimeRate * 100)}%` : "No history yet"}</span></div>
                 <div className="flex justify-between text-[13px]"><span className="text-body">Lead time</span><span className="font-medium">{s.leadTimeDays}d</span></div>
               </Link>
               {role === "buyer" && (
@@ -60,8 +60,9 @@ export function SellerProfilePage() {
       <h1>{data.name}</h1>
       <Card className="space-y-2">
         <p className="text-[13.5px] text-body">{data.categories.join(" · ")} — {data.country}</p>
-        <div className="flex justify-between text-[13.5px]"><span className="text-body">Trust score</span><span className="font-medium">{data.trustScore} / 100</span></div>
-        <div className="flex justify-between text-[13.5px]"><span className="text-body">On-time rate</span><span className="font-medium">{Math.round(data.onTimeRate * 100)}%</span></div>
+        {/* These two start at 0 and are only ever set by TES operations (nothing computes them yet), so 0 means "not assessed", never "bad". */}
+        {data.trustScore > 0 && <div className="flex justify-between text-[13.5px]"><span className="text-body">Trust score</span><span className="font-medium">{data.trustScore} / 100</span></div>}
+        <div className="flex justify-between text-[13.5px]"><span className="text-body">On-time rate</span><span className="font-medium">{data.onTimeRate > 0 ? `${Math.round(data.onTimeRate * 100)}%` : "No history yet"}</span></div>
         <div className="flex justify-between text-[13.5px]"><span className="text-body">Lead time</span><span className="font-medium">{data.leadTimeDays} days</span></div>
       </Card>
       {role === "buyer" && (

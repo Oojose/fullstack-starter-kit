@@ -8,12 +8,13 @@ import { isCryptoEnabled, setCryptoEnabled } from "@/lib/payment-prefs";
 import { FEATURES } from "@/lib/feature-flags";
 import { channelsRepository, agentProfileRepository, sellersRepository } from "@/lib/repositories";
 import { LocationPicker, type PickedLocation } from "@/components/ui/LocationPicker";
-import { useRole } from "@/app/RoleContext";
 import { pushToast } from "@/lib/toast-store";
 import type { Role, VehicleMode } from "@/types/domain";
 import { routeBase } from "@/app/nav";
 import { ProfileSection, SecuritySection, PrivacySection } from "./AccountSections";
 import { NotificationPreferences } from "@/features/agent/NotificationsPage";
+import { openExternal } from "@/lib/safe-url";
+import { CategoryMultiPicker } from "@/components/ui/CategoryPicker";
 
 const VEHICLE_OPTIONS: { id: VehicleMode; label: string }[] = [
   { id: "bicycle", label: "Bicycle" }, { id: "bike", label: "Motorbike" }, { id: "car", label: "Car" },
@@ -23,7 +24,7 @@ const VEHICLE_OPTIONS: { id: VehicleMode; label: string }[] = [
 function sectionsFor(role: Role): string[] {
   const base = ["profile", "payments", "channels", "notifications", "security", "privacy"];
   if (role === "agent") return ["capabilities", "delivery", ...base];
-  if (role === "seller") return ["pickup", ...base];
+  if (role === "seller") return ["pickup", "catalogue", ...base];
   return base;
 }
 
@@ -45,7 +46,7 @@ const CHANNEL_LABEL = { whatsapp: "WhatsApp", telegram: "Telegram" } as const;
 
 /** §21: capability (FEATURES.*) and connection are different. A "Connect" click starts the
  *  flow and opens the returned deep link; the row flips to `connected` once the provider's
- *  webhook confirms it (demo mode simulates that instantly). */
+ *  webhook confirms it. */
 function ChannelsSection({ role }: { role: Role }) {
   const qc = useQueryClient();
   const { data } = useQuery({ queryKey: ["channels"], queryFn: () => channelsRepository.list() });
@@ -54,7 +55,7 @@ function ChannelsSection({ role }: { role: Role }) {
     mutationFn: (channel: "whatsapp" | "telegram") => channelsRepository.connect(channel),
     onSuccess: (res, channel) => {
       qc.invalidateQueries({ queryKey: ["channels"] });
-      if (res.deepLink && res.deepLink !== "#") window.open(res.deepLink, "_blank");
+      if (res.deepLink && res.deepLink !== "#") openExternal(res.deepLink);
       pushToast("success", `${CHANNEL_LABEL[channel]} connection started.`);
     },
     onError: (e: Error) => pushToast("error", e.message),
@@ -119,6 +120,28 @@ function PickupSection() {
       {!saved && <p role="status" className="rounded-control bg-warning-subtle px-3 py-2 text-[13px]">No pickup location yet — orders can't be matched to a transporter until you set one.</p>}
       <LocationPicker id="pickup-place" label="Pickup address" placeholder="Street, area or city" value={shown} onChange={setDraft} hint="Press Enter to look it up." />
       {dirty && <div className="flex gap-2"><Button loading={save.isPending} onClick={() => save.mutate(draft!)}>Save pickup location</Button><Button variant="ghost" onClick={() => setDraft(undefined)}>Cancel</Button></div>}
+    </Card>
+  );
+}
+
+/** Seller: what you sell. Catalogue categories plus anything in your own words; buyers' broadcasts are matched against both. */
+function CatalogueSection() {
+  const qc = useQueryClient();
+  const { data, isLoading } = useQuery({ queryKey: ["seller-catalogue"], queryFn: () => sellersRepository.getCatalog() });
+  const [draft, setDraft] = useState<{ categories: string[]; offerings: string[] } | null>(null);
+  const save = useMutation({
+    mutationFn: (v: { categories: string[]; offerings: string[] }) => sellersRepository.saveCatalog(v),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["seller-catalogue"] }); qc.invalidateQueries({ queryKey: ["sellers"] }); setDraft(null); pushToast("success", "Saved. Buyers can now find you for these."); },
+    onError: (e: Error) => pushToast("error", e.message),
+  });
+  if (isLoading || !data) return <Card><p className="text-[13.5px] text-body">Loading…</p></Card>;
+  const v = draft ?? data;
+  return (
+    <Card className="space-y-4">
+      <h2>What you sell</h2>
+      <p className="text-[12.5px] text-body">Pick every category that fits — goods, market items or services — and add anything else in your own words. There is no fixed product list.</p>
+      <CategoryMultiPicker value={v.categories} onChange={(categories) => setDraft({ ...v, categories })} offerings={v.offerings} onOfferingsChange={(offerings) => setDraft({ ...v, offerings })} error={draft && draft.categories.length === 0 ? "Choose at least one category." : undefined} />
+      {draft && <div className="flex gap-2"><Button loading={save.isPending} disabled={draft.categories.length === 0} onClick={() => save.mutate(draft)}>Save</Button><Button variant="ghost" onClick={() => setDraft(null)}>Cancel</Button></div>}
     </Card>
   );
 }
@@ -241,6 +264,7 @@ export function SettingsPage({ role }: { role: Role }) {
       {section === "capabilities" && <CapabilitiesSection />}
       {section === "delivery" && <DeliverySection />}
       {section === "pickup" && <PickupSection />}
+      {section === "catalogue" && <CatalogueSection />}
       {section === "channels" && <ChannelsSection role={role} />}
 
       {section === "profile" && <ProfileSection />}

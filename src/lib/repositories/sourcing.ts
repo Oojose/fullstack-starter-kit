@@ -1,9 +1,7 @@
 import { supabase } from "@/lib/supabase";
-import { isProductionMode } from "@/lib/app-mode";
 import { RepositoryError, notConfiguredError } from "./errors";
-import * as mockDb from "@/lib/mock-db";
-import type { SourcingAction } from "@/lib/mock-db";
-import type { SourcingRequestRec, SourcingQuoteRec, SourcingEventRec, SourcingOfferRec, CreateSourcingInput, SourcingVerificationRec, SourcingMessageRec, ExternalSellerRec } from "@/lib/mock-db";
+import type { SourcingAction } from "@/types/records";
+import type { SourcingRequestRec, SourcingQuoteRec, SourcingEventRec, SourcingOfferRec, CreateSourcingInput, SourcingVerificationRec, SourcingMessageRec, ExternalSellerRec } from "@/types/records";
 import { evidenceFileProblem, kindForMime, type EvidenceItem, type EvidenceKind, type VerificationOutcome, type ClientAck } from "@/lib/collaboration";
 
 export type { SourcingRequestRec, SourcingQuoteRec, SourcingEventRec, SourcingOfferRec, CreateSourcingInput, SourcingVerificationRec, SourcingMessageRec, ExternalSellerRec, EvidenceItem };
@@ -25,7 +23,6 @@ const mapRequest = (r: any): SourcingRequestRec => ({
 
 export const sourcingRepository = {
   async list(): Promise<{ requests: SourcingRequestRec[]; offeredToMe: string[] }> {
-    if (!isProductionMode) return mockDb.listSourcingRequests();
     const db = client(); const { data: auth } = await db.auth.getUser();
     const [{ data: reqs, error }, { data: offers }] = await Promise.all([
       db.from("sourcing_requests").select("*").order("updated_at", { ascending: false }).limit(100),
@@ -36,7 +33,6 @@ export const sourcingRepository = {
   },
 
   async get(id: string): Promise<SourcingDetail | null> {
-    if (!isProductionMode) return mockDb.getSourcingDetail(id);
     const db = client(); const { data: auth } = await db.auth.getUser();
     const { data: r, error } = await db.from("sourcing_requests").select("*").eq("id", id).maybeSingle();
     if (error) throw new RepositoryError(error.message, "network");
@@ -59,64 +55,54 @@ export const sourcingRepository = {
   },
 
   async create(input: CreateSourcingInput): Promise<{ requestId: string; sourcersMatched: number }> {
-    if (!isProductionMode) return mockDb.createSourcingRequest(input);
     return invoke("create-sourcing-request", { category: input.category, productType: input.productType, quantity: input.quantity, unit: input.unit, attributes: input.attributes, marketId: input.marketId, location: input.location ?? null, country: "NG", currency: input.currency, maxBudget: input.maxBudget, requiredBy: input.requiredBy, bargainingMode: input.bargainingMode, instructions: input.instructions });
   },
   async respond(requestId: string, decision: "accept" | "reject", reason?: string): Promise<void> {
-    if (!isProductionMode) { await mockDb.respondSourcingOffer(requestId, decision, reason); return; }
     await invoke("respond-sourcing-offer", { requestId, decision, reason });
   },
   async submitQuote(q: { requestId: string; goodsCostMinor: number; sourcerFeeMinor: number; deliveryFeeMinor: number; note?: string }): Promise<void> {
-    if (!isProductionMode) { await mockDb.submitSourcingQuote(q); return; }
     await invoke("submit-sourcing-quote", { ...q, platformFeeMinor: 0, chargesMinor: 0 });
   },
   async approveQuote(requestId: string, quoteId: string): Promise<void> {
-    if (!isProductionMode) { await mockDb.approveSourcingQuote(requestId, quoteId); return; }
     await invoke("approve-sourcing-quote", { requestId, quoteId });
   },
 
   /** Sourcer-only steps after funding. They can never confirm receipt or settle. */
   async progress(requestId: string, action: SourcingAction, p: { sellerName?: string; amountMinor?: number; paymentMethod?: string; receiptNumber?: string; notes?: string; reason?: string; evidence?: EvidenceItem[]; sellerPhone?: string; sellerLocation?: string } = {}): Promise<void> {
-    if (!isProductionMode) { await mockDb.sourcingProgress(requestId, action, p); return; }
     await invoke("sourcing-progress", { requestId, action, ...p });
   },
   /** Client-only: confirm receipt (settles) or open a dispute. */
   async confirmReceipt(requestId: string, opts: { dispute?: boolean; reason?: string } = {}): Promise<{ savingMinor: number }> {
-    if (!isProductionMode) { const r = await mockDb.confirmSourcingReceipt(requestId, opts); return { savingMinor: r.savingMinor }; }
     const r = await invoke<{ savingMinor?: number }>("confirm-sourcing-receipt", { requestId, dispute: opts.dispute, reason: opts.reason });
     return { savingMinor: r.savingMinor ?? 0 };
   },
 
   // ---------------------------------------------------------------- evidence files
-  /** Checks the file, then (production) uploads it to the private evidence bucket. Demo mode keeps the file's details only — never its contents. */
+  /** Checks the file, then (production) uploads it to the private evidence bucket. */
   async uploadEvidence(requestId: string, file: File, kind?: EvidenceKind, caption = ""): Promise<EvidenceItem> {
     const problem = evidenceFileProblem({ name: file.name, mime: file.type, sizeBytes: file.size }); if (problem) throw new RepositoryError(problem, "validation");
     const item: EvidenceItem = { kind: kind ?? kindForMime(file.type), caption, fileName: file.name, storagePath: null, mime: file.type, sizeBytes: file.size };
-    if (!isProductionMode) return item;
     const path = `${requestId}/${crypto.randomUUID()}-${file.name.replace(/[^A-Za-z0-9._-]/g, "_")}`;
     const { error } = await client().storage.from("sourcing-evidence").upload(path, file, { contentType: file.type, upsert: false });
     if (error) throw new RepositoryError("The file couldn't be uploaded. Check your connection and try again.", "network");
     return { ...item, storagePath: path };
   },
-  /** A short-lived link to view an uploaded file (null in demo mode, where only details are kept). */
+  /** A short-lived link to view an uploaded file. */
   async evidenceUrl(path: string | null): Promise<string | null> {
-    if (!isProductionMode || !path) return null;
+    if (!path) return null;
     const { data } = await client().storage.from("sourcing-evidence").createSignedUrl(path, 300); return data?.signedUrl ?? null;
   },
 
   // ---------------------------------------------------------------- verification session
   async submitVerification(i: { requestId: string; targetItem: string; evidence: EvidenceItem[]; notes: string; outcome: VerificationOutcome }): Promise<void> {
-    if (!isProductionMode) { await mockDb.submitSourcingVerification(i); return; }
     await invoke("sourcing-verification", { action: "submit", ...i });
   },
   async answerVerification(verificationId: string, ack: ClientAck, note?: string): Promise<void> {
-    if (!isProductionMode) { await mockDb.answerSourcingVerification(verificationId, ack, note); return; }
     await invoke("sourcing-verification", { action: "answer", verificationId, ack, note });
   },
 
   // ---------------------------------------------------------------- messages + directory
   async listMessages(requestId: string): Promise<SourcingMessageRec[]> {
-    if (!isProductionMode) return mockDb.listSourcingMessages(requestId);
     const db = client();
     const { data, error } = await db.from("sourcing_messages").select("id, request_id, sender_id, body, created_at").eq("request_id", requestId).order("created_at").limit(300);
     if (error) throw new RepositoryError(error.message, "network");
@@ -127,11 +113,9 @@ export const sourcingRepository = {
     return (data ?? []).map((m: any): SourcingMessageRec => ({ id: m.id, requestId: m.request_id, senderId: m.sender_id, senderName: nameOf.get(m.sender_id) ?? "Member", body: m.body, createdAt: m.created_at }));
   },
   async sendMessage(requestId: string, body: string): Promise<void> {
-    if (!isProductionMode) { await mockDb.sendSourcingMessage(requestId, body); return; }
     await invoke("send-sourcing-message", { requestId, body });
   },
   async listExternalSellers(): Promise<ExternalSellerRec[]> {
-    if (!isProductionMode) return mockDb.listExternalSellers();
     const db = client(); const { data: auth } = await db.auth.getUser();
     const { data, error } = await db.from("external_sellers").select("*").eq("created_by", auth.user?.id ?? "").order("name");
     if (error) throw new RepositoryError(error.message, "network");

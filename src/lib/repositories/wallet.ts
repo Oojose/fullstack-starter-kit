@@ -1,7 +1,5 @@
 import { supabase } from "@/lib/supabase";
-import { isProductionMode } from "@/lib/app-mode";
 import { RepositoryError, notConfiguredError } from "./errors";
-import * as mockDb from "@/lib/mock-db";
 import { maskAccount, type PayoutProfileInput, type PayoutVerification } from "@/lib/withdrawal";
 
 /** Minor units (kobo/cents) everywhere — formatting to major units happens only at the edge, in the UI. */
@@ -20,10 +18,6 @@ function client() { if (!supabase) throw notConfiguredError("Supabase"); return 
 
 export const walletRepository = {
   async get(currency = "NGN"): Promise<{ balances: WalletBalancesView; activity: WalletActivityItem[] }> {
-    if (!isProductionMode) {
-      const w = await mockDb.getWallet(currency);
-      return { balances: { availableMinor: w.balances.availableMinor, reservedMinor: w.balances.reservedMinor, pendingMinor: w.balances.pendingMinor, withdrawnMinor: w.balances.withdrawnMinor }, activity: w.activity };
-    }
     const db = client();
     const [{ data: bal, error: e1 }, { data: led, error: e2 }] = await Promise.all([
       db.from("wallet_balances").select("*").eq("currency", currency).maybeSingle(),
@@ -37,7 +31,6 @@ export const walletRepository = {
   },
 
   async listPayoutAccounts(): Promise<PayoutAccount[]> {
-    if (!isProductionMode) return (await mockDb.listPayoutProfiles()).map((p) => ({ id: p.id, accountHolderName: p.accountHolderName, bankName: p.bankName, masked: p.masked, currency: p.currency, country: p.country, verificationStatus: p.verificationStatus, isDefault: p.isDefault }));
     const { data, error } = await client().from("payout_profiles").select("*").order("created_at", { ascending: true });
     if (error) throw new RepositoryError(error.message, "network");
     // deno-lint-ignore no-explicit-any
@@ -46,7 +39,6 @@ export const walletRepository = {
 
   /** The payment provider's banks (name + code). Empty when bank payouts aren't available — the form then falls back to a typed bank name. */
   async listBanks(): Promise<{ name: string; code: string }[]> {
-    if (!isProductionMode) return [];
     const { data, error } = await client().functions.invoke("payout-banks", { body: {} });
     if (error) return [];
     return (data?.banks ?? []) as { name: string; code: string }[];
@@ -54,7 +46,6 @@ export const walletRepository = {
 
   /** New accounts start unverified — only TES operations can verify one (a database trigger enforces it). */
   async addPayoutAccount(input: PayoutProfileInput): Promise<void> {
-    if (!isProductionMode) { await mockDb.addPayoutProfile(input); return; }
     const db = client();
     const { data: auth } = await db.auth.getUser();
     if (!auth.user) throw new RepositoryError("Sign in to add a payout account.", "auth");
@@ -64,7 +55,6 @@ export const walletRepository = {
 
   /** Production: the signed-in customer's own virtual account (or `none`). Never another user's — enforced by row-level security. */
   async getVirtualAccount(currency = "NGN"): Promise<VirtualAccountView> {
-    if (!isProductionMode) return { status: "none", currency };
     const { data, error } = await client().from("virtual_accounts").select("status, currency, account_number, bank_name, account_name, failure_reason").eq("provider", "paystack").eq("currency", currency).maybeSingle();
     if (error) throw new RepositoryError(error.message, "network");
     if (!data) return { status: "none", currency };
@@ -73,7 +63,6 @@ export const walletRepository = {
 
   /** Ask the server to create/retrieve the account. Reports exactly what the server says (active, pending or failed with a reason) — never assumes success. BVN/bank details are sent once and not kept. */
   async requestVirtualAccount(input: VirtualAccountRequest): Promise<VirtualAccountResult> {
-    if (!isProductionMode) return { ok: false, code: "demo", message: "Bank-transfer deposits are only available in production mode." };
     const { data, error } = await client().functions.invoke("create-virtual-account", { body: input });
     if (error) {
       try { const body = await (error as unknown as { context: Response }).context.json(); return { ok: false, code: body.code ?? "error", message: body.error ?? error.message }; } catch { return { ok: false, code: "error", message: error.message }; }
@@ -84,21 +73,13 @@ export const walletRepository = {
 
   /** Production: start a real top-up. Returns the provider's checkout URL. Nothing is credited until the provider's signed webhook is verified server-side. */
   async startTopUp(amountMinor: number, callbackUrl: string): Promise<{ authorizationUrl: string }> {
-    if (!isProductionMode) throw new RepositoryError("Use “Add test funds” in demo mode.", "validation");
     const { data, error } = await client().functions.invoke("initiate-topup", { body: { amountMinor, currency: "NGN", callbackUrl } });
     if (error) { let msg = error.message; try { msg = (await (error as unknown as { context: Response }).context.json()).error ?? msg; } catch { /* keep generic */ } throw new RepositoryError(msg, "business"); }
     return { authorizationUrl: data.authorizationUrl };
   },
 
-  /** DEMO ONLY — stands in for a payment rail. No top-up command exists on the server yet, so production never offers this. */
-  async demoTopUp(amountMinor: number, currency: string): Promise<void> { if (!isProductionMode) await mockDb.demoTopUp(amountMinor, currency); },
-
-  /** DEMO ONLY — stands in for TES operations. Does nothing in production (accounts can't be self-verified). */
-  async demoVerify(profileId: string): Promise<void> { if (!isProductionMode) await mockDb.demoVerifyPayoutProfile(profileId); },
-
   /** Returns the refusal reason instead of throwing, so the UI can show it plainly. Never reports success it can't back up. */
   async requestWithdrawal(input: { amountMinor: number; currency: string; payoutProfileId: string }): Promise<WithdrawalResult> {
-    if (!isProductionMode) { const d = await mockDb.requestWithdrawal(input); return d.ok ? { ok: true } : { ok: false, code: d.code, message: d.message }; }
     const { data, error } = await client().functions.invoke("request-withdrawal", { body: { ...input, idempotencyKey: crypto.randomUUID() } });
     if (error) {
       // supabase-js hides the JSON body of a 409 inside error.context — the refusal reason is in there.
@@ -109,7 +90,6 @@ export const walletRepository = {
 
   /** Production: ask the server for the REAL status of one of my withdrawals (it asks the payment provider; the browser can't set it). */
   async refreshWithdrawal(id: string): Promise<{ status: WithdrawalStatus; reason: string | null }> {
-    if (!isProductionMode) return { status: "completed", reason: null };
     const { data, error } = await client().functions.invoke("refresh-withdrawal", { body: { withdrawalId: id } });
     if (error || !data?.ok) throw new RepositoryError(error?.message ?? "Couldn't check the withdrawal.", "network");
     return { status: data.status, reason: data.reason ?? null };

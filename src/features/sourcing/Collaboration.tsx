@@ -6,8 +6,8 @@ import { Button } from "@/components/ui/Button";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { sourcingRepository, type EvidenceItem, type SourcingVerificationRec } from "@/lib/repositories";
 import { OUTCOME_LABEL, ACK_LABEL, ackEffect, type EvidenceKind, type VerificationOutcome, type ClientAck } from "@/lib/collaboration";
-import { isProductionMode } from "@/lib/app-mode";
 import { pushToast } from "@/lib/toast-store";
+import { InAppNotice } from "@/components/ui/InAppNotice";
 
 const inputCls = "min-h-10 w-full rounded-control border border-border px-3 text-[13.5px]";
 const kb = (n: number | null) => (n == null ? "" : n > 1_000_000 ? `${(n / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1000))} KB`);
@@ -35,14 +35,13 @@ export function EvidencePicker({ requestId, items, onChange, kind, label = "Add 
         <li key={i} className="flex items-center justify-between gap-2 rounded-control bg-canvas px-3 py-1.5 text-[13px]"><span className="flex items-center gap-1.5 truncate"><FileImage className="h-4 w-4 shrink-0 text-body" aria-hidden /><span className="truncate">{e.fileName}</span><span className="text-body">{kb(e.sizeBytes)}</span></span>
           <button type="button" aria-label={`Remove ${e.fileName}`} onClick={() => onChange(items.filter((_, j) => j !== i))} className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-control text-body hover:bg-surface"><X className="h-4 w-4" aria-hidden /></button></li>))}</ul>}
       {error && <p role="alert" className="text-[12.5px] text-danger">{error}</p>}
-      {!isProductionMode && <p className="text-[11.5px] text-body">Demo mode keeps the file's details only, not the file itself.</p>}
     </div>
   );
 }
 
 export function EvidenceList({ items }: { items: EvidenceItem[] }) {
   if (!items.length) return null;
-  const open = async (e: EvidenceItem) => { const u = await sourcingRepository.evidenceUrl(e.storagePath); if (u) window.open(u, "_blank", "noopener"); else pushToast("info", "Demo mode doesn't keep the file itself."); };
+  const open = async (e: EvidenceItem) => { const u = await sourcingRepository.evidenceUrl(e.storagePath); if (u) window.open(u, "_blank", "noopener"); else pushToast("error", "That file isn't available to open right now."); };
   return <ul className="flex flex-wrap gap-1.5">{items.map((e, i) => <li key={i}><button type="button" onClick={() => open(e)} className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-[12.5px] hover:bg-canvas"><FileImage className="h-3.5 w-3.5" aria-hidden />{e.caption || e.fileName}</button></li>)}</ul>;
 }
 
@@ -121,7 +120,7 @@ export function MessagesPanel({ requestId, status, userId }: { requestId: string
   const early = ["DRAFT", "SUBMITTED", "MATCHING", "SOURCER_OFFERED"].includes(status);
   if (early && !(q.data?.length)) return null;
   return (
-    <section aria-label="Messages" className="space-y-2"><h2>Messages</h2>
+    <section aria-label="Messages" className="space-y-2"><h2>Messages</h2><InAppNotice compact />
       <Card className="space-y-3">
         <ul className="max-h-72 space-y-2 overflow-y-auto" aria-live="polite">
           {(q.data ?? []).length === 0 && <li className="text-[13px] text-body">No messages yet. Use this to agree details — everything said here is kept with the request.</li>}

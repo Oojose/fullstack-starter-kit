@@ -55,8 +55,8 @@ export function NotificationPreferences({ withHeading = true }: { withHeading?: 
         <p className="text-[13px] text-body">Choose where each type of alert reaches you. Every alert links back to the full detail in TES — sensitive actions never happen inside the chat.</p>
       </div>
 
-      <Card className="p-0">
-        <table className="w-full text-left text-[13.5px]">
+      <Card className="overflow-x-auto p-0">
+        <table className="w-full min-w-[560px] text-left text-[13.5px]">
           <thead className="border-b border-border text-meta uppercase text-body">
             <tr>
               <th className="px-4 py-2.5 font-medium">Event</th>

@@ -1,3 +1,4 @@
+import { CategoryMultiPicker } from "@/components/ui/CategoryPicker";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BadgeCheck, Clock, ShieldAlert, Trash2 } from "lucide-react";
@@ -27,6 +28,8 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
   return <button type="button" onClick={onClick} aria-pressed={on} className={`min-h-10 rounded-full border px-3.5 text-[13px] font-medium ${on ? "border-primary bg-primary-subtle text-primary" : "border-border bg-surface text-body hover:bg-canvas"}`}>{children}</button>;
 }
 
+const offeringsOf = (x: unknown): string[] => (x as { offerings?: string[] } | null | undefined)?.offerings ?? [];
+
 /** Sourcer self-service (spec §14–§16): register, choose what you buy and where, apply for verification. Verification itself is only ever changed by operations. */
 export function SourcerProfilePage() {
   const qc = useQueryClient();
@@ -40,7 +43,7 @@ export function SourcerProfilePage() {
   useEffect(() => {
     if (profileQ.isLoading || profileQ.isError || form) return;
     const p = profileQ.data;
-    setForm(p ? { displayName: p.displayName, categories: p.categories, languages: p.languages, handling: p.handling, isAvailable: p.isAvailable, areas: p.areas } : { displayName: "", categories: [], languages: ["en"], handling: [], isAvailable: true, areas: [] });
+    setForm(p ? { displayName: p.displayName, categories: p.categories, offerings: offeringsOf(p), languages: p.languages, handling: p.handling, isAvailable: p.isAvailable, areas: p.areas } : { displayName: "", categories: [], offerings: [], languages: ["en"], handling: [], isAvailable: true, areas: [] });
   }, [profileQ.data, profileQ.isLoading, profileQ.isError, form]);
 
   const save = useMutation({
@@ -59,7 +62,7 @@ export function SourcerProfilePage() {
   const p = profileQ.data;
   const catList = cats.data ?? [], mkts = markets.data ?? [];
   const errs = validateSourcerProfile(form, catList.map((c) => c.id), mkts.map((m) => m.id));
-  const dirty = !p || JSON.stringify({ displayName: p.displayName, categories: p.categories, languages: p.languages, handling: p.handling, isAvailable: p.isAvailable, areas: p.areas }) !== JSON.stringify(form);
+  const dirty = !p || JSON.stringify({ displayName: p.displayName, categories: p.categories, offerings: offeringsOf(p), languages: p.languages, handling: p.handling, isAvailable: p.isAvailable, areas: p.areas }) !== JSON.stringify(form);
   const states = [...new Set(mkts.map((m) => m.state))].sort();
   const areaLabel = (a: SourcerProfileInput["areas"][number]) => (a.marketId ? mkts.find((m) => m.id === a.marketId)?.name ?? a.marketId : `All of ${a.state}`);
   const addArea = (a: SourcerProfileInput["areas"][number]) => setForm({ ...form, areas: [...form.areas, a] });
@@ -91,8 +94,7 @@ export function SourcerProfilePage() {
         <div><label htmlFor="sp-name" className="mb-1 block text-[13px] font-medium">Name clients will see</label><input id="sp-name" className={inputCls} value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} />{errs.displayName && <p role="alert" className="mt-0.5 text-[12px] text-danger">{errs.displayName}</p>}</div>
 
         <fieldset><legend className="mb-1.5 text-[13px] font-medium">What can you buy?</legend>
-          <div className="flex flex-wrap gap-2">{catList.map((c) => <Chip key={c.id} on={form.categories.includes(c.id)} onClick={() => setForm({ ...form, categories: toggle(form.categories, c.id) })}>{c.label}</Chip>)}</div>
-          {errs.categories && <p role="alert" className="mt-1 text-[12px] text-danger">{errs.categories}</p>}</fieldset>
+          <CategoryMultiPicker value={form.categories} onChange={(categories) => setForm({ ...form, categories })} offerings={form.offerings ?? []} onOfferingsChange={(offerings) => setForm({ ...form, offerings })} allowed={catList.map((c) => c.id)} error={errs.categories ?? errs.offerings} /></fieldset>
 
         <fieldset><legend className="mb-1.5 text-[13px] font-medium">Languages you work in</legend>
           <div className="flex flex-wrap gap-2">{KNOWN_LANGUAGES.map((l) => <Chip key={l} on={form.languages.includes(l)} onClick={() => setForm({ ...form, languages: toggle(form.languages, l) })}>{LANG[l] ?? l}</Chip>)}</div>

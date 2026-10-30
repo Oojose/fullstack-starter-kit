@@ -7,14 +7,14 @@
  * Direction: an operations workspace — dense, calm, data-first (Palantir Blueprint / Foundry), with Google's plain-language clarity and
  * generous touch targets. Neutral cool-grey surfaces, ONE action blue, semantic status colours, a dark navigation rail.
  * Every colour below is a token; components use the token names only, so light and dark themes stay consistent.
- * Contrast: body text ≥ 4.5:1 on its surface in both themes; the action blue carries white (light) / near-black (dark) text at ≥ 4.5:1.
+ * Contrast (computed, WCAG 2.2 AA): every text/surface pair below ≥ 4.5:1 in BOTH themes, including the action blue as link text on the page, card and notice backgrounds.
  * Type: Inter (open source), 14px body, tabular figures for money. Scale 12 / 14 / 16 / 24.
  */
 @theme {
   /* action */
-  --color-primary: #2d72d2;
-  --color-primary-hover: #215db0;
-  --color-primary-subtle: #e6effb;
+  --color-primary: #2967bd;
+  --color-primary-hover: #1f4f95;
+  --color-primary-subtle: #ecf3fc;
   --color-primary-foreground: #ffffff;
   /* text */
   --color-ink: #1c2127;
@@ -77,7 +77,7 @@
     :root {
       --color-primary: #4c90f0;
       --color-primary-hover: #6aa5f4;
-      --color-primary-subtle: #1f3350;
+      --color-primary-subtle: #162338;
       --color-primary-foreground: #111418;
       --color-ink: #f6f7f9;
       --color-body: #abb3bf;

@@ -1,4 +1,5 @@
 import { serviceClient, getCallerId, jsonResponse, errorResponse, HttpError } from "../_shared/client.ts";
+import { enforceRateLimit } from "../_shared/rateLimit.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
 import { assertTransition } from "../_shared/orderStateMachine.ts";
 import { recordOrderTransition } from "../_shared/orderHelpers.ts";
@@ -8,6 +9,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   try {
     const buyerId = await getCallerId(req);
+    await enforceRateLimit(serviceClient(), buyerId, "open_dispute", { limit: 10, windowMs: 3600000 }, "opening disputes");   // abuse / cost control
     const { orderId, reason, category, requestedOutcome, evidence } = await req.json();
     const CATEGORIES = ["not_delivered","not_as_described","damaged_or_short","quality","payment","price_or_fee","transporter_conduct","communication","suspected_fraud","other"];
     const cat = CATEGORIES.includes(category) ? category : "other";

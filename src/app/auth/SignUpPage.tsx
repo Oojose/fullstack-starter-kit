@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/Button";
 import { pushToast } from "@/lib/toast-store";
 import type { Role } from "@/types/domain";
 import { routeBase } from "@/app/nav";
+import { passwordProblem, MIN_PASSWORD_LENGTH } from "@/lib/passwordPolicy";
+import { LEGAL } from "@/features/legal/config";
 import { AuthLayout } from "./AuthLayout";
 import { Field, PasswordInput, StrengthMeter, TextInput, isEmail } from "./fields";
 
@@ -30,7 +32,8 @@ export function SignUpPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [errors, setErrors] = useState<{ name?: string; email?: string; password?: string; form?: string }>({});
+  const [agreed, setAgreed] = useState(false);
+  const [errors, setErrors] = useState<{ name?: string; email?: string; password?: string; agree?: string; form?: string }>({});
   const [cooldown, setCooldown] = useState(0);
   useEffect(() => { if (cooldown <= 0) return; const t = setTimeout(() => setCooldown(cooldown - 1), 1000); return () => clearTimeout(t); }, [cooldown]);
 
@@ -41,11 +44,12 @@ export function SignUpPage() {
     const er: typeof errors = {};
     if (displayName.trim().length < 2) er.name = "Enter your name or business name.";
     if (!isEmail(email)) er.email = "Enter a valid email address.";
-    if (password.length < 8) er.password = "Use at least 8 characters.";
+    const pwProblem = passwordProblem(password, password); if (pwProblem) er.password = pwProblem;
+    if (!agreed) er.agree = "Please agree to continue.";
     setErrors(er); if (Object.keys(er).length) return;
     if (!supabase) { setErrors({ form: "Sign-up isn't available right now." }); return; }
     setSubmitting(true);
-    const { error } = await supabase.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: window.location.origin, data: { role, display_name: displayName.trim() } } });
+    const { error } = await supabase.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: window.location.origin, data: { role, display_name: displayName.trim(), terms_version: LEGAL.version, terms_accepted_at: new Date().toISOString() } } });
     setSubmitting(false);
     if (error) {
       setErrors(/registered|already/i.test(error.message) ? { email: "An account with this email already exists. Sign in instead." } : /password/i.test(error.message) ? { password: error.message } : { form: "We couldn't create your account. Try again." });
@@ -97,9 +101,15 @@ export function SignUpPage() {
         {errors.form && <p role="alert" className="rounded-control bg-danger-subtle px-3 py-2 text-[13px] text-danger">{errors.form}</p>}
         <Field label="Name or business name" error={errors.name} hint="Use your legal name — it must match your bank account to withdraw.">{(p) => <TextInput {...p} name="name" autoComplete="name" autoFocus required value={displayName} onChange={(e) => setDisplayName(e.target.value)} />}</Field>
         <Field label="Email" error={errors.email}>{(p) => <TextInput {...p} type="email" name="email" autoComplete="email" inputMode="email" required value={email} onChange={(e) => setEmail(e.target.value)} />}</Field>
-        <Field label="Password" error={errors.password} hint="At least 8 characters. A longer phrase is stronger.">{(p) => <><PasswordInput {...p} name="password" autoComplete="new-password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} /><StrengthMeter password={password} /></>}</Field>
+        <Field label="Password" error={errors.password} hint={`At least ${MIN_PASSWORD_LENGTH} characters with a letter and a number. A longer phrase is stronger.`}>{(p) => <><PasswordInput {...p} name="password" autoComplete="new-password" required minLength={MIN_PASSWORD_LENGTH} value={password} onChange={(e) => setPassword(e.target.value)} /><StrengthMeter password={password} /></>}</Field>
+        <div>
+          <label className="flex items-start gap-2.5 text-[13px] leading-relaxed text-ink">
+            <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-[var(--color-primary)]" checked={agreed} onChange={(e) => { setAgreed(e.target.checked); setErrors((x) => ({ ...x, agree: undefined })); }} aria-invalid={Boolean(errors.agree)} aria-describedby={errors.agree ? "agree-err" : undefined} />
+            <span>I agree to the <a href="/terms" target="_blank" rel="noopener" className="font-medium text-primary hover:underline">Terms<span className="sr-only"> (opens in a new tab)</span></a> and <a href="/privacy" target="_blank" rel="noopener" className="font-medium text-primary hover:underline">Privacy policy<span className="sr-only"> (opens in a new tab)</span></a>. I understand that TES holds funds in escrow, <b>does not issue refunds</b>, and only considers messages and files kept inside TES.</span>
+          </label>
+          {errors.agree && <p id="agree-err" role="alert" className="mt-1.5 text-[12.5px] text-danger">{errors.agree}</p>}
+        </div>
         <Button type="submit" loading={submitting} className="w-full justify-center">Create account</Button>
-        <p className="text-center text-[12.5px] text-body">By continuing you agree to use TES honestly and to keep your login private.</p>
         <p className="text-center text-[13px] text-body">Already have an account? <Link to="/sign-in" className="font-medium text-primary hover:underline">Sign in</Link></p>
       </form>
     </AuthLayout>

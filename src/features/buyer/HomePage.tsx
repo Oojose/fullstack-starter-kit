@@ -1,7 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ShoppingCart, AlertTriangle } from "lucide-react";
-import { Card } from "@/components/ui/Card";
-import { StatusBadge } from "@/components/ui/StatusBadge";
+import { ShoppingCart } from "lucide-react";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -9,73 +7,41 @@ import { ordersRepository, notificationsRepository } from "@/lib/repositories";
 import { Link, useNavigate } from "@/lib/router-compat";
 import { money } from "@/lib/format";
 import { PendingDealsCard } from "@/features/communication/PendingDealsCard";
-import { Button } from "@/components/ui/Button";
+import { AttentionList, QuickActions, Stat } from "@/features/home/HomeParts";
+import { isOpen, needsMyAction, nextStep } from "@/features/home/nextStep";
+import { useRealtimeOrders } from "@/lib/realtime/hooks";
 
+/** Buyer home: what needs you, what you can start, and three honest numbers. (Was: the same orders counted four ways plus a copy of the inbox.) */
 export function BuyerHomePage() {
   const navigate = useNavigate();
+  useRealtimeOrders();
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["buyer-home"],
     queryFn: async () => ({ orders: await ordersRepository.listForBuyer(), inbox: await notificationsRepository.list() }),
   });
 
-  if (isLoading) return <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-24" />)}</div>;
+  if (isLoading) return <div className="grid gap-3 sm:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-24" />)}</div>;
   if (isError || !data) return <ErrorState message="Home couldn't load. Your orders and inbox are unaffected." onRetry={() => refetch()} />;
 
-  const unread = data.inbox.filter((n) => !n.readAt).slice(0, 5);
-  const atRisk = data.orders.filter((o) => o.riskState === "at_risk");
-  // Orders where the buyer's own action (approve / dispute / deposit) is what is holding things up.
-  const needsMe = data.orders.filter((o) => o.status === "DELIVERED_PENDING_REVIEW" || o.status === "SUBMITTED");
-  const committed = data.orders.reduce((sum, o) => sum + o.total, 0);
+  const open = data.orders.filter(isOpen);
+  const mine = open.filter((o) => needsMyAction(o, "buyer"));
+  const unread = data.inbox.filter((n) => !n.readAt).length;
+  const currencies = new Set(open.map((o) => o.currency));
+  const ccy = open[0]?.currency ?? "NGN";
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1>Overview</h1>
-        <Link to="/buyer/deals/new"><Button variant="secondary">Propose a deal</Button></Link>
-      </div>
-
+      <h1>Home</h1>
+      <QuickActions actions={[{ label: "New order", href: "/buyer/orders/new", primary: true }, { label: "Propose a deal", href: "/buyer/deals/new" }, { label: "Request a Sourcer", href: "/buyer/sourcing/new" }]} />
       <PendingDealsCard />
-
-      <section aria-label="Priority actions" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {unread.length === 0 && atRisk.length === 0 && needsMe.length === 0 ? (
-          <Card className="sm:col-span-2 lg:col-span-3"><p className="text-[13.5px] text-body">Nothing needs your attention right now.</p></Card>
-        ) : (
-          <>
-            {needsMe.filter((o) => !atRisk.includes(o)).map((o) => <Card key={o.id}>
-              <StatusBadge tone="pending">Waiting on you</StatusBadge>
-              <p className="my-2 text-body font-medium text-ink">{o.itemSummary}</p>
-              <Link to={`/buyer/orders/${o.id}`} className="text-primary">Review order →</Link>
-            </Card>)}
-            {atRisk.map((o) => (
-              <Card key={o.id} className="border-warning/30">
-                <div className="mb-1 flex items-center gap-2"><AlertTriangle className="h-4 w-4 text-warning" /><StatusBadge tone="warning">At risk</StatusBadge></div>
-                <p className="text-[13.5px] font-medium">{o.itemSummary}</p>
-                <Link to={`/buyer/orders/${o.id}`} className="text-[13px] font-medium text-primary hover:underline">Review order →</Link>
-              </Card>
-            ))}
-            {unread.map((n) => (
-              <Link key={n.id} to={n.relatedOrderId ? `/buyer/orders/${n.relatedOrderId}` : "/buyer/inbox"} className="block">
-                <Card className="h-full transition-colors hover:bg-canvas">
-                  <StatusBadge tone={/dispute|exception|risk/.test(n.eventType) ? "warning" : "info"}>{n.eventType.replace(/_/g, " ")}</StatusBadge>
-                  <p className="mt-1 text-[13.5px] font-medium">{n.title}</p>
-                  <p className="text-[13px] text-body">{n.body}</p>
-                </Card>
-              </Link>
-            ))}
-          </>
-        )}
+      <AttentionList title="Needs you" empty="Nothing needs you right now." rows={mine.map((o) => ({ id: o.id, title: o.itemSummary, subtitle: o.sellerName, step: nextStep(o, "buyer"), href: `/buyer/orders/${o.id}` }))} />
+      <section aria-label="At a glance" className="grid gap-3 sm:grid-cols-3">
+        <Stat label="Open orders" value={open.length} help="Not yet completed or closed" />
+        <Stat label="Value of open orders" value={currencies.size > 1 ? "Mixed currencies" : money(open.reduce((t, o) => t + o.total, 0), ccy)} help="What you have committed on open orders" />
+        <Stat label="Waiting on you" value={mine.length} tone={mine.length > 0 ? "warning" : undefined} help={unread > 0 ? `${unread} unread in your inbox` : "Your inbox is clear"} />
       </section>
-
-      <section aria-label="Business snapshot" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Card><p className="text-meta uppercase text-body">Orders in flight</p><p className="text-[26px] font-semibold">{data.orders.length}</p></Card>
-        <Card><p className="text-meta uppercase text-body">Committed spend</p><p className="text-[26px] font-semibold">{money(committed, "NGN")}</p></Card>
-        <Card><p className="text-meta uppercase text-body">At risk</p><p className="text-[26px] font-semibold text-warning">{atRisk.length}</p></Card>
-        <Card><p className="text-meta uppercase text-body">Waiting on you</p><p className="text-[26px] font-semibold">{needsMe.length}</p></Card>
-      </section>
-
-      {data.orders.length === 0 && (
-        <EmptyState icon={ShoppingCart} title="No orders yet" description="Create your first order to start tracking spend and delivery here." actionLabel="Browse sellers" onAction={() => navigate("/buyer/sellers")} />
-      )}
+      {unread > 0 && <p className="text-[13px]"><Link to="/buyer/inbox" className="font-medium text-primary hover:underline">Open your inbox ({unread} unread) →</Link></p>}
+      {data.orders.length === 0 && <EmptyState icon={ShoppingCart} title="No orders yet" description="Tell TES what you need and sellers near you will respond." actionLabel="New order" onAction={() => navigate("/buyer/orders/new")} />}
     </div>
   );
 }

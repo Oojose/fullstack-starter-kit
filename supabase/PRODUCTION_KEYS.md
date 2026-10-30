@@ -12,7 +12,6 @@ Built from what the code reads (`Deno.env.get(...)` in `supabase/functions`, `im
 ## B. Required to launch (app works, money does not move yet)
 | Name | Where | Why / how to get it |
 |---|---|---|
-| `VITE_APP_MODE=production` | browser env | Without it the app runs on the in-browser demo store, not Supabase |
 | **Custom SMTP** (host, port, user, password, sender) | Supabase → Auth → SMTP | Supabase's built-in mailer is limited to a handful of emails per hour: sign-up confirmation and password reset will stall. Use Resend, Postmark, SendGrid or AWS SES with your own domain (set SPF/DKIM) |
 | Auth **Site URL** + **Redirect URLs** | Supabase → Auth → URL Configuration | Your production domain, and add `https://<domain>/reset-password` and `https://<domain>/` |
 | `CRON_SECRET` | secret | Any long random string; protects the scheduled jobs |

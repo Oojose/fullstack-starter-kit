@@ -1,4 +1,5 @@
 import { authedClient, serviceClient, getCallerId, jsonResponse, errorResponse, HttpError } from "../_shared/client.ts";
+import { enforceRateLimit } from "../_shared/rateLimit.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
 
 /**
@@ -17,6 +18,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   try {
     const callerId = await getCallerId(req);
+    await enforceRateLimit(serviceClient(), callerId, "create_deal", { limit: 30, windowMs: 3600000 }, "proposing deals");   // abuse / cost control
     const { buyerEmail, sellerId, itemSummary, estimatedValue, currency = "NGN", commissionPct } = await req.json();
     if (!itemSummary || !(estimatedValue > 0)) throw new HttpError(400, "itemSummary and estimatedValue are required.");
 

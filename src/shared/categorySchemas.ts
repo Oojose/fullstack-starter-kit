@@ -2,13 +2,14 @@
  * Configurable category schemas for "Request a Sourcer" (spec §18). These are DEFAULTS: production reads
  * `category_schemas` (jsonb, admin-editable) and falls back to these. Nothing about a category is hard-coded in the UI.
  */
+import { CATALOG } from "./catalog.ts";
 export type FieldType = "text" | "textarea" | "number" | "select" | "boolean";
 export interface SchemaField { key: string; label: string; type: FieldType; required?: boolean; options?: string[]; unit?: string; help?: string; min?: number; showIf?: { key: string; equals: string | boolean } }
 export interface CategorySchema { id: string; label: string; fields: SchemaField[]; allowCustomAttributes: boolean }
 
 const GENERAL_SCHEMA: CategorySchema = { id: "general", label: "General goods", allowCustomAttributes: true, fields: [] };
 export const DEFAULT_CATEGORY_SCHEMAS: CategorySchema[] = [
-  { id: "electronics", label: "Electronics", allowCustomAttributes: true, fields: [
+  { id: "electronics", label: "Phones & electronics", allowCustomAttributes: true, fields: [
     { key: "brand", label: "Brand", type: "text", required: true },
     { key: "model", label: "Model", type: "text", required: true },
     { key: "specification", label: "Specification", type: "textarea", help: "Storage, RAM, screen size, colour…" },
@@ -16,7 +17,7 @@ export const DEFAULT_CATEGORY_SCHEMAS: CategorySchema[] = [
     { key: "serialNumberRequired", label: "Record the serial number / IMEI", type: "boolean" },
     { key: "warrantyMonths", label: "Warranty wanted", type: "number", unit: "months", min: 0, showIf: { key: "condition", equals: "new" } },
   ] },
-  { id: "food", label: "Food", allowCustomAttributes: true, fields: [
+  { id: "food", label: "Food & groceries", allowCustomAttributes: true, fields: [
     { key: "productType", label: "Product type", type: "text", required: true },
     { key: "freshness", label: "Freshness", type: "select", required: true, options: ["fresh", "chilled", "frozen", "dried / shelf-stable"] },
     { key: "packaging", label: "Packaging", type: "text" },
@@ -24,7 +25,7 @@ export const DEFAULT_CATEGORY_SCHEMAS: CategorySchema[] = [
     { key: "unit", label: "Unit", type: "select", required: true, options: ["kg", "bag", "crate", "carton", "piece"] },
     { key: "inspectionRequirements", label: "Inspection requirements", type: "textarea" },
   ] },
-  { id: "meat", label: "Meat", allowCustomAttributes: true, fields: [
+  { id: "meat", label: "Meat, fish & poultry", allowCustomAttributes: true, fields: [
     { key: "animal", label: "Animal / type", type: "select", required: true, options: ["beef", "goat", "chicken", "pork", "fish", "other"] },
     { key: "cut", label: "Cut", type: "text", required: true },
     { key: "weightKg", label: "Weight", type: "number", unit: "kg", required: true, min: 0.1 },
@@ -35,6 +36,10 @@ export const DEFAULT_CATEGORY_SCHEMAS: CategorySchema[] = [
   ] },
   GENERAL_SCHEMA,
 ];
+// The rest of the broad catalogue (see catalog.ts) uses the plain form: product name, quantity, budget, free-text details, plus custom attributes.
+for (const cat of CATALOG) {
+  if (!DEFAULT_CATEGORY_SCHEMAS.some((x) => x.id === cat.id)) DEFAULT_CATEGORY_SCHEMAS.push({ id: cat.id, label: cat.label, allowCustomAttributes: true, fields: [] });
+}
 
 export function getCategorySchema(id: string, schemas: CategorySchema[] = DEFAULT_CATEGORY_SCHEMAS): CategorySchema {
   return schemas.find((s) => s.id === id) ?? schemas.find((s) => s.id === "general") ?? GENERAL_SCHEMA;

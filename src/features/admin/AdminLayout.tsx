@@ -2,7 +2,6 @@ import { NavLink, Outlet, Link, Navigate } from "@/lib/router-compat";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import { clsx } from "clsx";
-import { isProductionMode } from "@/lib/app-mode";
 import { adminRepository } from "@/lib/repositories";
 import { useRole } from "@/app/RoleContext";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -42,7 +41,7 @@ const STANDALONE = typeof window !== "undefined" && (window as unknown as { __TE
 export function AdminLayout() {
   const { role } = useRole();
   const { data: isAdmin, isLoading, isError, refetch } = useQuery({ queryKey: ["is-admin"], queryFn: () => adminRepository.isAdmin() });
-  if (!role) return <Navigate to={STANDALONE || isProductionMode ? "/sign-in" : "/"} replace />;
+  if (!role) return <Navigate to="/sign-in" replace />;
   if (isLoading) return <div className="p-8"><Skeleton className="h-10 w-64" /></div>;
   if (isError) return <div className="p-8"><ErrorState message="Couldn't verify admin access." onRetry={() => refetch()} /></div>;
   if (!isAdmin) return <Navigate to={STANDALONE ? "/sign-in" : `/${routeBase(role)}/home`} replace />;   // AdminGate normally shows "page not found" before this is ever reached
