@@ -1,0 +1,1 @@
+alter function public._clean_offerings(jsonb) set search_path = public;
