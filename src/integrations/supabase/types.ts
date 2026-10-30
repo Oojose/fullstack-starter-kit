@@ -3911,6 +3911,7 @@ export type Database = {
           agent_id: string | null
           buyer_id: string
           cancelled_at: string | null
+          category: string | null
           contract_snapshot: Json | null
           contract_version: number
           created_at: string
@@ -3968,6 +3969,7 @@ export type Database = {
           agent_id?: string | null
           buyer_id: string
           cancelled_at?: string | null
+          category?: string | null
           contract_snapshot?: Json | null
           contract_version?: number
           created_at?: string
@@ -4025,6 +4027,7 @@ export type Database = {
           agent_id?: string | null
           buyer_id?: string
           cancelled_at?: string | null
+          category?: string | null
           contract_snapshot?: Json | null
           contract_version?: number
           created_at?: string
@@ -4472,6 +4475,7 @@ export type Database = {
           created_at: string
           description: string | null
           lead_time_days: number
+          offerings: string[]
           on_time_rate: number
           pickup_city: string | null
           pickup_latitude: number | null
@@ -4488,6 +4492,7 @@ export type Database = {
           created_at?: string
           description?: string | null
           lead_time_days?: number
+          offerings?: string[]
           on_time_rate?: number
           pickup_city?: string | null
           pickup_latitude?: number | null
@@ -4504,6 +4509,7 @@ export type Database = {
           created_at?: string
           description?: string | null
           lead_time_days?: number
+          offerings?: string[]
           on_time_rate?: number
           pickup_city?: string | null
           pickup_latitude?: number | null
@@ -4817,6 +4823,7 @@ export type Database = {
           is_available: boolean
           languages: string[]
           notification_channels: string[]
+          offerings: string[]
           reviewed_at: string | null
           reviewed_by: string | null
           submitted_at: string | null
@@ -4835,6 +4842,7 @@ export type Database = {
           is_available?: boolean
           languages?: string[]
           notification_channels?: string[]
+          offerings?: string[]
           reviewed_at?: string | null
           reviewed_by?: string | null
           submitted_at?: string | null
@@ -4853,6 +4861,7 @@ export type Database = {
           is_available?: boolean
           languages?: string[]
           notification_channels?: string[]
+          offerings?: string[]
           reviewed_at?: string | null
           reviewed_by?: string | null
           submitted_at?: string | null
@@ -6931,6 +6940,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      _clean_offerings: { Args: { p: Json }; Returns: string[] }
       _dispute_create: {
         Args: {
           p_amount: number
@@ -7797,6 +7807,21 @@ export type Database = {
         }[]
       }
       my_capability: { Args: { p_capability: string }; Returns: Json }
+      my_contact: {
+        Args: never
+        Returns: {
+          email: string
+          phone: string
+        }[]
+      }
+      my_pickup: {
+        Args: never
+        Returns: {
+          pickup_city: string
+          pickup_latitude: number
+          pickup_longitude: number
+        }[]
+      }
       my_staff_roles: { Args: never; Returns: string[] }
       my_verification: { Args: never; Returns: Json }
       payment_ops_overview: { Args: never; Returns: Json }
@@ -7822,6 +7847,10 @@ export type Database = {
           p_rail: string
         }
         Returns: string
+      }
+      save_seller_catalog: {
+        Args: { p_categories: string[]; p_offerings: Json }
+        Returns: undefined
       }
       save_sourcer_profile: { Args: { p: Json }; Returns: undefined }
       shipment_check_stale: { Args: never; Returns: number }
