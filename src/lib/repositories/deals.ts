@@ -1,8 +1,6 @@
 import { supabase } from "@/lib/supabase";
-import { isProductionMode } from "@/lib/app-mode";
 import { RepositoryError, notConfiguredError } from "./errors";
 import type { Deal, DealStatus, Order } from "@/types/domain";
-import * as mockDb from "@/lib/mock-db";
 
 /**
  * Supports any of the three proposing roles — see create-deal's Edge
@@ -16,9 +14,6 @@ export interface ProposeDealInput {
 
 export const dealsRepository = {
   async propose(input: ProposeDealInput): Promise<Deal> {
-    if (!isProductionMode) {
-      return mockDb.createDeal({ buyerEmail: input.buyerEmail, sellerId: input.sellerId, itemSummary: input.itemSummary, estimatedValue: input.estimatedValue, currency: input.currency, commissionPct: input.commissionPct ?? 2.5 });
-    }
     if (!supabase) throw notConfiguredError("Supabase");
     const { data, error } = await supabase.functions.invoke("create-deal", { body: input });
     if (error) throw new RepositoryError(error.message, "business");
@@ -28,10 +23,6 @@ export const dealsRepository = {
   /** Whichever side (buyer or seller) didn't propose it accepts the terms. Once both sides
    *  have accepted, an order is created — see accept-deal's comment. */
   async acceptTerms(dealId: string): Promise<{ deal: Deal; order: Order | null }> {
-    if (!isProductionMode) {
-      const { deal, order } = await mockDb.acceptDeal(dealId);
-      return { deal, order };
-    }
     if (!supabase) throw notConfiguredError("Supabase");
     const { data, error } = await supabase.functions.invoke("accept-deal", { body: { dealId } });
     if (error) throw new RepositoryError(error.message, "business");
@@ -43,7 +34,6 @@ export const dealsRepository = {
   async listForUser(): Promise<Deal[]> { return this.listForAgent(); },
 
   async listForAgent(): Promise<Deal[]> {
-    if (!isProductionMode) return mockDb.listDeals();
     if (!supabase) throw notConfiguredError("Supabase");
     const { data, error } = await supabase.from("deal_summaries").select("*").order("updated_at", { ascending: false });
     if (error) throw new RepositoryError(error.message, "network");
@@ -51,7 +41,6 @@ export const dealsRepository = {
   },
 
   async get(dealId: string): Promise<Deal | null> {
-    if (!isProductionMode) return mockDb.getDeal(dealId);
     if (!supabase) throw notConfiguredError("Supabase");
     const { data, error } = await supabase.from("deal_summaries").select("*").eq("id", dealId).maybeSingle();
     if (error) throw new RepositoryError(error.message, "network");
@@ -59,7 +48,6 @@ export const dealsRepository = {
   },
 
   async advance(dealId: string, toStatus: DealStatus): Promise<void> {
-    if (!isProductionMode) { await mockDb.advanceDeal(dealId, toStatus); return; }
     if (!supabase) throw notConfiguredError("Supabase");
     const { error } = await supabase.functions.invoke("advance-deal", { body: { dealId, toStatus } });
     if (error) throw new RepositoryError(error.message, "business");

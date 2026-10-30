@@ -1,4 +1,5 @@
 import { serviceClient, getCallerId, jsonResponse, errorResponse, HttpError } from "../_shared/client.ts";
+import { enforceRateLimit } from "../_shared/rateLimit.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
 import { haversineKm } from "../_shared/delivery.ts";
 
@@ -12,6 +13,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   try {
     const buyerId = await getCallerId(req);
+    await enforceRateLimit(serviceClient(), buyerId, "deposit_funds", { limit: 20, windowMs: 3600000 }, "depositing funds");   // abuse / cost control
     const { orderId, deliveryCity, deliveryLatitude, deliveryLongitude, rail, deliveryRequirements } = await req.json();
     if (deliveryRequirements != null && String(deliveryRequirements).length > 500) throw new HttpError(400, "Keep delivery requirements under 500 characters.");
     if (!orderId || !deliveryCity || !["bank_transfer", "card", "mobile_money"].includes(rail)) {

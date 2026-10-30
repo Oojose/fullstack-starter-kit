@@ -1,17 +1,14 @@
 import { supabase } from "@/lib/supabase";
-import { isProductionMode } from "@/lib/app-mode";
 import { RepositoryError, notConfiguredError } from "./errors";
-import { loadPrefs as loadDemoPrefs, savePrefs as saveDemoPrefs, DEFAULT_PREFS, type NotificationPrefs } from "@/lib/notification-prefs";
+import { DEFAULT_PREFS, type NotificationPrefs } from "@/lib/notification-prefs";
 import type { NotificationChannel, NotificationEventType } from "@/types/domain";
 
 /**
  * §22: preferences move out of localStorage in production, into `notification_preferences`
- * (one row per user × event_type). Demo mode keeps the existing localStorage helper as its
- * backing store — same shape, so NotificationsPage doesn't need to know which mode it's in.
+ * (one row per user × event_type).
  */
 export const notificationPrefsRepository = {
   async load(): Promise<NotificationPrefs> {
-    if (!isProductionMode) return loadDemoPrefs();
     if (!supabase) throw notConfiguredError("Supabase");
     const { data: auth } = await supabase.auth.getUser();
     if (!auth.user) throw new RepositoryError("Not signed in.", "auth");
@@ -30,11 +27,6 @@ export const notificationPrefsRepository = {
   },
 
   async setEvent(eventType: NotificationEventType, channels: NotificationChannel[]): Promise<void> {
-    if (!isProductionMode) {
-      const current = loadDemoPrefs();
-      saveDemoPrefs({ ...current, [eventType]: channels });
-      return;
-    }
     if (!supabase) throw notConfiguredError("Supabase");
     const { data: auth } = await supabase.auth.getUser();
     if (!auth.user) throw new RepositoryError("Not signed in.", "auth");

@@ -11,7 +11,8 @@ import { ErrorState } from "@/components/ui/ErrorState";
 import { notificationsRepository, type AppNotification } from "@/lib/repositories";
 import { useRealtimeNotifications } from "@/lib/realtime/hooks";
 import { useRole } from "@/app/RoleContext";
-import { routeBase } from "@/app/nav";
+import { notificationTarget, dayLabel } from "./target";
+import { InAppNotice } from "@/components/ui/InAppNotice";
 
 const EVENT_TONE: Record<string, "danger" | "warning" | "info"> = {
   dispute: "danger", dispute_opened: "danger", delivery_exception: "warning", compliance: "warning",
@@ -38,15 +39,15 @@ export function InboxPage() {
   /** One tap: mark read AND land on the thing the notification is about. */
   const open = (n: AppNotification) => {
     if (!n.readAt) markOne.mutate(n.id);
-    if (n.relatedOrderId) navigate(`/${routeBase(role)}/orders/${n.relatedOrderId}`);
-    else if (n.relatedDealId && role === "agent") navigate(`/transporter/deals/${n.relatedDealId}`);
+    const to = notificationTarget(n, role);
+    if (to) navigate(to);
   };
-  const hasTarget = (n: AppNotification) => Boolean(n.relatedOrderId || (n.relatedDealId && role === "agent"));
+  const groups = ["Today", "Yesterday", "This week", "Earlier"].map((g) => ({ g, items: shown.filter((n) => dayLabel(n.createdAt) === g) })).filter((x) => x.items.length > 0);
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1>Inbox{unread.length > 0 && <span className="ml-2 align-middle text-[13px] font-medium text-primary">{unread.length} unread</span>}</h1>
+        <h1>Inbox{unread.length > 0 && <span className="ml-2 align-middle text-[13px] font-medium text-primary" aria-live="polite">{unread.length} unread</span>}</h1>
         <div className="flex gap-2">
           <Button variant="secondary" aria-pressed={unreadOnly} onClick={() => setUnreadOnly((v) => !v)}>{unreadOnly ? "Show all" : "Unread only"}</Button>
           <Button variant="secondary" disabled={unread.length === 0} loading={markAll.isPending} onClick={() => markAll.mutate(unread.map((n) => n.id))}>
@@ -54,28 +55,38 @@ export function InboxPage() {
           </Button>
         </div>
       </div>
+      <InAppNotice compact />
       {shown.length === 0 ? (
         <EmptyState icon={Inbox} title={unreadOnly ? "You're all caught up" : "Inbox is clear"}
           description={unreadOnly ? "No unread items." : "Approvals, disputes and compliance items will land here."}
           actionLabel={unreadOnly ? "Show all" : undefined} onAction={unreadOnly ? () => setUnreadOnly(false) : undefined} />
       ) : (
-        <ul className="space-y-2">
-          {shown.map((n) => (
-            <li key={n.id}>
-              <button onClick={() => open(n)} className="block w-full text-left" aria-label={`${n.title}${n.readAt ? "" : " (unread)"}`}>
-                <Card className={`flex items-start gap-3 transition-colors hover:bg-canvas ${n.readAt ? "opacity-70" : ""}`}>
-                  <span className={`mt-2 h-2 w-2 shrink-0 rounded-full ${n.readAt ? "bg-transparent" : "bg-primary"}`} aria-hidden />
-                  <div className="min-w-0 flex-1">
-                    <StatusBadge tone={EVENT_TONE[n.eventType] ?? "info"}>{n.eventType.replace(/_/g, " ")}</StatusBadge>
-                    <p className="mt-1.5 text-[13.5px] font-medium">{n.title}</p>
-                    <p className="text-[13px] text-body">{n.body}</p>
-                  </div>
-                  {hasTarget(n) && <span className="shrink-0 self-center text-[12.5px] font-medium text-primary">View →</span>}
-                </Card>
-              </button>
-            </li>
+        <div className="space-y-5">
+          {groups.map(({ g, items }) => (
+            <section key={g} aria-labelledby={`inbox-${g.replace(/\s/g, "")}`}>
+              <h2 id={`inbox-${g.replace(/\s/g, "")}`} className="mb-2 text-[13px] font-semibold uppercase tracking-wide text-body">{g}</h2>
+              <ul className="space-y-2">
+                {items.map((n) => (
+                  <li key={n.id}>
+                    <button onClick={() => open(n)} className="block w-full rounded-card text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+                      <Card className={`flex items-start gap-3 transition-colors hover:bg-canvas ${n.readAt ? "" : "border-primary/40"}`}>
+                        <span className={`mt-2 h-2 w-2 shrink-0 rounded-full ${n.readAt ? "bg-transparent" : "bg-primary"}`} aria-hidden />
+                        <div className="min-w-0 flex-1">
+                          {!n.readAt && <span className="sr-only">Unread. </span>}
+                          <StatusBadge tone={EVENT_TONE[n.eventType] ?? "info"}>{n.eventType.replace(/_/g, " ")}</StatusBadge>
+                          <p className={`mt-1.5 text-[13.5px] ${n.readAt ? "font-normal" : "font-semibold"}`}>{n.title}</p>
+                          <p className="text-[13px] text-body">{n.body}</p>
+                          <p className="mt-1 text-[12px] text-body"><time dateTime={n.createdAt}>{new Date(n.createdAt).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</time></p>
+                        </div>
+                        {notificationTarget(n, role) && <span className="shrink-0 self-center text-[12.5px] font-medium text-primary" aria-hidden>View →</span>}
+                      </Card>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
           ))}
-        </ul>
+        </div>
       )}
     </div>
   );

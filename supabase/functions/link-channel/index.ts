@@ -1,4 +1,5 @@
 import { serviceClient, getCallerId, jsonResponse, errorResponse, HttpError } from "../_shared/client.ts";
+import { enforceRateLimit } from "../_shared/rateLimit.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
 
 /**
@@ -11,6 +12,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   try {
     const userId = await getCallerId(req);
+    await enforceRateLimit(serviceClient(), userId, "link_channel", { limit: 10, windowMs: 3600000 }, "linking channels");   // abuse / cost control
     const { channel } = await req.json();
     if (!["whatsapp", "telegram"].includes(channel)) throw new HttpError(400, "channel must be whatsapp or telegram.");
 

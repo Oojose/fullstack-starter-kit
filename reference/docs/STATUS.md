@@ -120,3 +120,13 @@ States: **Built** = implemented and covered by the checks above where stated. **
 - Jury and external-review flows have thin screens; operators may prefer to extend them.
 - Standalone `admin.html` is meant for production mode (sign-in required).
 - Scheduled jobs are required, see `supabase/README.md`.
+
+## Demo data removed (30 Oct 2026, item 1)
+The in-browser demo store is gone: every screen and repository now reads and writes Supabase only.
+- **Removed from the app:** the `isProductionMode` branches in all 24 repositories and the screens; the persona picker (`RolePicker`) and demo identity; demo top-up and "Demo: verify" buttons on the Wallet; the demo buyer dropdown in Propose a deal; the demo-only Security placeholder; the local gazetteer fallback for addresses; the `VITE_APP_MODE` switch.
+- **Deleted by `scripts/remove-demo-store.sh`** (run once after copying `src/` over the codebase): `lib/mock-db.ts` (1,092 lines), `mock-data.ts`, `trustDemo.ts`, `demo-gazetteer.ts`, `lib/demo/`, `app/RolePicker.tsx`, `lib/app-mode.ts`.
+- **Kept on purpose:** the pure rule modules in `src/shared` (fees, ledger, settlement, state machines) — the Edge Functions use them; reference data seeded in migrations (markets, categories, fee rules, countries) that admins can edit.
+- **Record types** that lived inside the demo store moved to `src/types/records.ts`.
+- **Guard:** `src/test/no-demo.test.ts` fails if any source file mentions the demo store again.
+- **Behaviour changes to expect:** with no demo fallback, a missing Supabase URL/key now shows an error state instead of fake content; the header name comes from your profile (`display_name`).
+- **Verified here:** the improved `src/` overlaid on the full codebase, with the script run, has no references to removed modules and no undefined or unused names (type-scan only, since packages could not be installed). **Not verified:** `bun run build`, the full test suite, or any screen in a browser.

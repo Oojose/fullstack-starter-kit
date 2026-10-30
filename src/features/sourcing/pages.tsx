@@ -1,3 +1,4 @@
+import { CategorySelect } from "@/components/ui/CategoryPicker";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "@/lib/router-compat";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -11,7 +12,6 @@ import { ErrorState } from "@/components/ui/ErrorState";
 import { sourcingRepository, walletRepository, sourcerRepository } from "@/lib/repositories";
 import { DEFAULT_CATEGORY_SCHEMAS, getCategorySchema, visibleFields, validateCategoryAttributes, SEED_MARKETS, SOURCING_LABEL, type SourcingStatus } from "@/lib/sourcing";
 import { useRole } from "@/app/RoleContext";
-import { isProductionMode } from "@/lib/app-mode";
 import { money } from "@/lib/format";
 import { MoneyBreakdown } from "@/components/ui/MoneyBreakdown";
 import { sourcingBreakdown, sourcingStage } from "@/lib/breakdown";
@@ -23,6 +23,7 @@ import { useRealtimeSourcing } from "@/lib/realtime/hooks";
 import { EvidencePicker, EvidenceList, VerificationSection, MessagesPanel } from "./Collaboration";
 import type { EvidenceItem } from "@/lib/repositories";
 import { routeBase } from "@/app/nav";
+import { InAppNotice } from "@/components/ui/InAppNotice";
 
 const CCY = "NGN";
 const major = (m: number) => m / 100;
@@ -82,7 +83,7 @@ export function NewSourcingPage() {
   const [instructions, setInstructions] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const wallet = useQuery({ queryKey: ["wallet", CCY], queryFn: () => walletRepository.get(CCY) });
-  const schema = getCategorySchema(category || schemas[0]!.id, schemas);
+  const schema = getCategorySchema(category || "general", schemas);
   const fields = visibleFields(schema, attrs);
   const budgetMinor = Math.round(Number(budget) * 100);
   const available = wallet.data?.balances.availableMinor ?? 0;
@@ -96,6 +97,7 @@ export function NewSourcingPage() {
   const submit = () => {
     const v = validateCategoryAttributes(schema, attrs); setErrors(v.errors);
     if (!v.ok) return;
+    if (!category) return setErrors({ cat: "Choose a category, or “Something else”." });
     if (!productType.trim()) return setErrors({ product: "Say what you want bought." });
     if (!(budgetMinor > 0)) return setErrors({ budget: "Enter the most you're prepared to spend." });
     setErrors({}); create.mutate();
@@ -106,11 +108,11 @@ export function NewSourcingPage() {
     <div className="max-w-2xl space-y-4">
       <Link to={`/${routeBase(role)}/sourcing`} className="text-[13px] text-primary hover:underline">← Sourcing</Link>
       <h1>Request a Sourcer</h1>
+      <InAppNotice compact />
       <Card className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
-          <div><label htmlFor="cat" className="mb-1 block text-[13px] font-medium">Category</label>
-            <select id="cat" className={inputCls} value={schema.id} onChange={(e) => { setCategory(e.target.value); setAttrs({}); setErrors({}); }}>{schemas.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select></div>
-          <div><label htmlFor="prod" className="mb-1 block text-[13px] font-medium">What do you want bought?</label><input id="prod" className={inputCls} value={productType} onChange={(e) => setProductType(e.target.value)} placeholder="e.g. Lenovo ThinkPad T14" />{err("product")}</div>
+          <div><CategorySelect id="cat" value={category} allowed={schemas.map((c) => c.id)} productText={productType} onChange={(id) => { setCategory(id); setAttrs({}); setErrors({}); }} />{err("cat")}</div>
+          <div><label htmlFor="prod" className="mb-1 block text-[13px] font-medium">What do you want bought?</label><input id="prod" className={inputCls} value={productType} onChange={(e) => setProductType(e.target.value)} placeholder="Anything: a product, a market item or a service" maxLength={200} />{err("product")}</div>
           <div className="grid grid-cols-2 gap-3">
             <div><label htmlFor="qty" className="mb-1 block text-[13px] font-medium">Quantity</label><input id="qty" type="number" min={1} className={inputCls} value={quantity} onChange={(e) => setQuantity(Number(e.target.value))} /></div>
             <div><label htmlFor="unit" className="mb-1 block text-[13px] font-medium">Unit (optional)</label><input id="unit" className={inputCls} value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="kg, crate…" /></div>
@@ -149,7 +151,7 @@ export function NewSourcingPage() {
         </div>
 
         {short && (
-          <p role="alert" className="rounded-control bg-warning-subtle px-3 py-2 text-[13px]">Your available funds don't cover this budget. {isProductionMode ? "Add money" : "Add test funds"} on your <Link to={`/${routeBase(role)}/wallet`} className="font-medium text-primary hover:underline">Wallet</Link> first.</p>
+          <p role="alert" className="rounded-control bg-warning-subtle px-3 py-2 text-[13px]">Your available funds don't cover this budget. {"Add money"} on your <Link to={`/${routeBase(role)}/wallet`} className="font-medium text-primary hover:underline">Wallet</Link> first.</p>
         )}
         <Button loading={create.isPending} disabled={short} onClick={submit}>Send request</Button>
       </Card>

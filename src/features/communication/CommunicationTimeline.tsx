@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { MessageCircle, Send as TelegramIcon, Smartphone, MonitorSmartphone } from "lucide-react";
 import { Card } from "@/components/ui/Card";
+import { InAppNotice } from "@/components/ui/InAppNotice";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { conversationsRepository, messagesRepository } from "@/lib/repositories";
@@ -49,6 +50,7 @@ export function CommunicationTimeline(props: Props) {
   return (
     <Card className="space-y-3">
       <h2>Communication</h2>
+      <InAppNotice compact />
       <div className="max-h-72 space-y-3 overflow-y-auto pr-1">
         {(messages ?? []).map((m) => {
           const Icon = CHANNEL_ICON[m.channel];
@@ -74,8 +76,9 @@ export function CommunicationTimeline(props: Props) {
       <div className="flex gap-2 border-t border-border pt-3">
         <input
           value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Message the other party in TES…"
+          aria-label="Message to the other party" maxLength={2000} enterKeyHint="send"
           className="flex-1 rounded-control border border-border px-3 py-2 text-[13.5px]"
-          onKeyDown={(e) => { if (e.key === "Enter" && draft.trim()) send.mutate(); }}
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing && draft.trim() && !send.isPending) send.mutate(); }}
         />
         <Button loading={send.isPending} disabled={!draft.trim()} onClick={() => send.mutate()}>Send</Button>
       </div>

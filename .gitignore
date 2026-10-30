@@ -30,3 +30,16 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# SECRETS — never commit these. The browser-safe values live in .env (publishable key only); everything else is a Supabase Edge Function secret.
+.env.local
+.env.*.local
+.env.production
+.env.secret*
+supabase/.env
+supabase/.temp/
+supabase/.branches/
+*.pem
+*.key
+*.p12
+service-account*.json

@@ -1,3 +1,4 @@
+import { nextStep, needsMyAction, isOpen, type Viewer } from "@/features/home/nextStep";
 import type { Order } from "@/types/domain";
 import { DISPUTE_CATEGORIES } from "@/types/trust";
 import { TrackingPanel } from "@/features/trust/TrackingPanel";
@@ -32,6 +33,7 @@ import { ConfirmDepositControl } from "@/features/orders/ConfirmDepositControl";
 import type { OrderStatus } from "@/types/domain";
 import { useRealtimeOrders } from "@/lib/realtime/hooks";
 import { routeBase } from "@/app/nav";
+import { InAppNotice } from "@/components/ui/InAppNotice";
 
 const STATUS_TONE: Record<OrderStatus, StatusTone> = {
   DRAFT: "neutral", SUBMITTED: "pending", APPROVED: "active", FUNDED: "active",
@@ -40,27 +42,28 @@ const STATUS_TONE: Record<OrderStatus, StatusTone> = {
   CLOSED: "neutral", REJECTED: "danger", CANCELLED: "neutral", REFUNDED: "info", RESOLVED: "success",
 };
 
-export function OrdersListPage() {
+export function OrdersListPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { role } = useRole();
   const navigate = useNavigate();
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["orders", role], queryFn: () => (role === "seller" ? ordersRepository.listForSeller() : ordersRepository.listForBuyer()) });
   useRealtimeOrders();
   const [query, setQuery] = useState("");
+  const viewer: Viewer = role === "seller" ? "seller" : role === "agent" ? "agent" : "buyer";
   const [bucket, setBucket] = useState<"all" | "action" | "active" | "done">("all");
   const rows = (data ?? []).filter((o) => {
     const q = query.trim().toLowerCase();
     const party = (role === "seller" ? o.buyerName : o.sellerName) ?? "";
     if (q && !`${o.itemSummary} ${party} ${o.id}`.toLowerCase().includes(q)) return false;
-    if (bucket === "action") return ["SUBMITTED", "APPROVED", "DELIVERED_PENDING_REVIEW", "AT_RISK", "DISPUTED"].includes(o.status);
-    if (bucket === "active") return ["FUNDED", "IN_FULFILLMENT", "SHIPPED"].includes(o.status);
-    if (bucket === "done") return ["SETTLED", "CLOSED", "REJECTED", "CANCELLED", "REFUNDED", "RESOLVED"].includes(o.status);
+    if (bucket === "action") return needsMyAction(o, viewer);   // same rule as Home: only orders where this person is the one holding things up
+    if (bucket === "active") return isOpen(o) && !needsMyAction(o, viewer);
+    if (bucket === "done") return !isOpen(o);
     return true;
   });
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1>Orders</h1>
+        {embedded ? <span /> : <h1>Orders</h1>}
         {role === "buyer" && <Link to="/buyer/orders/new"><Button>+ New order</Button></Link>}
       </div>
       {isLoading && <div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-16" />)}</div>}
@@ -73,7 +76,7 @@ export function OrdersListPage() {
         <div className="flex flex-wrap items-center gap-2">
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search item, party or ID" aria-label="Search orders"
             className="min-h-10 w-full rounded-control border border-border bg-surface px-3 text-[13.5px] sm:w-64" />
-          {([["all", "All"], ["action", "Needs action"], ["active", "In progress"], ["done", "Closed"]] as const).map(([k, label]) => (
+          {([["all", "All"], ["action", "Needs you"], ["active", "Waiting on others"], ["done", "Closed"]] as const).map(([k, label]) => (
             <button key={k} onClick={() => setBucket(k)} aria-pressed={bucket === k}
               className={`min-h-10 rounded-full border px-3.5 text-[13px] font-medium ${bucket === k ? "border-primary bg-primary-subtle text-primary" : "border-border bg-surface text-body hover:bg-canvas"}`}>{label}</button>
           ))}
@@ -85,12 +88,13 @@ export function OrdersListPage() {
       {rows.length > 0 && (
         <div className="overflow-x-auto rounded-card border border-border bg-surface">
           <table className="w-full text-left text-[13.5px]">
+            <caption className="sr-only">Orders</caption>
             <thead className="border-b border-border text-meta uppercase text-body">
               <tr>
-                <th className="px-4 py-2.5 font-medium">Order</th>
-                <th className="px-4 py-2.5 font-medium">{role === "seller" ? "Buyer" : "Seller"}</th>
-                <th className="px-4 py-2.5 font-medium">Status</th>
-                <th className="px-4 py-2.5 font-medium text-right">Total</th>
+                <th scope="col" className="px-4 py-2.5 font-medium">Order</th>
+                <th scope="col" className="px-4 py-2.5 font-medium">{role === "seller" ? "Buyer" : "Seller"}</th>
+                <th scope="col" className="px-4 py-2.5 font-medium">Status</th>
+                <th scope="col" className="px-4 py-2.5 font-medium text-right">Total</th>
               </tr>
             </thead>
             <tbody>
@@ -98,7 +102,7 @@ export function OrdersListPage() {
                 <tr key={o.id} className="border-b border-border last:border-0 hover:bg-canvas">
                   <td className="px-4 py-3"><Link to={`/${routeBase(role)}/orders/${o.id}`} className="font-medium text-primary hover:underline">{o.itemSummary}</Link></td>
                   <td className="px-4 py-3 text-body">{role === "seller" ? o.buyerName : o.sellerName}</td>
-                  <td className="px-4 py-3"><StatusBadge tone={STATUS_TONE[o.status]}>{o.status.replaceAll("_", " ").toLowerCase()}</StatusBadge></td>
+                  <td className="px-4 py-3"><StatusBadge tone={STATUS_TONE[o.status]}>{o.status.replaceAll("_", " ").toLowerCase()}</StatusBadge><p className={`mt-1 text-[12px] ${nextStep(o, viewer).needsYou ? "font-medium text-ink" : "text-body"}`}>{nextStep(o, viewer).label}</p></td>
                   <td className="px-4 py-3 text-right">{money(o.total, o.currency)}</td>
                 </tr>
               ))}
@@ -220,6 +224,7 @@ export function OrderDetailPage() {
     <div className="max-w-2xl space-y-4">
       <div><Link to={role === "agent" ? "/transporter/deliveries" : `/${routeBase(role)}/orders`} className="text-[13px] text-primary hover:underline">← {role === "agent" ? "Deliveries" : "Orders"}</Link></div>
       <h1>{data.itemSummary}</h1>
+      <InAppNotice compact />
       <Card className="space-y-3">
         <div className="flex items-center justify-between"><span className="text-body">Status</span><StatusBadge tone={STATUS_TONE[data.status]}>{data.status.replaceAll("_", " ").toLowerCase()}</StatusBadge></div>
         <div className="flex items-center justify-between"><span className="text-body">{role === "seller" ? "Buyer" : "Seller"}</span><span>{role === "seller" ? data.buyerName : data.sellerName}</span></div>

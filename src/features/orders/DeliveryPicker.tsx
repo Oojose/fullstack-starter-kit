@@ -45,7 +45,7 @@ export function DeliveryPicker({ orderId, deliveryMode, value, onChange, modes =
                     <li key={c.agentId}><button type="button" aria-pressed={picked} onClick={() => onChange({ mode: value.mode, agentId: picked ? null : c.agentId })}
                       className={`flex min-h-12 w-full items-center justify-between gap-2 rounded-control border px-3 py-2 text-left ${picked ? "border-primary/40 bg-primary-subtle" : "border-border bg-surface hover:bg-canvas"}`}>
                       <span><span className="block text-[13.5px] font-medium">{c.name}{value.mode === "tes_recommended" && c.rank === 1 && <span className="ml-2"><StatusBadge tone="success">top pick</StatusBadge></span>}</span>
-                        <span className="block text-[12px] text-body">{c.rating > 0 ? `${c.rating.toFixed(1)}★` : "New"} · {rate != null ? `${rate}% completed` : "no history yet"} · {c.activeWorkload} job{c.activeWorkload === 1 ? "" : "s"} now</span></span>
+                        <span className="block text-[12px] text-body">{rate != null && c.rating > 0 ? `${c.rating.toFixed(1)}★` : "New"} · {rate != null ? `${rate}% completed` : "no history yet"} · {c.activeWorkload} job{c.activeWorkload === 1 ? "" : "s"} now</span></span>
                       <span className="text-[12px] text-body">score {c.score.toFixed(0)}</span>
                     </button></li>
                   );

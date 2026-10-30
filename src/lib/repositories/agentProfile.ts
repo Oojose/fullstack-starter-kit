@@ -1,8 +1,6 @@
 import { supabase } from "@/lib/supabase";
-import { isProductionMode } from "@/lib/app-mode";
 import { RepositoryError, notConfiguredError } from "./errors";
 import type { AgentDeliveryProfile } from "@/types/domain";
-import * as mockDb from "@/lib/mock-db";
 
 /**
  * An agent's own delivery capability — registration-time "options" per your spec. A profile
@@ -15,7 +13,6 @@ export type AgentCapability = "deal_broker" | "delivery";
 export const agentProfileRepository = {
   /** What this agent does on TES: broker deals, deliver goods, or both (at least one). Turning delivery off stops job offers. */
   async getCapabilities(): Promise<AgentCapability[]> {
-    if (!isProductionMode) return mockDb.getAgentCapabilities();
     if (!supabase) throw notConfiguredError("Supabase");
     const { data: auth } = await supabase.auth.getUser();
     if (!auth.user) throw new RepositoryError("Not signed in.", "auth");
@@ -24,7 +21,6 @@ export const agentProfileRepository = {
     return data.capabilities as AgentCapability[];
   },
   async setCapabilities(caps: AgentCapability[]): Promise<AgentCapability[]> {
-    if (!isProductionMode) return mockDb.setAgentCapabilities(caps);
     if (!supabase) throw notConfiguredError("Supabase");
     if (caps.length === 0) throw new RepositoryError("An agent needs at least one capability.", "validation");
     const { data: auth } = await supabase.auth.getUser();
@@ -36,7 +32,6 @@ export const agentProfileRepository = {
   },
 
   async get(): Promise<AgentDeliveryProfile> {
-    if (!isProductionMode) return mockDb.getAgentDeliveryProfile();
     if (!supabase) throw notConfiguredError("Supabase");
     const { data: auth } = await supabase.auth.getUser();
     if (!auth.user) throw new RepositoryError("Not signed in.", "auth");
@@ -46,7 +41,6 @@ export const agentProfileRepository = {
   },
 
   async update(patch: Partial<AgentDeliveryProfile>): Promise<AgentDeliveryProfile> {
-    if (!isProductionMode) return mockDb.updateAgentDeliveryProfile(patch);
     if (!supabase) throw notConfiguredError("Supabase");
     const { data: auth } = await supabase.auth.getUser();
     if (!auth.user) throw new RepositoryError("Not signed in.", "auth");

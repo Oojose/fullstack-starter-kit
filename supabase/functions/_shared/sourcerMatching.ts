@@ -1,3 +1,4 @@
+import { coversRequest } from "./catalog.ts";
 /**
  * Sourcer matching + dispatch scoring (spec §20, §23, §34). Pure.
  *  1. HARD filters decide who may be offered the request at all (category, market/area, availability, verification).
@@ -9,10 +10,10 @@ export interface MarketRef { id: string; name: string; aliases?: string[]; count
 export interface SourcerServiceArea { marketId: string | null; country: string; state: string; lga: string | null; city: string | null; radiusKm: number | null }
 export interface SourcerStats { offered: number; accepted: number; rejected: number; expired: number; cancelledAfterAccept: number; completed: number; failed: number; disputes: number; avgResponseMinutes: number | null; rating: number | null; activeJobs: number; lastFailureAt: string | null }
 export interface SourcerCandidate {
-  id: string; name: string; verificationStatus: "unverified" | "pending" | "verified" | "rejected" | "suspended"; categories: string[]; areas: SourcerServiceArea[];
+  id: string; name: string; verificationStatus: "unverified" | "pending" | "verified" | "rejected" | "suspended"; categories: string[]; offerings?: string[]; areas: SourcerServiceArea[];
   languages: string[]; handling: string[]; isAvailable: boolean; stats: SourcerStats;
 }
-export interface SourcingRequestFacts { category: string; market: MarketRef | null; country: string; state: string | null; lga: string | null; city: string | null; languages: string[]; handling: string[]; requireVerified: boolean }
+export interface SourcingRequestFacts { category: string; productText?: string; market: MarketRef | null; country: string; state: string | null; lga: string | null; city: string | null; languages: string[]; handling: string[]; requireVerified: boolean }
 
 export interface SourcerWeights {
   availability: number; marketMatch: number; categoryMatch: number; proximity: number; acceptance: number; completion: number;
@@ -55,7 +56,7 @@ export const sourcerMarketCoords = new Map<string, { lat: number; lng: number }>
 export function isEligible(c: SourcerCandidate, r: SourcingRequestFacts): { eligible: boolean; reasons: string[] } {
   const reasons: string[] = [];
   if (!c.isAvailable) reasons.push("not available");
-  if (!c.categories.includes(r.category) && !c.categories.includes("general")) reasons.push("does not cover this category");
+  if (!coversRequest(c.categories, c.offerings ?? [], r.category, r.productText ?? "").covers) reasons.push("does not cover this category");
   if (serviceCoverage(c, r).level === "none") reasons.push("does not serve this market");
   if (c.verificationStatus === "rejected" || c.verificationStatus === "suspended") reasons.push(`verification ${c.verificationStatus}`);
   if (r.requireVerified && c.verificationStatus !== "verified") reasons.push("not verified");
@@ -75,7 +76,7 @@ export function scoreSourcer(c: SourcerCandidate, r: SourcingRequestFacts, w: So
   const b = {
     availability: (c.isAvailable ? 1 : 0) * w.availability,
     marketMatch: (cov.level === "market" ? 1 : cov.level === "area" ? 0.6 : cov.level === "radius" ? 0.4 : 0) * w.marketMatch,
-    categoryMatch: (c.categories.includes(r.category) ? 1 : c.categories.includes("general") ? 0.5 : 0) * w.categoryMatch,
+    categoryMatch: coversRequest(c.categories, c.offerings ?? [], r.category, r.productText ?? "").strength * w.categoryMatch,
     proximity: proximity * w.proximity,
     acceptance: rate(s.accepted, s.offered) * w.acceptance,
     completion: rate(s.completed, s.completed + s.failed + s.cancelledAfterAccept) * w.completion,

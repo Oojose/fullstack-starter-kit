@@ -3,47 +3,62 @@ import { Link } from "@/lib/router-compat";
 import { Card } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { dealsRepository } from "@/lib/repositories";
-import { money } from "@/lib/format";
 import { ErrorState } from "@/components/ui/ErrorState";
+import { dealsRepository, deliveryRepository, ordersRepository } from "@/lib/repositories";
+import { money } from "@/lib/format";
+import { AttentionList, QuickActions, Stat } from "@/features/home/HomeParts";
+import { isOpen, needsMyAction, nextStep } from "@/features/home/nextStep";
 
-/** Agent Home: what needs action across every deal they're brokering, and this period's commission. */
+/**
+ * Transporter home. A transporter's main job is moving goods, so deliveries come first: new offers to accept, then jobs in progress
+ * that need you. Brokered deals (if you do them) are below. (Was: deals only.)
+ */
 export function AgentHomePage() {
-  const { data, isLoading, refetch } = useQuery({ queryKey: ["deals"], queryFn: () => dealsRepository.listForAgent() });
+  const offers = useQuery({ queryKey: ["delivery-offers"], queryFn: () => deliveryRepository.listOffers() });
+  const jobs = useQuery({ queryKey: ["orders", "agent"], queryFn: () => ordersRepository.listForAgent() });
+  const deals = useQuery({ queryKey: ["deals"], queryFn: () => dealsRepository.listForAgent() });
 
-  if (isLoading) return <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-24" />)}</div>;
-  if (!data) return <ErrorState message="Your deals couldn't load." onRetry={() => void refetch()} />;
+  if (offers.isLoading || jobs.isLoading || deals.isLoading) return <div className="grid gap-3 sm:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-24" />)}</div>;
+  if (!offers.data || !jobs.data || !deals.data) return <ErrorState message="Your deliveries couldn't load." onRetry={() => { void offers.refetch(); void jobs.refetch(); void deals.refetch(); }} />;
 
-  const active = data.filter((d) => d.status !== "completed" && d.status !== "fell_through");
-  const commissionEarned = data.filter((d) => d.status === "completed").reduce((s, d) => s + d.estValue * (d.commissionPct / 100), 0);
+  const activeJobs = jobs.data.filter(isOpen);
+  const mine = activeJobs.filter((o) => needsMyAction(o, "agent"));
+  const activeDeals = deals.data.filter((d) => d.status !== "completed" && d.status !== "fell_through");
+  const commissionEarned = deals.data.filter((d) => d.status === "completed").reduce((s, d) => s + d.estValue * (d.commissionPct / 100), 0);
+  const offerRows = offers.data.map((o) => ({ id: o.orderId, title: o.itemSummary, subtitle: `${o.pickupCity ?? "Pickup"} → ${o.deliveryCity ?? "Delivery"}${o.deliveryFee != null ? ` · ${money(o.deliveryFee, "NGN")}` : ""}`, step: { needsYou: true, tone: "action" as const, label: "New delivery offer" }, href: "/transporter/deliveries" }));
 
   return (
     <div className="space-y-6">
-      <h1>Overview</h1>
+      <h1>Home</h1>
+      <QuickActions actions={[{ label: "Deliveries", href: "/transporter/deliveries", primary: true }, { label: "Propose a deal", href: "/transporter/deals/new" }, { label: "Request a Sourcer", href: "/transporter/sourcing/new" }]} />
 
-      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Card><p className="text-meta uppercase text-body">Active deals</p><p className="text-[26px] font-semibold">{active.length}</p></Card>
-        <Card><p className="text-meta uppercase text-body">Pipeline value</p><p className="text-[26px] font-semibold">{money(active.reduce((s, d) => s + d.estValue, 0), "NGN")}</p></Card>
-        <Card><p className="text-meta uppercase text-body">Commission earned</p><p className="text-[26px] font-semibold">{money(commissionEarned, "NGN")}</p></Card>
-        <Card><p className="text-meta uppercase text-body">Negotiating</p><p className="text-[26px] font-semibold">{active.filter((d) => d.status === "negotiating").length}</p></Card>
+      <AttentionList title="Needs you" empty="No delivery needs you right now. New offers appear here the moment they match you."
+        rows={[...offerRows, ...mine.map((o) => ({ id: o.id, title: o.itemSummary, subtitle: o.deliveryCity ? `To ${o.deliveryCity}` : undefined, step: nextStep(o, "agent"), href: `/transporter/orders/${o.id}` }))]} />
+
+      <section aria-label="At a glance" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat label="New offers" value={offers.data.length} help="Waiting for your answer" />
+        <Stat label="Deliveries in progress" value={activeJobs.length} help="Assigned to you, not yet delivered" />
+        <Stat label="Active deals" value={activeDeals.length} help="Brokered between a buyer and a seller" />
+        <Stat label="Commission earned" value={money(commissionEarned, "NGN")} help="From completed deals" />
       </section>
 
-      <section>
-        <h2 className="mb-2">Deals needing attention</h2>
-        <div className="space-y-2">
-          {active.map((d) => (
-            <Link key={d.id} to={`/transporter/deals/${d.id}`}>
-              <Card className="flex flex-wrap items-center justify-between gap-2 hover:bg-canvas">
-                <div>
-                  <p className="text-[13.5px] font-medium">{d.buyerName} × {d.sellerName}</p>
-                  <p className="text-[12.5px] text-body">{money(d.estValue, d.currency)} · {d.commissionPct}% commission</p>
-                </div>
-                <StatusBadge tone={d.status === "negotiating" ? "pending" : "active"}>{d.status.replace("_", " ")}</StatusBadge>
-              </Card>
-            </Link>
-          ))}
-        </div>
-      </section>
+      {activeDeals.length > 0 && (
+        <section aria-labelledby="deals-h" className="space-y-2">
+          <div className="flex items-center justify-between"><h2 id="deals-h">Active deals</h2><Link to="/transporter/deals" className="text-[13px] font-medium text-primary hover:underline">All deals →</Link></div>
+          <ul className="space-y-2">
+            {activeDeals.slice(0, 5).map((d) => (
+              <li key={d.id}>
+                <Link to={`/transporter/deals/${d.id}`} className="block">
+                  <Card className="flex flex-wrap items-center justify-between gap-2 hover:bg-canvas">
+                    <div><p className="text-[13.5px] font-medium">{d.buyerName} × {d.sellerName}</p><p className="text-[12.5px] text-body">{money(d.estValue, d.currency)} · {d.commissionPct}% commission</p></div>
+                    <StatusBadge tone={d.status === "negotiating" ? "pending" : "active"}>{d.status.replace("_", " ")}</StatusBadge>
+                  </Card>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

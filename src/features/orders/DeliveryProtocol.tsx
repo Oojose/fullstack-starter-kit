@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { safeImageDataUrl } from "@/lib/safe-url";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { MapPin, AlertTriangle } from "lucide-react";
 import { Card } from "@/components/ui/Card";
@@ -92,7 +93,7 @@ export function HandoverForm({ order }: { order: Order }) {
 /** The transporter's report, as the buyer (and seller) see it. Flags are information — they never block or settle anything. */
 export function HandoverSummary({ order, viewer }: { order: Order; viewer: "buyer" | "seller" | "agent" | "admin" }) {
   const h = order.handoverReport; if (!h) return null;
-  const flags = handoverFlags(h as Parameters<typeof handoverFlags>[0], orderQuantity(order), deliveryPoint(order));
+  const flags = handoverFlags(h, orderQuantity(order), deliveryPoint(order));
   return (
     <Card className="space-y-2">
       <h2>Transporter's report</h2>
@@ -101,10 +102,10 @@ export function HandoverSummary({ order, viewer }: { order: Order; viewer: "buye
         <dt className="text-body">Received by</dt><dd>{h.recipientName || "—"}</dd>
         <dt className="text-body">Condition</dt><dd className="capitalize">{h.condition}</dd>
         {h.note && <><dt className="text-body">Note</dt><dd>{h.note}</dd></>}
-        <dt className="text-body">Signature</dt><dd>{h.signature ? <img src={h.signature} alt="Recipient's signature" className="h-14 rounded border border-border bg-white" /> : h.hasSignature ? "Signed" : "Not signed"}</dd>
+        <dt className="text-body">Signature</dt><dd>{safeImageDataUrl(h.signature) ? <img src={safeImageDataUrl(h.signature)!} alt="Recipient's signature" className="h-14 rounded border border-border bg-white" /> : h.hasSignature ? "Signed" : "Not signed"}</dd>
         {h.location && <><dt className="text-body">Location</dt><dd>{h.location.lat.toFixed(4)}, {h.location.lng.toFixed(4)}{h.location.accuracyM != null ? ` (±${h.location.accuracyM} m)` : ""}</dd></>}
       </dl>
-      <EvidenceList items={h.evidence as Parameters<typeof EvidenceList>[0]["items"]} />
+      <EvidenceList items={h.evidence} />
       {flags.length > 0 && viewer !== "agent" && <ul className="space-y-1 rounded-control bg-warning-subtle p-2.5 text-[12.5px]">{flags.map((f) => <li key={f.code} className="flex gap-1.5"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />{f.text}</li>)}</ul>}
     </Card>
   );

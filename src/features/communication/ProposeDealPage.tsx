@@ -5,11 +5,10 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { dealsRepository, sellersRepository } from "@/lib/repositories";
 import { useRole } from "@/app/RoleContext";
-import { isProductionMode } from "@/lib/app-mode";
 import { pushToast } from "@/lib/toast-store";
 import { money } from "@/lib/format";
-import { PERSONAS } from "@/lib/demo/personas";
 import { routeBase } from "@/app/nav";
+import { InAppNotice } from "@/components/ui/InAppNotice";
 
 /**
  * One page, three roles. What's asked for depends on who's logged in — a seller only needs
@@ -46,25 +45,16 @@ export function ProposeDealPage() {
     <div className="max-w-xl space-y-4">
       <div><Link to={`/${routeBase(role)}/home`} className="text-[13px] text-primary hover:underline">← Home</Link></div>
       <h1>Propose a deal</h1>
+      <InAppNotice compact />
 
       <Card className="space-y-4">
         {needsBuyerEmail && (
           <div>
-            {isProductionMode ? (
-              <>
+            <>
                 <label className="mb-1 block text-[13px] font-medium" htmlFor="buyer">Buyer's email</label>
                 <input id="buyer" value={buyerEmail} onChange={(e) => setBuyerEmail(e.target.value)} placeholder="buyer@company.com" className="w-full rounded-control border border-border px-3 py-2 text-[13.5px]" />
                 <p className="mt-1 text-[12px] text-body">They need an existing TES buyer account — this doesn't send an invite.</p>
-              </>
-            ) : (
-              <>
-                <label className="mb-1 block text-[13px] font-medium" htmlFor="buyer">Buyer</label>
-                <select id="buyer" value={buyerEmail} onChange={(e) => setBuyerEmail(e.target.value)} className="w-full rounded-control border border-border px-3 py-2 text-[13.5px]">
-                  <option value="" disabled>Choose a demo buyer…</option>
-                  {PERSONAS.filter((p) => p.role === "buyer").map((p) => <option key={p.id} value={p.email}>{p.name}</option>)}
-                </select>
-              </>
-            )}
+            </>
           </div>
         )}
 

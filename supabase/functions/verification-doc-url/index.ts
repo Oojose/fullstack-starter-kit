@@ -1,4 +1,5 @@
 import { serviceClient, authedClient, getCallerId, jsonResponse, errorResponse, HttpError } from "../_shared/client.ts";
+import { enforceRateLimit } from "../_shared/rateLimit.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
 
 /** A verification reviewer asks to view ONE document. We check the staff role, refuse own documents, log the access, and return a link that lives 60 seconds. */
@@ -6,6 +7,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   try {
     const callerId = await getCallerId(req);
+    await enforceRateLimit(serviceClient(), callerId, "verification_doc", { limit: 60, windowMs: 3600000 }, "opening documents");   // abuse / cost control
     const { documentId } = await req.json();
     const { data: roles } = await authedClient(req).rpc("my_staff_roles");
     if (!Array.isArray(roles) || !roles.includes("verification_reviewer")) throw new HttpError(403, "Only a verification reviewer can open documents.");

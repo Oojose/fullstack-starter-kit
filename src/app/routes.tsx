@@ -1,38 +1,33 @@
 import { Suspense } from "react";
 import { Routes, Route, Navigate, useLocation } from "@/lib/router-compat";
 import { AppShell } from "@/app/AppShell";
-import { RolePicker } from "@/app/RolePicker";
 import { SignInPage } from "@/app/auth/SignInPage";
 import { SignUpPage } from "@/app/auth/SignUpPage";
 import { ForgotPasswordPage, ResetPasswordPage } from "@/app/auth/RecoveryPages";
 import { useRole } from "@/app/RoleContext";
-import { isProductionMode } from "@/lib/app-mode";
 import { Skeleton } from "@/components/ui/Skeleton";
 
 import { BuyerHomePage } from "@/features/buyer/HomePage";
 import { CreateOrderPage } from "@/features/buyer/CreateOrderPage";
 import { OrdersListPage, OrderDetailPage } from "@/features/orders/pages";
 import { SellersListPage, SellerProfilePage } from "@/features/sellers/pages";
-import { PaymentsHomePage } from "@/features/payments/pages";
-import { FinancingPage } from "@/features/financing/pages";
 import { AnalyticsPage } from "@/features/analytics/pages";
 import { InboxPage } from "@/features/inbox/pages";
 import { SettingsPage } from "@/features/settings/pages";
 
 import { SellerHomePage } from "@/features/seller/HomePage";
-import { SellerRequestsPage } from "@/features/seller/RequestsPage";
 import { SellerOrdersPage } from "@/features/seller/OrdersPage";
-import { SellerShipmentsPage } from "@/features/seller/ShipmentsPage";
 
 import { AgentHomePage } from "@/features/agent/HomePage";
 import { AgentDealsPage, AgentDealDetailPage } from "@/features/agent/DealsPages";
 import { ProposeDealPage } from "@/features/communication/ProposeDealPage";
 import { AgentDeliveriesPage } from "@/features/agent/DeliveriesPage";
-import { AgentNotificationsPage } from "@/features/agent/NotificationsPage";
 import { WalletPage } from "@/features/wallet/pages";
 import { SourcingListPage, NewSourcingPage, SourcingDetailPage } from "@/features/sourcing/pages";
 import { SourcerProfilePage } from "@/features/sourcing/ProfilePage";
 import { routeBase } from "@/app/nav";
+import { LandingPage } from "@/features/public/LandingPage";
+import { PrivacyPage, TermsPage, CookiesPage, FundsPolicyPage } from "@/features/legal/pages";
 import { AdminGate, AdminDisputesPage, AdminFeesPage, AdminCommissionPage, AdminDispatchPage, AdminOverviewPage, AdminLeaderboardsPage, AdminUsersPage, AdminTransactionsPage, AdminFinancePage, AdminRequestsPage, AdminSourcersPage, AdminSourcerDispatchPage, AdminCategoriesPage, AdminAuditPage, AdminSupportPage, AdminDisputeWorkspacePage, AdminVerificationPage, AdminLogisticsPage, AdminCountriesPage, AdminStaffPage, AdminJuryPage } from "@/features/admin/lazy";
 import { SupportListPage, SupportTicketPage } from "@/features/trust/SupportPages";
 import { DisputesListPage, DisputeDetailPage, OpenDisputePage } from "@/features/trust/DisputePages";
@@ -41,16 +36,14 @@ import { JuryPage, JuryCasePage } from "@/features/trust/JuryPage";
 
 /** Three role-scoped route trees under one shell component. §5 IA, adapted per role. */
 /**
- * §10: RolePicker is a demo-mode stand-in only. In production the root route is real
- * Supabase Auth — signed out users see SignInPage, signed in users go straight to their role's
- * Home once the profile has loaded.
+ * §10: the root route is real Supabase Auth — signed-out visitors see the public front door,
+ * signed-in users go straight to their role's Home once the profile has loaded.
  */
 function RootGate() {
   const { role, loading } = useRole();
-  if (!isProductionMode) return <RolePicker />;
   if (loading) return <div className="flex min-h-screen items-center justify-center"><Skeleton className="h-8 w-40" /></div>;
   if (role) return <Navigate to={`/${routeBase(role)}/home`} replace />;
-  return <Navigate to="/sign-in" replace />;
+  return <LandingPage />;   // signed-out visitors get the public front door; sign-in is one click away
 }
 
 /** Links and bookmarks made before the role was renamed Transporter keep working: /agent/... -> /transporter/... */
@@ -105,6 +98,11 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path="/" element={<RootGate />} />
+      <Route path="/privacy" element={<PrivacyPage />} />
+      <Route path="/terms" element={<TermsPage />} />
+      <Route path="/cookies" element={<CookiesPage />} />
+      <Route path="/funds-policy" element={<FundsPolicyPage />} />
+      <Route path="/refund-policy" element={<Navigate to="/funds-policy" replace />} />
       <Route path="/sign-in" element={<SignInPage />} />
       <Route path="/sign-up" element={<SignUpPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
@@ -123,8 +121,8 @@ export function AppRoutes() {
         <Route path="deals/new" element={<ProposeDealPage />} />
         <Route path="sellers" element={<SellersListPage />} />
         <Route path="sellers/:sellerId" element={<SellerProfilePage />} />
-        <Route path="payments" element={<PaymentsHomePage />} />
-        <Route path="financing" element={<FinancingPage />} />
+        <Route path="payments" element={<Navigate to="/buyer/wallet?tab=payments" replace />} />
+        <Route path="financing" element={<Navigate to="/buyer/wallet" replace />} />
         <Route path="wallet" element={<WalletPage />} />
         <Route path="analytics" element={<AnalyticsPage />} />
         <Route path="inbox" element={<InboxPage />} />
@@ -138,12 +136,12 @@ export function AppRoutes() {
         <Route path="sourcing/new" element={<NewSourcingPage />} />
         <Route path="sourcing/:requestId" element={<SourcingDetailPage />} />
         <Route path="home" element={<SellerHomePage />} />
-        <Route path="requests" element={<SellerRequestsPage />} />
+        <Route path="requests" element={<Navigate to="/seller/orders?tab=requests" replace />} />
         <Route path="orders" element={<SellerOrdersPage />} />
         <Route path="orders/:orderId" element={<OrderDetailPage />} />
         <Route path="deals/new" element={<ProposeDealPage />} />
-        <Route path="shipments" element={<SellerShipmentsPage />} />
-        <Route path="payments" element={<PaymentsHomePage />} />
+        <Route path="shipments" element={<Navigate to="/seller/orders?tab=shipping" replace />} />
+        <Route path="payments" element={<Navigate to="/seller/wallet?tab=payments" replace />} />
         <Route path="wallet" element={<WalletPage />} />
         <Route path="analytics" element={<AnalyticsPage />} />
         <Route path="inbox" element={<InboxPage />} />
@@ -162,12 +160,12 @@ export function AppRoutes() {
         <Route path="deals/:dealId" element={<AgentDealDetailPage />} />
         <Route path="deliveries" element={<AgentDeliveriesPage />} />
         <Route path="orders/:orderId" element={<OrderDetailPage />} />
-        <Route path="buyers" element={<AgentDealsPage />} />
+        <Route path="buyers" element={<Navigate to="/transporter/deals" replace />} />
         <Route path="sellers" element={<SellersListPage />} />
         <Route path="sellers/:sellerId" element={<SellerProfilePage />} />
         <Route path="wallet" element={<WalletPage />} />
         <Route path="analytics" element={<AnalyticsPage />} />
-        <Route path="notifications" element={<AgentNotificationsPage />} />
+        <Route path="notifications" element={<Navigate to="/transporter/settings/notifications" replace />} />
         <Route path="inbox" element={<InboxPage />} />
         <Route path="settings/:section?" element={<SettingsPage role="agent" />} />
       </Route>
@@ -184,6 +182,7 @@ export function AppRoutes() {
         <Route path="wallet" element={<WalletPage />} />
         <Route path="analytics" element={<AnalyticsPage />} />
         <Route path="inbox" element={<InboxPage />} />
+        <Route path="settings/:section?" element={<SettingsPage role="sourcer" />} />
       </Route>
 
       {adminRoutes}

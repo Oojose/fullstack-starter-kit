@@ -10,7 +10,7 @@ import { ErrorState } from "@/components/ui/ErrorState";
 import { adminRepository } from "@/lib/repositories";
 import { reviewProblem, validateSourcerWeights, validateCategorySchema, schemaDiff, NOTE_REQUIRED_ACTIONS, type VerificationAction, type VerificationStatus } from "@/lib/governance";
 import { rankSourcers, SEED_MARKETS, DEFAULT_SOURCER_WEIGHTS, validateCategoryAttributes, type SourcerWeights, type SourcerCandidate, type CategorySchema, type SchemaField } from "@/lib/sourcing";
-import type { SourcerProfileRec } from "@/lib/mock-db";
+import type { SourcerProfileRec } from "@/types/records";
 import { pushToast } from "@/lib/toast-store";
 import { PublishBar, NumberField } from "./PublishBar";
 

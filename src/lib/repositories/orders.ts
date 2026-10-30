@@ -1,9 +1,6 @@
-import { disputeRepository } from "./trust";
 import { supabase } from "@/lib/supabase";
-import { isProductionMode } from "@/lib/app-mode";
 import { RepositoryError, notConfiguredError } from "./errors";
 import type { Order, PaymentRail, VehicleMode, FeePayer } from "@/types/domain";
-import * as mockDb from "@/lib/mock-db";
 import type { SelectionMode } from "@/lib/contract";
 import type { HandoverReport, ReceiptReport } from "@/lib/handover";
 import { evidenceFileProblem, type EvidenceItem } from "@/lib/collaboration";
@@ -11,19 +8,18 @@ import type { DisputeEntry, DisputeRole } from "@/lib/disputes";
 export interface DeliveryCandidate { agentId: string; name: string; rank: number; score: number; rating: number; completed: number; failed: number; activeWorkload: number }
 
 export interface CreateOrderInput {
-  sellerId: string; itemSummary: string; quantity: number; unitPrice: number;
+  sellerId: string; itemSummary: string; category?: string; quantity: number; unitPrice: number;
   currency: string; deliveryDeadline: string; rail: PaymentRail;
 }
 
 /**
- * §12: components call these domain functions, never Supabase or mock-db directly. Reads go
+ * §12: components call these domain functions, never Supabase directly. Reads go
  * straight to Postgres (RLS decides what's visible); every write goes through an Edge Function
  * so the state machine and authorization in §7/§11 are enforced server-side, never trusted
- * from React. In demo mode the same functions run against the in-memory mock-db.
+ * from React.
  */
 export const ordersRepository = {
   async listForBuyer(): Promise<Order[]> {
-    if (!isProductionMode) return mockDb.listOrders();
     if (!supabase) throw notConfiguredError("Supabase");
     const { data, error } = await supabase.from("order_summaries").select("*").order("created_at", { ascending: false });
     if (error) throw new RepositoryError(error.message, "network");
@@ -31,7 +27,6 @@ export const ordersRepository = {
   },
 
   async listForSeller(): Promise<Order[]> {
-    if (!isProductionMode) return mockDb.listOrders();
     if (!supabase) throw notConfiguredError("Supabase");
     const { data, error } = await supabase.from("order_summaries").select("*").order("created_at", { ascending: false });
     if (error) throw new RepositoryError(error.message, "network");
@@ -40,7 +35,6 @@ export const ordersRepository = {
 
   /** Who could deliver this? Ranked, with the numbers behind it — for "seller selects", "buyer & seller agree" and "TES recommends". */
   async deliveryCandidates(orderId: string, deliveryMode: VehicleMode): Promise<DeliveryCandidate[]> {
-    if (!isProductionMode) return mockDb.listDeliveryCandidates(orderId);
     if (!supabase) throw notConfiguredError("Supabase");
     const { data, error } = await supabase.functions.invoke("recommend-delivery-agents", { body: { deliveryMode } });
     if (error) throw new RepositoryError(error.message, "business");
@@ -49,13 +43,11 @@ export const ordersRepository = {
 
   /** Seller (re)chooses the delivery agent for a funded order nobody has taken yet. */
   async selectDeliveryAgent(orderId: string, input: { mode: SelectionMode; agentId?: string | null }): Promise<void> {
-    if (!isProductionMode) { await mockDb.selectDeliveryAgent(orderId, input); return; }
     await invokeOrderFn("select-delivery-agent", { orderId, mode: input.mode, selectedAgentId: input.agentId ?? null });
   },
 
   /** Buyer answers a proposed delivery agent. The job is offered only once both sides agree. */
   async agreeDeliveryAgent(orderId: string, agree: boolean): Promise<{ outcome: string }> {
-    if (!isProductionMode) return mockDb.agreeDeliveryAgent(orderId, agree);
     return invokeOrderFn<{ outcome: string }>("agree-delivery-agent", { orderId, agree });
   },
 
@@ -63,7 +55,6 @@ export const ordersRepository = {
   async listForAgent(): Promise<Order[]> { return (await this.listForBuyer()).filter((o) => o.agentId != null); },
 
   async listRequests(): Promise<Order[]> {
-    if (!isProductionMode) return mockDb.listRequests();
     if (!supabase) throw notConfiguredError("Supabase");
     const { data, error } = await supabase.from("order_summaries").select("*").eq("status", "SUBMITTED").is("terms_accepted_at", null).order("created_at", { ascending: false });
     if (error) throw new RepositoryError(error.message, "network");
@@ -71,7 +62,6 @@ export const ordersRepository = {
   },
 
   async get(orderId: string): Promise<Order | null> {
-    if (!isProductionMode) return mockDb.getOrder(orderId);
     if (!supabase) throw notConfiguredError("Supabase");
     const { data, error } = await supabase.from("order_summaries").select("*").eq("id", orderId).maybeSingle();
     if (error) throw new RepositoryError(error.message, "network");
@@ -82,67 +72,55 @@ export const ordersRepository = {
   },
 
   async create(input: CreateOrderInput): Promise<Order> {
-    if (!isProductionMode) {
-      return mockDb.createOrder(input);
-    }
     return invokeOrderFn<Order>("create-order", { ...input }, "order");
   },
 
   async accept(orderId: string): Promise<Order> {
     // Returns the accepted order so callers can show its item summary.
-    if (!isProductionMode) return mockDb.acceptRequest(orderId);
     return invokeOrderFn<Order>("accept-order", { orderId }, "order");
   },
 
   async decline(orderId: string, reason: string): Promise<void> {
-    if (!isProductionMode) { await mockDb.declineRequest(orderId, reason); return; }
     await invokeOrderFn("decline-order", { orderId, reason });
   },
 
   async markShipped(orderId: string): Promise<void> {
-    if (!isProductionMode) { await mockDb.markShipped(orderId); return; }
     await invokeOrderFn("mark-order-shipped", { orderId });
   },
 
   /** Seller self-delivery only — with an assigned agent, the AGENT records the handover (recordHandover). */
   async markDelivered(orderId: string): Promise<void> {
-    if (!isProductionMode) { await mockDb.markDelivered(orderId); return; }
     await invokeOrderFn("mark-order-delivered", { orderId });
   },
 
   /** Buyer receipt confirmation. Settles now, or starts the agreed 24h inspection window; calling again during the
    *  window releases early. `settled` tells the UI which of those just happened. */
   async confirmDelivery(orderId: string, report?: Partial<ReceiptReport>): Promise<{ settled: boolean }> {
-    if (!isProductionMode) { const r = await mockDb.confirmDelivery(orderId, report); return { settled: r.settled }; }
     const r = await invokeOrderFn<{ settled: boolean }>("confirm-delivery", { orderId, method: "in_app", quantityConfirmed: report?.quantityReceived ?? undefined, condition: report?.condition, note: report?.note });
     return { settled: Boolean(r.settled) };
   },
 
   /** Before funding: agree to (or withdraw from) the 24-hour inspection period. ON only when BOTH sides agree. */
   async agreeInspection(orderId: string, agree: boolean): Promise<{ inspectionActive: boolean }> {
-    if (!isProductionMode) return mockDb.agreeInspection(orderId, agree);
     return invokeOrderFn<{ inspectionActive: boolean }>("agree-inspection-period", { orderId, agree });
   },
 
   /** Buyer's share of the delivery fee (buyer_pays / split) — must be paid before the goods ship. */
   async payFeeShare(orderId: string, rail: PaymentRail): Promise<void> {
-    if (!isProductionMode) { await mockDb.payFeeShare(orderId, rail); return; }
     await invokeOrderFn("pay-delivery-fee-share", { orderId, rail });
   },
 
   /** Delivery agent records the handover using the code the buyer reads out, with who received it, how many, signature,
    *  photos and location. Never settles anything. */
   async recordHandover(orderId: string, input: Partial<HandoverReport> & { otp: string }): Promise<void> {
-    if (!isProductionMode) { await mockDb.recordHandover(orderId, input); return; }
     await invokeOrderFn("record-delivery-handover", { orderId, otp: input.otp, condition: input.condition ?? "unknown", quantityDelivered: input.quantityDelivered, recipientName: input.recipientName, note: input.note, signature: input.signature ?? null, evidence: input.evidence ?? [], location: input.location ?? null });
   },
 
-  /** Photo for a handover. Checked, then (production) stored in the private delivery-evidence bucket. Demo keeps details only. */
+  /** Photo for a handover. Checked, then (production) stored in the private delivery-evidence bucket. */
   async uploadDeliveryPhoto(orderId: string, file: File, caption = ""): Promise<EvidenceItem> {
     if (!/^image\//.test(file.type)) throw new RepositoryError("Delivery evidence must be a photo.", "validation");
     const problem = evidenceFileProblem({ name: file.name, mime: file.type, sizeBytes: file.size }); if (problem) throw new RepositoryError(problem, "validation");
     const item: EvidenceItem = { kind: "photo", caption, fileName: file.name, storagePath: null, mime: file.type, sizeBytes: file.size };
-    if (!isProductionMode) return item;
     if (!supabase) throw notConfiguredError("Supabase");
     const path = `${orderId}/${crypto.randomUUID()}-${file.name.replace(/[^A-Za-z0-9._-]/g, "_")}`;
     const { error } = await supabase.storage.from("delivery-evidence").upload(path, file, { contentType: file.type, upsert: false });
@@ -152,7 +130,6 @@ export const ordersRepository = {
 
   /** `subjectId` is an order id or a sourcing request id. */
   async listDisputeEntries(subjectId: string, kind: "order" | "sourcing" = "order"): Promise<DisputeEntry[]> {
-    if (!isProductionMode) return mockDb.listDisputeEntries(subjectId);
     if (!supabase) throw notConfiguredError("Supabase");
     const { data, error } = await supabase.from("dispute_entries").select("*, profiles:author_id(display_name)").eq(kind === "order" ? "order_id" : "sourcing_request_id", subjectId).order("created_at");
     if (error) throw new RepositoryError(error.message, "network");
@@ -160,17 +137,11 @@ export const ordersRepository = {
     return (data ?? []).map((r: any) => ({ id: r.id, orderId: r.order_id ?? "", sourcingRequestId: r.sourcing_request_id ?? null, authorId: r.author_id, authorName: r.profiles?.display_name ?? "Member", authorRole: r.author_role, kind: r.kind, body: r.body, evidence: r.evidence ?? [], askedOf: r.asked_of ?? null, createdAt: r.created_at }));
   },
   async addDisputeEntry(subjectId: string, input: { kind?: "statement" | "info_request"; body?: string; evidence?: EvidenceItem[]; askedOf?: DisputeRole | null }, subject: "order" | "sourcing" = "order"): Promise<void> {
-    if (!isProductionMode) { await mockDb.addDisputeEntry(subjectId, input); return; }
     await invokeOrderFn("add-dispute-entry", subject === "order" ? { orderId: subjectId, ...input } : { requestId: subjectId, ...input });
   },
 
-  /** The buyer's dispute freezes the order and opens a formal case. `parties` is only used by the demo build; production derives them in the database. */
+  /** The buyer's dispute freezes the order and opens a formal case. The parties are derived in the database. */
   async openDispute(orderId: string, reason: string, extra?: { category?: string; requestedOutcome?: string; amountMinor?: number; currency?: string; parties?: { user_id: string; party_role: string; name: string }[] }): Promise<void> {
-    if (!isProductionMode) {
-      await mockDb.openDispute(orderId, reason);
-      await disputeRepository.open({ subjectType: "order", subjectId: orderId, category: extra?.category ?? "other", description: reason, requested: extra?.requestedOutcome ?? "", amountMinor: extra?.amountMinor, currency: extra?.currency, parties: extra?.parties });
-      return;
-    }
     await invokeOrderFn("open-dispute", { orderId, reason, category: extra?.category, requestedOutcome: extra?.requestedOutcome });
   },
 
@@ -178,10 +149,6 @@ export const ordersRepository = {
    *  (APPROVED -> FUNDED, triggers agent matching). Two distinct, visible steps — not implied
    *  by order creation the way the simpler buyer-direct-order path (create()) works. */
   async deposit(orderId: string, input: { deliveryCity: string; deliveryLat?: number; deliveryLng?: number; rail: PaymentRail; deliveryRequirements?: string }): Promise<{ distanceKm: number | null }> {
-    if (!isProductionMode) {
-      const order = await mockDb.depositFunds(orderId, input);
-      return { distanceKm: order.distanceKm ?? null };
-    }
     if (!supabase) throw notConfiguredError("Supabase");
     const { data, error } = await supabase.functions.invoke("deposit-funds", { body: { orderId, deliveryCity: input.deliveryCity, deliveryLatitude: input.deliveryLat, deliveryLongitude: input.deliveryLng, rail: input.rail, deliveryRequirements: input.deliveryRequirements } });
     if (error) throw new RepositoryError(error.message, "business");
@@ -189,10 +156,6 @@ export const ordersRepository = {
   },
 
   async confirmDeposit(orderId: string, input: { deliveryMode: VehicleMode; feePayer: FeePayer; readyAt?: string; selectionMode?: SelectionMode; selectedAgentId?: string | null; deliveryRequirements?: string; specialHandling?: string }): Promise<{ deliveryFee: number; agentsOffered: number }> {
-    if (!isProductionMode) {
-      const { agentsOffered, order } = await mockDb.confirmDeposit(orderId, input);
-      return { deliveryFee: order.deliveryFee ?? 0, agentsOffered };
-    }
     if (!supabase) throw notConfiguredError("Supabase");
     const { data, error } = await supabase.functions.invoke("confirm-deposit", { body: { orderId, ...input } });
     if (error) throw new RepositoryError(error.message, "business");

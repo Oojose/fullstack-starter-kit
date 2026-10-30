@@ -15,6 +15,7 @@ import { money } from "@/lib/format";
 import { STAGES, stageOf, type DisputeStatus } from "@/lib/rules/disputeMachine";
 import { DISPUTE_CATEGORIES, type DisputeCase, type DisputeProposal } from "@/types/trust";
 import { Field, PageHeader, Status, areaCls, errMsg, fmtDate, inputCls, label } from "./ui";
+import { InAppNotice } from "@/components/ui/InAppNotice";
 
 export function DisputesListPage() {
   const { role } = useRole(); const base = routeBase(role!);
@@ -50,6 +51,7 @@ export function OpenDisputePage() {
   return (
     <div className="mx-auto max-w-xl space-y-4">
       <PageHeader title="Report a problem" sub={order ? `${order.itemSummary} · ${order.buyerName} ↔ ${order.sellerName}` : undefined} />
+      <InAppNotice />
       <Card className="space-y-3">
         <p className="text-[13px] text-body">Reporting opens a case that a mediator reviews. It doesn't freeze the order by itself; the mediator decides whether to hold the funds.</p>
         <Field id="od-cat" label="What kind of problem is it?"><select id="od-cat" value={category} onChange={(e) => setCategory(e.target.value)} className={inputCls}>{DISPUTE_CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</select></Field>

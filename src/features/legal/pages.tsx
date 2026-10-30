@@ -1,0 +1,152 @@
+import { Link } from "@/lib/router-compat";
+import { LegalDoc, type Section } from "./LegalDoc";
+import { LEGAL } from "./config";
+
+const Help = () => <>the <b>Help</b> section inside TES (open a ticket)</>;
+
+/* ───────────────────────────── Funds & refunds ───────────────────────────── */
+const FUNDS: Section[] = [
+  { id: "what", title: "What TES is — and is not", body: <>
+    <p>TES is a trusted layer between people who trade. <b>TES does not sell goods or services.</b> The price of what you buy is a payment to the seller, not to TES. TES only holds that money for a short time and releases it when both sides have done what they agreed.</p>
+    <p>Because TES is not the seller, there is nothing to refund <i>from TES</i>. TES has no change-of-mind refunds, no returns desk and no store credit. What TES offers instead is protection: neither side's money moves until the other side has done their part.</p></> },
+  { id: "hold", title: "What TES holds and why", body: <>
+    <p>When a buyer funds an order, the money is held in escrow. It is not available to the seller yet, and it is not simply returned to the buyer on request. It stays held until the order reaches one of the outcomes below. TES protects <b>both</b> parties' funds this way — the buyer's payment, and the seller's right to be paid once they deliver.</p></> },
+  { id: "release", title: "When held funds move", body: <>
+    <ul>
+      <li><b>To the seller</b> — when the buyer accepts the delivery, or when the inspection period ends and no dispute was opened.</li>
+      <li><b>Back to the buyer</b> — when an order is declined or cancelled before it is dispatched, when goods cannot be bought or delivered as agreed, or when a dispute is decided in the buyer's favour.</li>
+      <li><b>Split or decided another way</b> — when a dispute outcome says so. The decision is made by a TES mediator and, for escalated cases, a community panel, using the record kept inside TES.</li>
+    </ul>
+    <p>Money returned to a buyer under these outcomes is the buyer's own money coming back from escrow. It is an <b>outcome of the process</b>, not a refund policy, and it only happens through the steps above.</p></> },
+  { id: "not", title: "What does not trigger a return", body: <>
+    <ul>
+      <li>Changing your mind after the seller has done what was agreed.</li>
+      <li>Arrangements made privately, or promises made outside TES.</li>
+      <li>A disagreement that was never raised in TES within the inspection period.</li>
+    </ul></> },
+  { id: "inapp", title: "Everything must be in TES", body: <>
+    <p><b>Only what is recorded inside TES is considered.</b> Mediators, the community panel and customer support look at the order's messages, the files uploaded to the order or dispute, delivery handover records and tracking. This includes messages relayed through TES's own WhatsApp and Telegram bridge, which are stored on the order and count as in-app evidence. They do <b>not</b> consider agreements, screenshots, calls, voice notes or messages sent directly outside TES — for example straight on WhatsApp, by SMS, email or phone, without going through the TES bridge.</p>
+    <p>So: agree the details, change them, ask for something or report a problem <b>in the order's messages</b> (or through the TES bridge). If something is said on a call, confirm it in a message straight afterwards. Put photos and documents on the order or dispute, not in another app.</p></> },
+  { id: "fees", title: "Fees when funds are returned", body: <>
+    <p>When funds go back to a party after a dispute, the fees follow the written decision of the mediator or, for escalated cases, the community panel (jury). The decision states how each fee — TES service fee, delivery fee and any other fee shown on the order — is treated, and TES applies it exactly as decided.</p>
+    <p><b>Every party accepts the decision.</b> By taking part in an order, each buyer, seller, sourcer and transporter agrees in advance to accept the outcome of this process, including how fees are treated. Where the decision can be appealed, funds stay held until the appeal window closes.</p></> },
+  { id: "problem", title: "How to raise a problem", body: <>
+    <ol className="list-decimal space-y-1.5 pl-5">
+      <li>Open the order and choose <b>Report a problem</b> within the inspection period.</li>
+      <li>Say what is wrong and attach evidence inside TES.</li>
+      <li>Funds stay held while the case is open. A mediator reviews both sides and records a decision; both sides see the same case.</li>
+    </ol>
+    <p>If you need help understanding a step, use <Help />.</p></> },
+  { id: "wallet", title: "Wallets and withdrawals", body: <>
+    <p>Money you have earned or deposited sits in your TES wallet. You can withdraw available funds to a bank account in your own name. A withdrawal is moving your own money out; it is not a refund. Funds that are held in escrow, reserved, disputed or still pending cannot be withdrawn until they are released.</p>
+    <p>Bank transfers are usually quick, but the time it takes for a bank to credit an account is outside TES's control, and TES does not promise instant arrival.</p></> },
+];
+export function FundsPolicyPage() {
+  return <LegalDoc docTitle="Funds & refunds" title="How TES protects your money — and why there are no refunds"
+    summary={<>TES holds funds until both sides have done their part. It doesn't sell anything, so it doesn't issue refunds. Funds go back to a party only through the outcome of the process described here.</>} sections={FUNDS} />;
+}
+
+/* ───────────────────────────── Terms ───────────────────────────── */
+const TERMS: Section[] = [
+  { id: "service", title: "The service", body: <>
+    <p>TES lets buyers, sellers, transporters and sourcers agree an order, hold payment in escrow, track delivery and resolve disagreements. TES is not a party to the sale between buyer and seller, is not a bank, and does not guarantee the quality of any goods or the behaviour of any user. Payments are processed by a third-party payment provider; TES does not store card numbers or your BVN.</p></> },
+  { id: "accounts", title: "Your account", body: <>
+    <ul>
+      <li>You must be at least {LEGAL.minimumAge} and able to enter a contract.</li>
+      <li>Give accurate details. Use your real legal name: withdrawals only go to a bank account in the same name.</li>
+      <li>Your account type (buyer, seller, transporter or sourcer) is set when you register. Staff may ask for identity or business verification before you can withdraw, or at other times for safety.</li>
+      <li>Keep your password private. You are responsible for activity on your account until you tell us it was compromised.</li>
+    </ul></> },
+  { id: "use", title: "Using TES properly", body: <>
+    <p>Do not use TES for illegal goods or services, fraud, money laundering, or to avoid paying fees or the escrow process by arranging a deal inside TES and completing it outside. Do not post false information, harass anyone, or try to reach another person's data or funds.</p></> },
+  { id: "escrow", title: "Escrow", body: <>
+    <p>When a buyer funds an order, TES holds the money and releases it as set out in the <Link to="/funds-policy">Funds &amp; refunds policy</Link>. By funding an order you agree to those rules. TES applies the outcome of a dispute decision to the funds it holds.</p></> },
+  { id: "fees", title: "Fees", body: <>
+    <p>Any fee that applies — for example a delivery fee or a service fee — is shown before you confirm the action it belongs to. If you do not agree with a fee, do not confirm. When funds are returned after a dispute, fees follow the decision of the mediator or community panel, and every party agrees to accept that decision (see the <Link to="/funds-policy">Funds &amp; refunds policy</Link>).</p></> },
+  { id: "inapp", title: "Communication and evidence", body: <>
+    <p>Agreements, requests and problem reports must be made through TES messaging on the order. <b>Only messages, files and records inside TES are considered</b> by mediators, the community panel and support. Anything agreed outside TES is not taken into account, and TES cannot help you enforce it.</p></> },
+  { id: "disputes", title: "Disputes", body: <>
+    <p>Either side can open a dispute from the order. Funds in the order stay held while it is open. A mediator reviews the record and proposes or records an outcome; some cases are escalated to a community panel. You agree that TES may apply the outcome to the funds it holds in escrow.</p></> },
+  { id: "money", title: "Deposits and withdrawals", body: <>
+    <p>You add money by bank transfer to the account number shown in your wallet. Your wallet is credited only after the payment provider confirms the transfer. Withdrawals go to a verified bank account in your own name; they can be delayed or refused if verification is incomplete, if funds are held, or if the bank or provider cannot complete the transfer. If a transfer fails, the money is returned to your wallet.</p></> },
+  { id: "suspension", title: "Suspension and closing accounts", body: <>
+    <p>We may limit or close an account that breaks these terms, puts others at risk, or where the law requires it. Funds held for an open order stay governed by the escrow rules. You can ask for your account to be closed at any time under Settings → Privacy; some records must be kept (see the <Link to="/privacy">Privacy policy</Link>).</p></> },
+  { id: "liability", title: "Liability", body: <>
+    <p>TES provides the service with reasonable care. To the extent the law allows, TES is not liable for losses caused by the other party's conduct, by the quality or legality of goods, by delays in banks, networks or providers, or by anything agreed outside TES. Nothing here limits liability that cannot be limited by law.</p></> },
+  { id: "law", title: "Changes and governing law", body: <>
+    <p>We may update these terms; if a change affects you materially we will tell you in the app before it applies. These terms are governed by {LEGAL.governingLaw}. Questions: use <Help />.</p></> },
+];
+export function TermsPage() {
+  return <LegalDoc docTitle="Terms of use" title="Terms of use" summary={<>The rules for using TES: what it does, what you agree to, and how money is protected. The two rules that matter most: funds are held until both sides deliver, and only what is recorded inside TES counts.</>} sections={TERMS} />;
+}
+
+/* ───────────────────────────── Privacy ───────────────────────────── */
+const PRIVACY: Section[] = [
+  { id: "who", title: "Who we are", body: <>
+    <p>TES operates this service and decides how your personal data is used. You can reach us about your data through <Help />. This policy is written to meet Nigerian data protection law, including the Nigeria Data Protection Act 2023.</p></> },
+  { id: "collect", title: "What we collect, and why", body: <>
+    <p>We collect only what the service needs.</p>
+    <div className="overflow-x-auto"><table className="min-w-[480px]"><thead><tr><th scope="col" className="text-left">Data</th><th scope="col" className="text-left">Why</th></tr></thead><tbody>
+      <tr><td>Name, email, phone, country, account type</td><td>Create and run your account; contact you about orders and security</td></tr>
+      <tr><td>Identity and business documents, verification results</td><td>Verify you before you can withdraw; prevent fraud</td></tr>
+      <tr><td>Bank account name, number and bank</td><td>Pay your withdrawals to an account in your own name</td></tr>
+      <tr><td>Orders, messages, files, dispute evidence, handover and tracking records</td><td>Run the order, resolve disputes, keep the record that mediators rely on</td></tr>
+      <tr><td>Addresses and delivery locations</td><td>Arrange pickup and delivery; show a transporter where to go</td></tr>
+      <tr><td>Wallet and payment records</td><td>Hold and release funds; meet financial and legal duties</td></tr>
+      <tr><td>Security logs (for example sign-in and request-rate records)</td><td>Protect accounts and the service from abuse</td></tr>
+    </tbody></table></div>
+    <p>We do not use advertising or analytics trackers on this site, and we do not sell your data.</p></> },
+  { id: "bvn", title: "BVN and bank checks", body: <>
+    <p>To give you an account number for deposits, our payment provider validates your name, BVN and a bank account in your name. You type these once; they are sent directly to the provider and <b>TES does not keep your BVN or the validation bank account number</b>.</p></> },
+  { id: "share", title: "Who sees your data", body: <>
+    <p><b>Other users.</b> The people on an order with you see your display name, account type, country and verification status, and what you put on the order (messages, files, delivery details). They do not see your email address, phone number, documents or bank details.</p>
+    <p><b>Service providers</b> who process data for us:</p>
+    <ul>
+      <li>Supabase — database, sign-in, file storage and server functions.</li>
+      <li>Paystack — payments, deposit account numbers, bank-account name checks and payouts.</li>
+      <li>Google — address lookup (the address you type is sent to Google Maps) and fonts for this site.</li>
+      <li>Video-call, WhatsApp and Telegram providers — only if you use those features or connect those channels.</li>
+      <li>An email provider — to send sign-up and password messages.</li>
+    </ul>
+    <p>We share data with the authorities when the law requires it.</p></> },
+  { id: "basis", title: "Why we may use it", body: <>
+    <p>To provide the service you asked for (contract); to meet legal duties such as financial record-keeping; to keep the service safe and prevent fraud (legitimate interest); and where you have given consent — for example when you agree to create a deposit account number or to upload verification documents. You can withdraw consent where we rely on it; that does not affect what was already done.</p></> },
+  { id: "rights", title: "Your rights", body: <>
+    <ul>
+      <li>See and get a copy of your data.</li>
+      <li>Correct what is wrong (Settings → Profile).</li>
+      <li>Ask us to delete your data, to restrict its use, or to stop using it for something you object to.</li>
+      <li>Withdraw consent you have given.</li>
+      <li>Complain to the Nigeria Data Protection Commission.</li>
+    </ul>
+    <p>Make a request under <b>Settings → Privacy</b> ("Request data export" or "Request account closure") or through <Help />. A person on the TES team reviews each request.</p></> },
+  { id: "keep", title: "How long we keep data", body: <>
+    <p>We keep data while your account is open and for as long as needed to resolve disputes and meet financial and legal duties. When you close your account we delete or anonymise what we no longer need. <b>Records we are required or entitled to keep</b> — orders, payments, ledger entries, dispute decisions and the audit trail — are kept, with your personal details minimised where possible.</p></> },
+  { id: "safe", title: "Keeping it safe", body: <>
+    <p>Connections are encrypted. Each person can read only their own records; files are stored privately and opened through short-lived links; staff access is limited to administrators and is logged; passwords are handled by our sign-in provider and are never visible to TES. No system is perfectly secure. If a breach affects you we will tell you and the authorities as the law requires.</p></> },
+  { id: "abroad", title: "Data outside Nigeria", body: <>
+    <p>Some of our providers store or process data in other countries. We choose providers that protect data to a standard comparable to Nigerian law and rely on their contractual safeguards.</p></> },
+  { id: "children", title: "Children", body: <>
+    <p>TES is not for anyone under {LEGAL.minimumAge}. If we learn that a child has an account, we will close it.</p></> },
+  { id: "changes", title: "Changes", body: <>
+    <p>If we change this policy in a way that matters to you, we will tell you in the app before it applies. The version and date are at the top of this page.</p></> },
+];
+export function PrivacyPage() {
+  return <LegalDoc docTitle="Privacy policy" title="Privacy policy" summary={<>What TES collects, why, who sees it, how long we keep it, and how to ask for a copy or for deletion. We collect only what the service needs, we don't track you for advertising, and we don't sell data.</>} sections={PRIVACY} />;
+}
+
+/* ───────────────────────────── Cookies ───────────────────────────── */
+const COOKIES: Section[] = [
+  { id: "short", title: "The short version", body: <><p>TES uses only the storage it needs to work. It does not use advertising, analytics or social-media tracking cookies or pixels. Because everything stored is essential, there is nothing to switch off — and no banner asking for consent.</p></> },
+  { id: "what", title: "What is stored on your device", body: <>
+    <div className="overflow-x-auto"><table className="min-w-[480px]"><thead><tr><th scope="col" className="text-left">Item</th><th scope="col" className="text-left">Purpose</th><th scope="col" className="text-left">How long</th></tr></thead><tbody>
+      <tr><td>Sign-in session (browser local storage)</td><td>Keeps you signed in</td><td>Until you sign out or it expires</td></tr>
+      <tr><td>App files cache (service worker)</td><td>Lets the app load faster and show an offline page. It never stores your orders, messages, payments or documents</td><td>Until a new version replaces it</td></tr>
+      <tr><td>"Got it" on the storage notice</td><td>Remembers you have seen the notice</td><td>Until you clear site data</td></tr>
+    </tbody></table></div></> },
+  { id: "third", title: "Third parties", body: <><p>This site loads its typeface from Google Fonts, which means your browser contacts Google when a page loads and Google can see your IP address. Google Maps is contacted only when you search for an address. No other third-party scripts run on this site.</p></> },
+  { id: "control", title: "Your control", body: <><p>You can clear site data in your browser at any time; you will be signed out. Blocking all storage means you cannot sign in. For how we handle personal data, see the <Link to="/privacy">Privacy policy</Link>.</p></> },
+];
+export function CookiesPage() {
+  return <LegalDoc docTitle="Cookies & storage" title="Cookies and storage" summary={<>What TES stores in your browser, and what it does not. Short answer: only what's needed to keep you signed in and the app working.</>} sections={COOKIES} />;
+}

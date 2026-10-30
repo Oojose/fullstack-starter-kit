@@ -47,7 +47,7 @@ export function CheckInControl({ orderId }: { orderId: string }) {
         <Button variant="destructive" loading={checkIn.isPending} onClick={() => checkIn.mutate("issue")}>Report an issue</Button>
       </div>
       <input
-        value={note} onChange={(e) => setNote(e.target.value)} placeholder={'Optional note (e.g. "gate code needed")'}
+        value={note} onChange={(e) => setNote(e.target.value)} aria-label="Note for this check-in" maxLength={300} placeholder={'Optional note (e.g. "gate code needed")'}
         className="w-full rounded-control border border-border px-3 py-2 text-[13px]"
       />
     </Card>

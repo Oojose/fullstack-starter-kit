@@ -1,27 +1,27 @@
 import { supabase } from "@/lib/supabase";
-import { isProductionMode } from "@/lib/app-mode";
 import { RepositoryError, notConfiguredError } from "./errors";
 import type { Seller } from "@/types/domain";
-import { MOCK_SELLERS } from "@/lib/mock-data";
-import * as mockDb from "@/lib/mock-db";
 
 export interface PickupLocation { city: string; latitude: number | null; longitude: number | null }
+
+/** Explicit list: select("*") would request the protected pickup coordinates and fail. Never add pickup_latitude / pickup_longitude here. */
+const SELLER_COLUMNS = "user_id, business_name, categories, country, lead_time_days, verification_status, on_time_rate, trust_score, description, offerings, pickup_city, profiles!inner(display_name, country)";
 
 export const sellersRepository = {
   /** Where this seller's deliveries start. Drives distance, fee, ETA and which agents are offered jobs. */
   async getPickup(): Promise<PickupLocation | null> {
-    if (!isProductionMode) { const p = await mockDb.getSellerPickup(); return p ? { city: p.city, latitude: p.lat, longitude: p.lng } : null; }
     if (!supabase) throw notConfiguredError("Supabase");
     const { data: auth } = await supabase.auth.getUser();
     if (!auth.user) return null;
-    const { data, error } = await supabase.from("seller_profiles").select("pickup_city, pickup_latitude, pickup_longitude").eq("user_id", auth.user.id).maybeSingle();
+    // Exact coordinates are not readable from the table (column privilege); a seller reads only their own through my_pickup().
+    const { data, error } = await supabase.rpc("my_pickup");
     if (error) throw new RepositoryError(error.message, "network");
-    return data?.pickup_city ? { city: data.pickup_city, latitude: data.pickup_latitude, longitude: data.pickup_longitude } : null;
+    const row = (Array.isArray(data) ? data[0] : data) as { pickup_city: string | null; pickup_latitude: number | null; pickup_longitude: number | null } | undefined;
+    return row?.pickup_city ? { city: row.pickup_city, latitude: row.pickup_latitude, longitude: row.pickup_longitude } : null;
   },
 
   async setPickup(loc: { city: string; latitude?: number; longitude?: number }): Promise<void> {
     if (!loc.city.trim()) throw new RepositoryError("A pickup city is required.", "validation");
-    if (!isProductionMode) { await mockDb.setSellerPickup({ city: loc.city, lat: loc.latitude, lng: loc.longitude }); return; }
     if (!supabase) throw notConfiguredError("Supabase");
     const { data: auth } = await supabase.auth.getUser();
     if (!auth.user) throw new RepositoryError("Sign in to change your pickup location.", "auth");
@@ -30,10 +30,26 @@ export const sellersRepository = {
     if (error) throw new RepositoryError(error.message, "network");
   },
 
-  async list(): Promise<Seller[]> {
-    if (!isProductionMode) return MOCK_SELLERS;
+  /** What this seller sells: catalogue categories plus anything they add in their own words. */
+  async getCatalog(): Promise<{ categories: string[]; offerings: string[] }> {
     if (!supabase) throw notConfiguredError("Supabase");
-    const { data, error } = await supabase.from("seller_profiles").select("*, profiles!inner(display_name, country)");
+    const { data: auth } = await supabase.auth.getUser();
+    if (!auth.user) return { categories: [], offerings: [] };
+    const { data, error } = await supabase.from("seller_profiles").select("categories, offerings").eq("user_id", auth.user.id).maybeSingle();
+    if (error) throw new RepositoryError(error.message, "network");
+    return { categories: data?.categories ?? [], offerings: data?.offerings ?? [] };
+  },
+
+  async saveCatalog(input: { categories: string[]; offerings: string[] }): Promise<void> {
+    if (input.categories.length === 0) throw new RepositoryError("Choose at least one category.", "validation");
+    if (!supabase) throw notConfiguredError("Supabase");
+    const { error } = await supabase.rpc("save_seller_catalog", { p_categories: input.categories, p_offerings: input.offerings });
+    if (error) throw new RepositoryError(error.message, "business");
+  },
+
+  async list(): Promise<Seller[]> {
+    if (!supabase) throw notConfiguredError("Supabase");
+    const { data, error } = await supabase.from("seller_profiles").select(SELLER_COLUMNS);
     if (error) throw new RepositoryError(error.message, "network");
     // deno-lint-ignore no-explicit-any
     return (data ?? []).map((r: any) => ({
@@ -45,10 +61,9 @@ export const sellersRepository = {
   },
 
   async get(sellerId: string): Promise<Seller | null> {
-    if (!isProductionMode) return MOCK_SELLERS.find((s) => s.id === sellerId) ?? null;
     if (!supabase) throw notConfiguredError("Supabase");
     // Point query for a single seller.
-    const { data, error } = await supabase.from("seller_profiles").select("*, profiles!inner(display_name, country)").eq("user_id", sellerId).maybeSingle();
+    const { data, error } = await supabase.from("seller_profiles").select(SELLER_COLUMNS).eq("user_id", sellerId).maybeSingle();
     if (error) throw new RepositoryError(error.message, "network");
     if (!data) return null;
     return {

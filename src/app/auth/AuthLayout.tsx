@@ -35,6 +35,9 @@ export function AuthLayout({ title, subtitle, children }: { title: string; subti
             <h1>{title}</h1>
             {subtitle && <p className="mt-2 text-[14px] text-body">{subtitle}</p>}
             <div className="mt-7">{children}</div>
+            <nav aria-label="Legal" className="mt-10 flex flex-wrap gap-x-5 gap-y-1 text-[12.5px] text-body">
+              <a href="/terms" className="hover:text-ink hover:underline">Terms</a><a href="/privacy" className="hover:text-ink hover:underline">Privacy</a><a href="/cookies" className="hover:text-ink hover:underline">Cookies</a><a href="/funds-policy" className="hover:text-ink hover:underline">Funds &amp; refunds</a>
+            </nav>
           </div>
         </main>
       </div>

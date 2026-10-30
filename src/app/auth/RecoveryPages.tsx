@@ -3,6 +3,7 @@ import { Link, useNavigate } from "@/lib/router-compat";
 import { supabase } from "@/lib/supabase";
 import { Button } from "@/components/ui/Button";
 import { pushToast } from "@/lib/toast-store";
+import { passwordProblem, MIN_PASSWORD_LENGTH } from "@/lib/passwordPolicy";
 import { AuthLayout } from "./AuthLayout";
 import { Field, PasswordInput, StrengthMeter, TextInput, isEmail } from "./fields";
 
@@ -47,7 +48,7 @@ export function ResetPasswordPage() {
   }, []);
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (pw.length < 8) { setError("Use at least 8 characters."); return; }
+    const problem = passwordProblem(pw, pw); if (problem) { setError(problem); return; }
     if (!supabase) return;
     setBusy(true); setError(null);
     const { error } = await supabase.auth.updateUser({ password: pw });
@@ -64,7 +65,7 @@ export function ResetPasswordPage() {
   return (
     <AuthLayout title="Choose a new password">
       <form onSubmit={submit} className="space-y-5" noValidate>
-        <Field label="New password" error={error} hint="At least 8 characters.">{(p) => <><PasswordInput {...p} name="password" autoComplete="new-password" autoFocus required minLength={8} value={pw} onChange={(e) => { setPw(e.target.value); setError(null); }} /><StrengthMeter password={pw} /></>}</Field>
+        <Field label="New password" error={error} hint={`At least ${MIN_PASSWORD_LENGTH} characters with a letter and a number.`}>{(p) => <><PasswordInput {...p} name="password" autoComplete="new-password" autoFocus required minLength={MIN_PASSWORD_LENGTH} value={pw} onChange={(e) => { setPw(e.target.value); setError(null); }} /><StrengthMeter password={pw} /></>}</Field>
         <Button type="submit" loading={busy || !checked} className="w-full justify-center">Update password</Button>
       </form>
     </AuthLayout>

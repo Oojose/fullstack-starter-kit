@@ -3,7 +3,6 @@ import { Navigate } from "@/lib/router-compat";
 import { useQuery } from "@tanstack/react-query";
 import { adminRepository } from "@/lib/repositories";
 import { useRole } from "@/app/RoleContext";
-import { isProductionMode } from "@/lib/app-mode";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/ErrorState";
 
@@ -13,8 +12,8 @@ import { ErrorState } from "@/components/ui/ErrorState";
  * Anyone else — signed out, or signed in as a buyer/seller/transporter/sourcer — gets the same "page not found" as a URL that doesn't exist,
  * and never receives back-office code. This is a UX/privacy layer; the real protection is that every admin read/write is re-checked in the database.
  */
-const page = <T,>(load: () => Promise<T>, name: keyof T & string) =>
-  lazy(() => load().then((m) => ({ default: m[name] as unknown as ComponentType })));
+const page = <T extends Record<string, ComponentType>>(load: () => Promise<T>, name: keyof T & string) =>
+  lazy(() => load().then((m) => ({ default: m[name] })));
 
 export const LazyAdminLayout = page(() => import("./AdminLayout"), "AdminLayout");
 export const AdminOverviewPage = page(() => import("./backoffice"), "AdminOverviewPage");
@@ -59,7 +58,7 @@ export function AdminGate() {
   const { role, loading } = useRole();
   const { data: isAdmin, isLoading, isError, refetch } = useQuery({ queryKey: ["is-admin"], queryFn: () => adminRepository.isAdmin(), enabled: Boolean(role), retry: 1 });
   if (loading || (role && isLoading)) return <Loading />;
-  if (!role) return <Navigate to={isProductionMode ? "/sign-in" : "/"} replace />;
+  if (!role) return <Navigate to="/sign-in" replace />;
   if (isError) return <div className="p-8"><ErrorState message="Couldn't verify your access. Check your connection and try again." onRetry={() => refetch()} /></div>;
   if (!isAdmin) return <NotFound />;
   return <Suspense fallback={<Loading />}><LazyAdminLayout /></Suspense>;

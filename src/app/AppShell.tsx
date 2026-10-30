@@ -2,15 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, Navigate, Link, useNavigate, useLocation } from "@/lib/router-compat";
 import { Search, Bell, MoreHorizontal, LogOut, X } from "lucide-react";
 import { clsx } from "clsx";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { NAV_BY_ROLE, ROLE_LABEL } from "@/app/nav";
+import { useQuery } from "@tanstack/react-query";
+import { NAV_BY_ROLE, ROLE_LABEL, groupedNav } from "@/app/nav";
 import { useRole } from "@/app/RoleContext";
 import { ToastHost } from "@/app/ToastHost";
 import { CommandPalette } from "@/app/CommandPalette";
-import { isProductionMode } from "@/lib/app-mode";
-import { notificationsRepository, adminRepository } from "@/lib/repositories";
+import { notificationsRepository, adminRepository, profilesRepository } from "@/lib/repositories";
 import { useRealtimeNotifications } from "@/lib/realtime/hooks";
-import { onDemoChange } from "@/lib/mock-db";
 import { routeBase } from "@/app/nav";
 import { Brand } from "@/components/ui/Brand";
 
@@ -24,8 +22,9 @@ import { Brand } from "@/components/ui/Brand";
  * and a mobile "More" sheet so no destination is unreachable on a phone.
  */
 export function AppShell() {
-  const { role, signOut, persona } = useRole();
-  const qc = useQueryClient();
+  const { role, signOut } = useRole();
+  const me = useQuery({ queryKey: ["me"], queryFn: () => profilesRepository.me(), staleTime: 5 * 60_000 });
+  const shownName = me.data?.displayName || (role ? ROLE_LABEL[role] : "");
   const navigate = useNavigate();
   const location = useLocation();
   const [palette, setPalette] = useState(false);
@@ -39,8 +38,6 @@ export function AppShell() {
   const { data: isAdmin } = useQuery({ queryKey: ["is-admin"], queryFn: () => adminRepository.isAdmin(), enabled: Boolean(role) });
   const unread = (notifications ?? []).filter((n) => !n.readAt).length;
 
-  // Demo: another tab changed the shared store → refetch everything so this tab shows it live.
-  useEffect(() => (isProductionMode ? undefined : onDemoChange(() => { qc.invalidateQueries(); })), [qc]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette((v) => !v); }
@@ -56,7 +53,7 @@ export function AppShell() {
   // Close overlays and reset scroll/focus when the route changes (screen-reader + keyboard friendly).
   useEffect(() => { setMoreOpen(false); setMenuOpen(false); window.scrollTo(0, 0); mainRef.current?.focus({ preventScroll: true }); }, [location.pathname]);
 
-  if (!role) return <Navigate to={isProductionMode ? "/sign-in" : "/"} replace />;
+  if (!role) return <Navigate to={"/sign-in"} replace />;
   const navItems = NAV_BY_ROLE[role];
   const mobileItems = navItems.filter((i) => i.mobilePrimary).slice(0, 4);
   const overflowItems = navItems.filter((i) => !mobileItems.includes(i));
@@ -66,7 +63,7 @@ export function AppShell() {
     : role === "agent" ? [{ label: "Propose a deal", href: "/transporter/deals/new" }, { label: "Request a Sourcer", href: "/transporter/sourcing/new" }]
     : [];
 
-  const handleSignOut = async () => { await signOut(); navigate(isProductionMode ? "/sign-in" : "/", { replace: true }); };
+  const handleSignOut = async () => { await signOut(); navigate("/sign-in"); };
   const inboxHref = `/${routeBase(role)}/inbox`;
 
   return (
@@ -78,22 +75,34 @@ export function AppShell() {
           <Brand inverse />
           <span className="ml-auto rounded-full bg-navigation-active px-2 py-0.5 text-[11px] font-medium text-navigation-muted">{ROLE_LABEL[role]}</span>
         </div>
-        <nav className="flex-1 space-y-0.5 overflow-y-auto px-2 py-2" aria-label="Primary">
-          {navItems.map((item) => (
-            <NavLink key={item.href} to={item.href}
-              className={({ isActive }) => clsx("flex items-center gap-2.5 rounded-control px-3 py-2 text-[13.5px] font-medium transition-colors duration-local",
-                isActive ? "bg-navigation-active text-navigation-foreground shadow-[inset_2px_0_0_0_#4c90f0]" : "text-navigation-muted hover:bg-navigation-active hover:text-navigation-foreground")}>
-              <item.icon className="h-[18px] w-[18px]" />
-              <span className="flex-1">{item.label}</span>
-              {item.label === "Inbox" && unread > 0 && <span className="rounded-full bg-[#4c90f0] px-1.5 text-[11px] font-semibold text-[#111418]">{unread}</span>}
-            </NavLink>
+        <nav className="flex-1 overflow-y-auto px-2 py-2" aria-label="Primary">
+          {groupedNav(navItems).map((g, gi) => (
+            <div key={g.group} role="group" aria-labelledby={`nav-g-${g.group}`} className={gi > 0 ? "mt-3" : ""}>
+              <p id={`nav-g-${g.group}`} className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-navigation-muted">{g.label}</p>
+              <div className="space-y-0.5">
+                {g.items.map((item) => (
+                  <NavLink key={item.href} to={item.href}
+                    className={({ isActive }) => clsx("flex items-center gap-2.5 rounded-control px-3 py-2 text-[13.5px] font-medium transition-colors duration-local",
+                      isActive ? "bg-navigation-active text-navigation-foreground shadow-[inset_2px_0_0_0_#4c90f0]" : "text-navigation-muted hover:bg-navigation-active hover:text-navigation-foreground")}>
+                    <item.icon className="h-[18px] w-[18px]" aria-hidden />
+                    <span className="flex-1">{item.label}</span>
+                    {item.label === "Inbox" && unread > 0 && <span className="rounded-full bg-[#4c90f0] px-1.5 text-[11px] font-semibold text-[#111418]" aria-label={`${unread} unread`}>{unread}</span>}
+                  </NavLink>
+                ))}
+              </div>
+            </div>
           ))}
+        </nav>
+        <nav aria-label="Legal" className="flex flex-wrap gap-x-3 gap-y-1 border-t border-navigation-active px-4 py-3 text-[11.5px] text-navigation-muted">
+          <a href="/terms" target="_blank" rel="noopener" className="hover:text-navigation-foreground hover:underline">Terms</a>
+          <a href="/privacy" target="_blank" rel="noopener" className="hover:text-navigation-foreground hover:underline">Privacy</a>
+          <a href="/funds-policy" target="_blank" rel="noopener" className="hover:text-navigation-foreground hover:underline">Funds &amp; refunds</a>
         </nav>
       </aside>
 
       <div className="flex min-h-screen min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-10 flex h-12 items-center gap-3 border-b border-border bg-surface/95 px-4 backdrop-blur lg:px-6">
-          <span className="flex items-center gap-2 lg:hidden"><Brand compact /><span className="max-w-[40vw] truncate text-[13px] font-semibold text-ink">{persona?.name ?? ROLE_LABEL[role]}</span></span>
+          <span className="flex items-center gap-2 lg:hidden"><Brand compact /><span className="max-w-[40vw] truncate text-[13px] font-semibold text-ink">{shownName}</span></span>
           <button onClick={() => setPalette(true)} aria-label="Jump to a page (Ctrl+K)"
             className="hidden min-h-10 items-center gap-2 rounded-control border border-border bg-canvas px-3 text-[13px] text-body hover:border-primary/40 md:flex md:w-72">
             <Search className="h-4 w-4" aria-hidden /><span className="flex-1 text-left">Jump to…</span>
@@ -110,13 +119,13 @@ export function AppShell() {
           </Link>
           <div className="relative" ref={menuRef}>
             <button onClick={() => setMenuOpen((v) => !v)} aria-haspopup="menu" aria-expanded={menuOpen} aria-label="Account menu"
-              className="h-9 w-9 rounded-full bg-primary-subtle text-center text-[13px] font-semibold text-primary">{(persona?.name ?? ROLE_LABEL[role])[0]}</button>
+              className="h-9 w-9 rounded-full bg-primary-subtle text-center text-[13px] font-semibold text-primary">{(shownName || "?")[0]}</button>
             {menuOpen && (
               <div role="menu" className="absolute right-0 top-11 w-48 rounded-card border border-border bg-surface p-1.5 shadow-lg">
-                <p className="px-3 py-1.5 text-[12px] text-body">Signed in as <b className="text-ink">{persona?.name ?? ROLE_LABEL[role]}</b> · {ROLE_LABEL[role]}</p>
-                {role !== "sourcer" && <Link role="menuitem" to={`/${routeBase(role)}/settings`} className="flex min-h-10 items-center rounded-control px-3 text-[13.5px] hover:bg-canvas">Settings</Link>}
+                <p className="px-3 py-1.5 text-[12px] text-body">Signed in as <b className="text-ink">{shownName}</b> · {ROLE_LABEL[role]}</p>
+                <Link role="menuitem" to={`/${routeBase(role)}/settings`} className="flex min-h-10 items-center rounded-control px-3 text-[13.5px] hover:bg-canvas">Settings</Link>
                 {isAdmin && <Link role="menuitem" to="/admin" className="flex min-h-10 items-center rounded-control px-3 text-[13.5px] hover:bg-canvas">Admin console</Link>}
-                {!isProductionMode && <button role="menuitem" onClick={handleSignOut} className="flex min-h-10 w-full items-center rounded-control px-3 text-left text-[13.5px] hover:bg-canvas">Switch person</button>}
+                {!<button role="menuitem" onClick={handleSignOut} className="flex min-h-10 w-full items-center rounded-control px-3 text-left text-[13.5px] hover:bg-canvas">Switch person</button>}
                 <button role="menuitem" onClick={handleSignOut} className="flex min-h-10 w-full items-center gap-2 rounded-control px-3 text-left text-[13.5px] text-danger hover:bg-danger-subtle"><LogOut className="h-4 w-4" aria-hidden />Sign out</button>
               </div>
             )}

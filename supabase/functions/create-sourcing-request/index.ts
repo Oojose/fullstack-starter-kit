@@ -1,4 +1,5 @@
 import { serviceClient, getCallerId, jsonResponse, errorResponse, HttpError } from "../_shared/client.ts";
+import { enforceRateLimit } from "../_shared/rateLimit.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
 import { validateCategoryAttributes, getCategorySchema } from "../_shared/categorySchemas.ts";
 import { transitionSourcing, startSourcerMatching } from "../_shared/sourcingEngine.ts";
@@ -9,6 +10,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   try {
     const clientId = await getCallerId(req);
+    await enforceRateLimit(serviceClient(), clientId, "create_sourcing", { limit: 20, windowMs: 3600000 }, "creating sourcing requests");   // abuse / cost control
     const b = await req.json();
     const db = serviceClient();
     const { data: me } = await db.from("profiles").select("role").eq("id", clientId).single();

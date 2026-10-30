@@ -10,7 +10,7 @@ import { pushToast } from "@/lib/toast-store";
 const NEXT_LABEL: Record<string, string> = { IN_FULFILLMENT: "Mark shipped", SHIPPED: "Mark delivered" };
 
 /** Shipment updates and delivery evidence. */
-export function SellerShipmentsPage() {
+export function SellerShipmentsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["orders"], queryFn: () => ordersRepository.listForSeller() });
 
@@ -30,7 +30,7 @@ export function SellerShipmentsPage() {
 
   return (
     <div className="space-y-4">
-      <h1>Shipments</h1>
+      {!embedded && <h1>Shipments</h1>}
       {shipping.length === 0 ? (
         <EmptyState icon={Truck} title="Nothing in transit" description="Orders you dispatch will show their shipment status here." />
       ) : (
