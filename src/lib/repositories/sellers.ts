@@ -67,9 +67,9 @@ export const sellersRepository = {
     if (error) throw new RepositoryError(error.message, "network");
     if (!data) return null;
     return {
-      id: data.user_id, name: data.profiles.display_name, categories: data.categories ?? [],
+      id: data.user_id, name: (data.profiles as any)?.display_name, categories: data.categories ?? [],
       verificationStatus: data.verification_status, leadTimeDays: data.lead_time_days,
-      onTimeRate: Number(data.on_time_rate), country: data.profiles.country ?? data.country ?? "",
+      onTimeRate: Number(data.on_time_rate), country: (data.profiles as any)?.country ?? data.country ?? "",
       trustScore: Number(data.trust_score),
     };
   },
