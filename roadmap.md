@@ -8,5 +8,5 @@
 - [ ] Run focused tests and check desktop/mobile journeys.
 ## Latest package import
 - [x] Copy tes-security-ux-legal_2 package into matching app and function folders, replacing overlaps.
-- [ ] Deploy the package’s 21 Edge Functions.
+- [x] Deploy the package’s 21 Edge Functions.
 - [ ] Apply roles-and-broadcasts SQL: blocked because the supplied SQL creates tables without required grants; preserve unchanged pending corrected SQL.
