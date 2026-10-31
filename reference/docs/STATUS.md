@@ -130,3 +130,6 @@ The in-browser demo store is gone: every screen and repository now reads and wri
 - **Guard:** `src/test/no-demo.test.ts` fails if any source file mentions the demo store again.
 - **Behaviour changes to expect:** with no demo fallback, a missing Supabase URL/key now shows an error state instead of fake content; the header name comes from your profile (`display_name`).
 - **Verified here:** the improved `src/` overlaid on the full codebase, with the script run, has no references to removed modules and no undefined or unused names (type-scan only, since packages could not be installed). **Not verified:** `bun run build`, the full test suite, or any screen in a browser.
+
+## Roles and broadcast orders (30 Oct 2026, item 2)
+See `docs/ROLES_AND_BROADCASTS.md`. New: `profile_roles` + switch/add role; `order_broadcasts`/`broadcast_recipients`; first-accept-wins claim; buyer composer with people popup; Nearby requests feed for sellers and Sourcers; buyer's Open requests tab. Verified by 57 passing logic and static tests plus a whole-tree scan; **SQL and screens not run**.

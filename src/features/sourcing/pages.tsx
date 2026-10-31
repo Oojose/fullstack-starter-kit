@@ -1,6 +1,6 @@
 import { CategorySelect } from "@/components/ui/CategoryPicker";
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "@/lib/router-compat";
+import { Link, useNavigate, useParams, useSearchParams } from "@/lib/router-compat";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ShoppingBasket } from "lucide-react";
 import { Card } from "@/components/ui/Card";
@@ -70,14 +70,15 @@ export function NewSourcingPage() {
   const qc = useQueryClient();
   const schemasQ = useQuery({ queryKey: ["category-schemas"], queryFn: () => sourcerRepository.listCategorySchemas() });
   const schemas = schemasQ.data ?? DEFAULT_CATEGORY_SCHEMAS;
-  const [category, setCategory] = useState("");
+  const [params] = useSearchParams();   // a broadcast request a Sourcer took arrives here pre-filled (?category=&product=&qty=&budget=&sourcer=)
+  const [category, setCategory] = useState(params.get("category") ?? "");
   const [attrs, setAttrs] = useState<Record<string, string | boolean>>({});
-  const [productType, setProductType] = useState("");
-  const [quantity, setQuantity] = useState(1);
+  const [productType, setProductType] = useState(params.get("product") ?? "");
+  const [quantity, setQuantity] = useState(Number(params.get("qty")) > 0 ? Number(params.get("qty")) : 1);
   const [unit, setUnit] = useState("");
   const [marketId, setMarketId] = useState("");
   const [place, setPlace] = useState<PickedLocation | null>(null);
-  const [budget, setBudget] = useState("");
+  const [budget, setBudget] = useState(Number(params.get("budget")) > 0 ? String(Number(params.get("budget"))) : "");
   const [requiredBy, setRequiredBy] = useState("");
   const [bargaining, setBargaining] = useState<"sourcer" | "client" | "both">("sourcer");
   const [instructions, setInstructions] = useState("");
@@ -90,7 +91,7 @@ export function NewSourcingPage() {
   const short = budgetMinor > 0 && available < budgetMinor;
 
   const create = useMutation({
-    mutationFn: () => sourcingRepository.create({ category: schema.id, productType, quantity, unit: unit || undefined, attributes: attrs, marketId: marketId || null, location: place?.latitude != null && place.longitude != null ? { text: place.label, lat: place.latitude, lng: place.longitude } : null, currency: CCY, maxBudget: Number(budget), requiredBy: requiredBy || null, bargainingMode: bargaining, instructions }),
+    mutationFn: () => sourcingRepository.create({ category: schema.id, productType, quantity, unit: unit || undefined, attributes: attrs, marketId: marketId || null, location: place?.latitude != null && place.longitude != null ? { text: place.label, lat: place.latitude, lng: place.longitude } : null, currency: CCY, maxBudget: Number(budget), requiredBy: requiredBy || null, bargainingMode: bargaining, instructions, preferredSourcerId: params.get("sourcer") || undefined }),
     onSuccess: (r) => { qc.invalidateQueries({ queryKey: ["sourcing"] }); qc.invalidateQueries({ queryKey: ["wallet"] }); pushToast("success", r.sourcersMatched ? "Request sent to a Sourcer. Your budget is held until you approve a quote." : "Request created."); navigate(`/${routeBase(role)}/sourcing/${r.requestId}`); },
     onError: (e: Error) => pushToast("error", e.message),
   });

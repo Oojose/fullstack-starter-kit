@@ -55,7 +55,7 @@ export const sourcingRepository = {
   },
 
   async create(input: CreateSourcingInput): Promise<{ requestId: string; sourcersMatched: number }> {
-    return invoke("create-sourcing-request", { category: input.category, productType: input.productType, quantity: input.quantity, unit: input.unit, attributes: input.attributes, marketId: input.marketId, location: input.location ?? null, country: "NG", currency: input.currency, maxBudget: input.maxBudget, requiredBy: input.requiredBy, bargainingMode: input.bargainingMode, instructions: input.instructions });
+    return invoke("create-sourcing-request", { category: input.category, productType: input.productType, quantity: input.quantity, unit: input.unit, attributes: input.attributes, marketId: input.marketId, location: input.location ?? null, country: "NG", currency: input.currency, maxBudget: input.maxBudget, requiredBy: input.requiredBy, bargainingMode: input.bargainingMode, instructions: input.instructions, preferredSourcerId: input.preferredSourcerId });
   },
   async respond(requestId: string, decision: "accept" | "reject", reason?: string): Promise<void> {
     await invoke("respond-sourcing-offer", { requestId, decision, reason });

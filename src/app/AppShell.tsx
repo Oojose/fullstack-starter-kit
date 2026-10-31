@@ -10,6 +10,7 @@ import { CommandPalette } from "@/app/CommandPalette";
 import { notificationsRepository, adminRepository, profilesRepository } from "@/lib/repositories";
 import { useRealtimeNotifications } from "@/lib/realtime/hooks";
 import { routeBase } from "@/app/nav";
+import { RoleSwitcher } from "@/components/ui/RoleSwitcher";
 import { Brand } from "@/components/ui/Brand";
 
 /**
@@ -121,10 +122,12 @@ export function AppShell() {
             <button onClick={() => setMenuOpen((v) => !v)} aria-haspopup="menu" aria-expanded={menuOpen} aria-label="Account menu"
               className="h-9 w-9 rounded-full bg-primary-subtle text-center text-[13px] font-semibold text-primary">{(shownName || "?")[0]}</button>
             {menuOpen && (
-              <div role="menu" className="absolute right-0 top-11 w-48 rounded-card border border-border bg-surface p-1.5 shadow-lg">
+              <div role="menu" className="absolute right-0 top-11 w-60 rounded-card border border-border bg-surface p-1.5 shadow-lg">
                 <p className="px-3 py-1.5 text-[12px] text-body">Signed in as <b className="text-ink">{shownName}</b> · {ROLE_LABEL[role]}</p>
+                <RoleSwitcher onDone={() => setMenuOpen(false)} />
                 <Link role="menuitem" to={`/${routeBase(role)}/settings`} className="flex min-h-10 items-center rounded-control px-3 text-[13.5px] hover:bg-canvas">Settings</Link>
                 {isAdmin && <Link role="menuitem" to="/admin" className="flex min-h-10 items-center rounded-control px-3 text-[13.5px] hover:bg-canvas">Admin console</Link>}
+                {!<button role="menuitem" onClick={handleSignOut} className="flex min-h-10 w-full items-center rounded-control px-3 text-left text-[13.5px] hover:bg-canvas">Switch person</button>}
                 <button role="menuitem" onClick={handleSignOut} className="flex min-h-10 w-full items-center gap-2 rounded-control px-3 text-left text-[13.5px] text-danger hover:bg-danger-subtle"><LogOut className="h-4 w-4" aria-hidden />Sign out</button>
               </div>
             )}

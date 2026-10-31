@@ -39,7 +39,7 @@ export function InboxPage() {
   /** One tap: mark read AND land on the thing the notification is about. */
   const open = (n: AppNotification) => {
     if (!n.readAt) markOne.mutate(n.id);
-    const to = notificationTarget(n, role ?? "buyer");
+    const to = notificationTarget(n, role);
     if (to) navigate(to);
   };
   const groups = ["Today", "Yesterday", "This week", "Earlier"].map((g) => ({ g, items: shown.filter((n) => dayLabel(n.createdAt) === g) })).filter((x) => x.items.length > 0);
@@ -78,7 +78,7 @@ export function InboxPage() {
                           <p className="text-[13px] text-body">{n.body}</p>
                           <p className="mt-1 text-[12px] text-body"><time dateTime={n.createdAt}>{new Date(n.createdAt).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</time></p>
                         </div>
-                        {notificationTarget(n, role ?? "buyer") && <span className="shrink-0 self-center text-[12.5px] font-medium text-primary" aria-hidden>View →</span>}
+                        {notificationTarget(n, role) && <span className="shrink-0 self-center text-[12.5px] font-medium text-primary" aria-hidden>View →</span>}
                       </Card>
                     </button>
                   </li>

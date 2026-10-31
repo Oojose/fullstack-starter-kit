@@ -26,7 +26,7 @@ Deno.serve(async (req) => {
     // Confirm caller is actually a buyer, and the seller exists — never trust the client's framing.
     const userClient = authedClient(req);
     const { data: profile } = await userClient.from("profiles").select("role").eq("id", buyerId).single();
-    if (profile?.role !== "buyer") throw new HttpError(403, "Only a buyer account can create an order.");
+    if (profile?.role !== "buyer") throw new HttpError(403, "Only a buyer can place an order. Switch to your buyer role from the account menu.");
 
     const db = serviceClient();
     const { data: seller } = await db.from("seller_profiles").select("user_id, business_name").eq("user_id", sellerId).single();
