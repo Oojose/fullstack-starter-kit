@@ -8,8 +8,9 @@ import { useRole } from "@/app/RoleContext";
 import { Skeleton } from "@/components/ui/Skeleton";
 
 import { BuyerHomePage } from "@/features/buyer/HomePage";
-import { CreateOrderPage } from "@/features/buyer/CreateOrderPage";
-import { OrdersListPage, OrderDetailPage } from "@/features/orders/pages";
+import { OrderDetailPage } from "@/features/orders/pages";
+import { BuyerOrdersPage, NewOrderRoute } from "@/features/buyer/OrdersHub";
+import { NearbyRequestsPage } from "@/features/broadcast/NearbyFeed";
 import { SellersListPage, SellerProfilePage } from "@/features/sellers/pages";
 import { AnalyticsPage } from "@/features/analytics/pages";
 import { InboxPage } from "@/features/inbox/pages";
@@ -115,8 +116,8 @@ export function AppRoutes() {
         <Route path="sourcing/new" element={<NewSourcingPage />} />
         <Route path="sourcing/:requestId" element={<SourcingDetailPage />} />
         <Route path="home" element={<BuyerHomePage />} />
-        <Route path="orders" element={<OrdersListPage />} />
-        <Route path="orders/new" element={<CreateOrderPage />} />
+        <Route path="orders" element={<BuyerOrdersPage />} />
+        <Route path="orders/new" element={<NewOrderRoute />} />
         <Route path="orders/:orderId" element={<OrderDetailPage />} />
         <Route path="deals/new" element={<ProposeDealPage />} />
         <Route path="sellers" element={<SellersListPage />} />
@@ -178,6 +179,7 @@ export function AppRoutes() {
         <Route path="home" element={<Navigate to="/sourcer/sourcing" replace />} />
         <Route path="sourcing" element={<SourcingListPage />} />
         <Route path="sourcing/:requestId" element={<SourcingDetailPage />} />
+        <Route path="nearby" element={<NearbyRequestsPage />} />
         <Route path="profile" element={<SourcerProfilePage />} />
         <Route path="wallet" element={<WalletPage />} />
         <Route path="analytics" element={<AnalyticsPage />} />

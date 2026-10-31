@@ -35,7 +35,7 @@ export interface SourcingQuoteRec { id: string; requestId: string; version: numb
 
 export interface SourcingEventRec { requestId: string; at: string; from: SourcingStatus | null; to: SourcingStatus; actorId: string | null; reason: string | null }
 
-export interface CreateSourcingInput { category: string; productType: string; quantity: number; unit?: string; attributes: Record<string, unknown>; marketId?: string | null; location?: { text: string; lat: number; lng: number } | null; currency: string; maxBudget: number; requiredBy?: string | null; bargainingMode: "sourcer" | "client" | "both"; instructions?: string }
+export interface CreateSourcingInput { category: string; productType: string; quantity: number; unit?: string; attributes: Record<string, unknown>; marketId?: string | null; location?: { text: string; lat: number; lng: number } | null; currency: string; maxBudget: number; requiredBy?: string | null; bargainingMode: "sourcer" | "client" | "both"; instructions?: string; preferredSourcerId?: string }
 
 export type SourcingAction = "start_procurement" | "record_purchase" | "procurement_failed" | "arrange_delivery" | "in_transit" | "mark_delivered";
 

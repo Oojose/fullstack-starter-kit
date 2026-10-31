@@ -11,6 +11,7 @@ export function notificationTarget(n: NotifLike, role: RoleKey): string | null {
   if (n.relatedOrderId) return role === "sourcer" ? `/sourcer/sourcing` : `/${b}/orders/${n.relatedOrderId}`;
   if (n.relatedDealId && role === "agent") return `/transporter/deals/${n.relatedDealId}`;
   const text = `${n.eventType} ${n.title}`.toLowerCase();
+  if (/broadcast/.test(text)) return role === "buyer" ? "/buyer/orders?tab=requests" : role === "seller" ? "/seller/orders?tab=nearby" : role === "sourcer" ? "/sourcer/nearby" : null;
   if (/dispute|jury|mediat/.test(text)) return `/${b}/disputes`;
   if (/verif|compliance|kyc|document/.test(text)) return `/${b}/verification`;
   if (/sourc|quote/.test(text) || (role === "sourcer" && /request|offer|assigned/.test(text))) return `/${b}/sourcing`;

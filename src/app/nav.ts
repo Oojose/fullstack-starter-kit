@@ -1,7 +1,7 @@
 import type { ComponentType } from "react";
 import {
   LifeBuoy, Scale, BadgeCheck, Home, ShoppingCart, Store, Wallet, BarChart3, Inbox, Settings,
-  Handshake, Package, ShoppingBasket, UserCog,
+  Handshake, Package, ShoppingBasket, UserCog, Radio,
 } from "lucide-react";
 import type { Role } from "@/types/domain";
 
@@ -65,6 +65,7 @@ export const NAV_BY_ROLE: Record<Role, NavItem[]> = {
   ],
   sourcer: [
     { label: "Requests", href: "/sourcer/sourcing", icon: ShoppingBasket, group: "work", mobilePrimary: true },
+    { label: "Nearby requests", href: "/sourcer/nearby", icon: Radio, group: "work" },
     { label: "Profile", href: "/sourcer/profile", icon: UserCog, group: "work", mobilePrimary: true },
     { label: "Wallet", href: "/sourcer/wallet", icon: Wallet, group: "money", mobilePrimary: true },
     { label: "Analytics", href: "/sourcer/analytics", icon: BarChart3, group: "money" },
@@ -82,7 +83,7 @@ export function groupedNav(items: NavItem[]): { group: NavGroup; label: string; 
 export const ROLE_LABEL: Record<Role, string> = { buyer: "Buyer", seller: "Seller", agent: "Transporter", sourcer: "Sourcer" };
 
 /** The first URL segment for a role: /buyer, /seller, /transporter, /sourcer. */
-export function routeBase(role: Role | string | null): string { return role === "agent" ? "transporter" : String(role); }
+export function routeBase(role: Role | string): string { return role === "agent" ? "transporter" : String(role); }
 /** Inverse of routeBase, for reading the role out of a URL segment (the old /agent prefix is still understood). */
 export function roleFromSegment(segment: string | undefined): Role | null {
   if (segment === "transporter" || segment === "agent") return "agent";

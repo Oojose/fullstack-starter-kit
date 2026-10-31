@@ -14,4 +14,22 @@ export const profilesRepository = {
     if (error) throw new RepositoryError(error.message, "auth");
     return { id: data.id, role: data.role, displayName: data.display_name, verificationStatus: data.verification_status };
   },
+
+  /** The roles this account holds (it acts as one at a time; see switchRole). */
+  async roles(): Promise<Role[]> {
+    if (!supabase) throw notConfiguredError("Supabase");
+    const { data, error } = await supabase.rpc("my_roles");
+    if (error) throw new RepositoryError(error.message, "network");
+    return (data ?? []) as Role[];
+  },
+  async addRole(role: Role): Promise<void> {
+    if (!supabase) throw notConfiguredError("Supabase");
+    const { error } = await supabase.rpc("add_my_role", { p_role: role });
+    if (error) throw new RepositoryError(error.message, "business");
+  },
+  async switchRole(role: Role): Promise<void> {
+    if (!supabase) throw notConfiguredError("Supabase");
+    const { error } = await supabase.rpc("switch_my_role", { p_role: role });
+    if (error) throw new RepositoryError(error.message, "business");
+  },
 };
