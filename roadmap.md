@@ -10,3 +10,7 @@
 - [x] Copy tes-security-ux-legal_2 package into matching app and function folders, replacing overlaps.
 - [x] Deploy the package’s 21 Edge Functions.
 - [ ] Apply roles-and-broadcasts SQL: blocked because the supplied SQL creates tables without required grants; preserve unchanged pending corrected SQL.
+
+## Final package import
+- [ ] Copy tes-final.zip app source, replacing overlaps unchanged.
+- [ ] Apply included Supabase updates and deploy included Edge Functions.
