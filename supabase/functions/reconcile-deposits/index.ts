@@ -1,4 +1,4 @@
-import { serviceClient, jsonResponse, errorResponse } from "../_shared/client.ts";
+import { serviceClient, jsonResponse, errorResponse, requireCronSecret } from "../_shared/client.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
 import { providerConfig, verifyTransaction } from "../_shared/paymentProvider.ts";
 import { listTransactions } from "../_shared/virtualAccount.ts";
@@ -17,8 +17,7 @@ import { paymentAlert } from "../_shared/dvaProvision.ts";
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   try {
-    const secret = Deno.env.get("CRON_SECRET");
-    if (!secret || req.headers.get("x-cron-secret") !== secret) return jsonResponse({ error: "Forbidden." }, 403);
+    requireCronSecret(req, "This job");
     const cfg = providerConfig(); if (!cfg) return jsonResponse({ ok: true, checked: 0, note: "provider not configured" });
     const db = serviceClient();
     const url = new URL(req.url);

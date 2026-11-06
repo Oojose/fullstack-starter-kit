@@ -4,6 +4,7 @@ import { parseIdentificationEvent, parseAssignEvent, fetchCustomer, dvaPreferred
 import { processDedicatedDeposit, ALERT_OUTCOMES } from "../_shared/dvaDeposit.ts";
 import { handleTransferEvent } from "../_shared/payoutWebhook.ts";
 import { activateAccount, failAccount, ensureAccount, paymentAlert, type VaRecord } from "../_shared/dvaProvision.ts";
+import { reportSecurityEvent } from "../_shared/securityEvents.ts";
 
 /**
  * Provider -> TES. Deploy with `--no-verify-jwt` (the provider can't send a Supabase JWT); trust comes from the HMAC signature.
@@ -22,7 +23,7 @@ Deno.serve(async (req) => {
   const cfg = providerConfig();
   if (!cfg) return new Response("Not configured", { status: 503 });
   const raw = await req.text();
-  if (!(await verifyWebhookSignature(raw, req.headers.get("x-paystack-signature"), cfg.secretKey))) return new Response("Invalid signature", { status: 401 });
+  if (!(await verifyWebhookSignature(raw, req.headers.get("x-paystack-signature"), cfg.secretKey))) { await reportSecurityEvent("webhook_signature_failed", { source: "payment-webhook", reason: "invalid signature" }); return new Response("Invalid signature", { status: 401 }); }
 
   let event; try { event = JSON.parse(raw); } catch { return new Response("Bad payload", { status: 400 }); }
   const db = serviceClient();

@@ -5,30 +5,55 @@ import { Button } from "@/components/ui/Button";
 import { pushToast } from "@/lib/toast-store";
 import { passwordProblem, MIN_PASSWORD_LENGTH } from "@/lib/passwordPolicy";
 import { AuthLayout } from "./AuthLayout";
-import { Field, PasswordInput, StrengthMeter, TextInput, isEmail } from "./fields";
+import { Field, PasswordInput, StrengthMeter, TextInput } from "./fields";
+import { OtpStep } from "./OtpStep";
+import { parseIdentifier } from "./identifier";
 
-/** Request a reset link. The answer is the same whether or not the email has an account, so this can't be used to discover who is registered. */
+/**
+ * Request a reset. An email gets a link; a phone number gets a text-message code, which signs the person in so they can set a new password on the next screen.
+ * The answer is the same whether or not the account exists, so this can't be used to discover who is registered.
+ */
 export function ForgotPasswordPage() {
-  const [email, setEmail] = useState(""); const [sent, setSent] = useState(false); const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null);
+  const nav = useNavigate();
+  const [identifier, setIdentifier] = useState("");
+  const [step, setStep] = useState<"ask" | "link-sent" | "code">("ask");
+  const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null);
+  const parsed = parseIdentifier(identifier);
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!isEmail(email)) { setError("Enter a valid email address."); return; }
+    if (!parsed) { setError("Enter your phone number or email address."); return; }
     if (!supabase) { setError("Password reset isn't available right now."); return; }
     setBusy(true); setError(null);
-    await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/reset-password` });
-    setBusy(false); setSent(true);
+    if (parsed.kind === "phone") await supabase.auth.signInWithOtp({ phone: parsed.phone, options: { shouldCreateUser: false } });
+    else await supabase.auth.resetPasswordForEmail(parsed.email, { redirectTo: `${window.location.origin}/reset-password` });
+    setBusy(false); setStep(parsed.kind === "phone" ? "code" : "link-sent");
   }
-  if (sent) return (
+  async function verifyCode(token: string): Promise<string | null> {
+    if (!supabase || parsed?.kind !== "phone") return "Password reset isn't available right now.";
+    const { error: err } = await supabase.auth.verifyOtp({ phone: parsed.phone, token, type: "sms" });
+    if (err) return "That code is wrong or has expired. Check it or ask for a new one.";
+    nav("/reset-password", { replace: true });
+    return null;
+  }
+  async function resendCode(): Promise<boolean> {
+    if (!supabase || parsed?.kind !== "phone") return false;
+    const { error: err } = await supabase.auth.signInWithOtp({ phone: parsed.phone, options: { shouldCreateUser: false } });
+    return !err;
+  }
+
+  if (step === "code" && parsed?.kind === "phone") return <OtpStep phone={parsed.phone} title="Enter the code" onVerify={verifyCode} onResend={resendCode} onBack={() => setStep("ask")} />;
+  if (step === "link-sent") return (
     <AuthLayout title="Check your email">
-      <p className="text-[14px] text-body">If an account exists for <b className="text-ink">{email}</b>, we've sent a link to reset the password. It expires soon, so use it now.</p>
+      <p className="text-[14px] text-body">If an account exists for <b className="text-ink">{identifier.trim()}</b>, we've sent a link to reset the password. It expires soon, so use it now.</p>
       <Link to="/sign-in" className="mt-6 inline-flex text-[13px] font-medium text-primary hover:underline">Back to sign in</Link>
     </AuthLayout>
   );
   return (
-    <AuthLayout title="Reset your password" subtitle="Enter your email and we'll send you a reset link.">
+    <AuthLayout title="Reset your password" subtitle="Enter your phone number or email. We'll send you a code or a link.">
       <form onSubmit={submit} className="space-y-5" noValidate>
-        <Field label="Email" error={error}>{(p) => <TextInput {...p} type="email" name="email" autoComplete="username" inputMode="email" autoFocus required value={email} onChange={(e) => { setEmail(e.target.value); setError(null); }} />}</Field>
-        <Button type="submit" loading={busy} className="w-full justify-center">Send reset link</Button>
+        <Field label="Phone number or email" error={error}>{(p) => <TextInput {...p} name="identifier" autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus required value={identifier} onChange={(e) => { setIdentifier(e.target.value); setError(null); }} />}</Field>
+        <Button type="submit" loading={busy} className="w-full justify-center">Send code or link</Button>
         <p className="text-center text-[13px]"><Link to="/sign-in" className="font-medium text-primary hover:underline">Back to sign in</Link></p>
       </form>
     </AuthLayout>

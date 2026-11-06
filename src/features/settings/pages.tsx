@@ -15,6 +15,7 @@ import { ProfileSection, SecuritySection, PrivacySection } from "./AccountSectio
 import { NotificationPreferences } from "@/features/agent/NotificationsPage";
 import { openExternal } from "@/lib/safe-url";
 import { CategoryMultiPicker } from "@/components/ui/CategoryPicker";
+import { ClaimAccountCard } from "@/features/transporters/ClaimAccountCard";
 
 const VEHICLE_OPTIONS: { id: VehicleMode; label: string }[] = [
   { id: "bicycle", label: "Bicycle" }, { id: "bike", label: "Motorbike" }, { id: "car", label: "Car" },
@@ -240,6 +241,7 @@ export function SettingsPage({ role }: { role: Role }) {
         ))}
       </nav>
 
+      {section === "payments" && role === "agent" && <ClaimAccountCard />}
       {section === "payments" && (
         <Card className="space-y-4">
           <h2>Payments</h2>

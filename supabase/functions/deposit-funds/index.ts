@@ -1,4 +1,5 @@
 import { serviceClient, getCallerId, jsonResponse, errorResponse, HttpError } from "../_shared/client.ts";
+import { idempotent } from "../_shared/idempotency.ts";
 import { enforceRateLimit } from "../_shared/rateLimit.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
 import { haversineKm } from "../_shared/delivery.ts";
@@ -9,7 +10,7 @@ import { haversineKm } from "../_shared/delivery.ts";
  * becomes 'processing' (escrowed), matching confirm-delivery's existing 'settled' semantics
  * for the actual release later in the flow.
  */
-Deno.serve(async (req) => {
+Deno.serve(idempotent("deposit-funds", async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   try {
     const buyerId = await getCallerId(req);
@@ -51,4 +52,4 @@ Deno.serve(async (req) => {
 
     return jsonResponse({ ok: true, distanceKm });
   } catch (e) { return errorResponse(e); }
-});
+}));

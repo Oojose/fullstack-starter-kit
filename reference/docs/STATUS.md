@@ -133,3 +133,6 @@ The in-browser demo store is gone: every screen and repository now reads and wri
 
 ## Roles and broadcast orders (30 Oct 2026, item 2)
 See `docs/ROLES_AND_BROADCASTS.md`. New: `profile_roles` + switch/add role; `order_broadcasts`/`broadcast_recipients`; first-accept-wins claim; buyer composer with people popup; Nearby requests feed for sellers and Sourcers; buyer's Open requests tab. Verified by 57 passing logic and static tests plus a whole-tree scan; **SQL and screens not run**.
+
+## Transporters you know + automatic payout (30 Oct 2026, item 4) and item 2 fixes
+See `docs/TRANSPORTERS_AND_PAYOUTS.md`. Item 2 review fixes (migration `…130000`): profile guard regression (would have blocked server-side verification decisions), and broadcast alerts now reach WhatsApp/Telegram by default (the database previously defaulted every type with no saved preference to in-app only).

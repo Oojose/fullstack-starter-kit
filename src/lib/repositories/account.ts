@@ -3,8 +3,9 @@ import { RepositoryError, notConfiguredError } from "./errors";
 import type { AccountRequestRec } from "@/types/records";
 import type { Role } from "@/types/domain";
 
-export interface MyAccount { id: string; name: string; email: string | null; phone: string | null; country: string | null; role: Role; verification: string }
+export interface MyAccount { id: string; name: string; email: string | null; phone: string | null; country: string | null; role: Role; verification: string; username: string | null }
 export type { AccountRequestRec };
+import { usernameProblem } from "@/app/auth/identifier";
 import { passwordProblem, MIN_PASSWORD_LENGTH } from "@/lib/passwordPolicy";
 export { passwordProblem, MIN_PASSWORD_LENGTH };
 function client() { if (!supabase) throw notConfiguredError("Supabase"); return supabase; }
@@ -14,14 +15,14 @@ async function uid(): Promise<string> { const { data } = await client().auth.get
 export const accountRepository = {
   async get(): Promise<MyAccount> {
     const id = await uid();
-    const { data, error } = await client().from("profiles").select("id, display_name, country, role, verification_status").eq("id", id).single();
+    const { data, error } = await client().from("profiles").select("id, display_name, country, role, verification_status, username").eq("id", id).single();
     if (error) throw new RepositoryError(error.message, "network");
     // Contact details are not readable from the table (other parties on an order must never see them): the owner reads their own through my_contact().
     // Until the hardening migration is applied the direct read still works; afterwards only my_contact() does.
     const [{ data: contact, error: contactErr }, { data: authUser }] = await Promise.all([client().rpc("my_contact"), client().auth.getUser()]);
     let c = Array.isArray(contact) ? contact[0] : contact;
     if (contactErr) c = (await client().from("profiles").select("email, phone").eq("id", id).maybeSingle()).data;   // function not deployed yet: read the own row directly so a save can never blank the phone
-    return { id: data.id, name: data.display_name, email: c?.email ?? authUser.user?.email ?? null, phone: c?.phone ?? null, country: data.country, role: data.role, verification: data.verification_status };
+    return { id: data.id, name: data.display_name, email: c?.email ?? authUser.user?.email ?? null, phone: c?.phone ?? null, country: data.country, role: data.role, verification: data.verification_status, username: data.username ?? null };
   },
   async update(patch: { name?: string; phone?: string | null; country?: string | null }): Promise<void> {
     if (patch.name !== undefined && patch.name.trim().length < 2) throw new RepositoryError("Enter your name (at least 2 characters).", "validation");
@@ -33,6 +34,13 @@ export const accountRepository = {
     if (patch.country !== undefined) row.country = patch.country?.trim() || null;
     const { error } = await client().from("profiles").update(row).eq("id", id);
     if (error) throw new RepositoryError(error.message, "network");
+  },
+  /** Chooses the username people find you by. A phone sign-up's username is its verified number and cannot be changed; the database enforces every rule. */
+  async setUsername(username: string): Promise<string> {
+    const problem = usernameProblem(username); if (problem) throw new RepositoryError(problem, "validation");
+    const { data, error } = await client().rpc("set_my_username", { p_username: username });
+    if (error) throw new RepositoryError(error.message, "business");
+    return data as string;
   },
   async changePassword(newPassword: string, confirm: string): Promise<void> {
     const problem = passwordProblem(newPassword, confirm); if (problem) throw new RepositoryError(problem, "validation");

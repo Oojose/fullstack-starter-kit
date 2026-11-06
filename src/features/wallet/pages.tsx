@@ -1,6 +1,7 @@
 import { Tabs } from "@/components/ui/Tabs";
 import { PaymentsHomePage } from "@/features/payments/pages";
 import { WalletExtras } from "@/features/trust/WalletExtras";
+import { ReceiptsPanel } from "@/features/wallet/ReceiptsPanel";
 import { VirtualAccountCard } from "@/features/wallet/VirtualAccountCard";
 import { useEffect, useState } from "react";
 import { Link } from "@/lib/router-compat";
@@ -12,7 +13,8 @@ import { StatusBadge, type StatusTone } from "@/components/ui/StatusBadge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/ErrorState";
-import { walletRepository } from "@/lib/repositories";
+import { walletRepository, mfaRepository } from "@/lib/repositories";
+import { CodeForm } from "@/features/security/CodeForm";
 import { useRole } from "@/app/RoleContext";
 import { money } from "@/lib/format";
 import { pushToast } from "@/lib/toast-store";
@@ -106,6 +108,7 @@ function WithdrawForm({ accounts, availableMinor }: { accounts: { id: string; ba
   const [amount, setAmount] = useState("");
   const [profileId, setProfileId] = useState(accounts.find((a) => a.isDefault)?.id ?? accounts[0]?.id ?? "");
   const [refusal, setRefusal] = useState<string | null>(null);
+  const [stepUp, setStepUp] = useState(false);   // the server asked for the authenticator code first
   const [review, setReview] = useState(false);
   const [tracking, setTracking] = useState<{ id: string; status: string; amountLabel: string; destination: string } | null>(null);
   const qc = useQueryClient();
@@ -120,7 +123,7 @@ function WithdrawForm({ accounts, availableMinor }: { accounts: { id: string; ba
       if (r.ok) {
         setRefusal(null); const label = money(toMajor(minor), CURRENCY); setAmount(""); qc.invalidateQueries({ queryKey: ["wallet"] });
         if (r.id) setTracking({ id: r.id, status: r.status ?? "processing", amountLabel: label, destination }); else pushToast("success", "Withdrawal requested.");
-      } else setRefusal(r.message);
+      } else { setStepUp(r.code === "mfa_verify_required"); setRefusal(r.message); }
     },
     onError: (e: Error) => { setReview(false); setRefusal(e.message); },
   });
@@ -144,6 +147,12 @@ function WithdrawForm({ accounts, availableMinor }: { accounts: { id: string; ba
         </div>
       </div>
       {refusal && <p role="alert" className="rounded-control bg-warning-subtle px-3 py-2 text-[13px]"><b>Not requested.</b> {refusal} No money has moved.</p>}
+      {stepUp && (
+        <CodeForm submitLabel="Verify and send" onSubmit={async (code) => {
+          try { const s = await mfaRepository.status(); await mfaRepository.verify(s.factorId!, code); } catch (e) { return (e as Error).message; }
+          setStepUp(false); setRefusal(null); submit.mutate(); return null;
+        }} />
+      )}
       {review ? (
         <div className="space-y-2 rounded-card border border-border bg-canvas p-3">
           <p className="text-[13.5px] text-ink">Send <b>{money(toMajor(minor), CURRENCY)}</b> to <b>{destination}</b>?</p>
@@ -222,6 +231,7 @@ export function WalletPage() {
   const { role } = useRole();
   const tabs = [{ id: "balance", label: "Balance & payouts", panel: <WalletBody /> }];
   if (role !== "sourcer") tabs.push({ id: "payments", label: "Order payments", panel: <PaymentsHomePage embedded /> });
+  tabs.push({ id: "receipts", label: "Receipts", panel: <ReceiptsPanel /> });
   return (
     <div className="max-w-3xl space-y-4">
       <h1>Wallet</h1>

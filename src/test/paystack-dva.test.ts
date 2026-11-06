@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { createHmac } from "node:crypto";
-import { normalizeNgPhone, validateDvaInput, dvaPreferredBank, dvaValidationRequired, parseIdentificationEvent, parseAssignEvent, parseDedicatedAccount, matchVirtualAccount, actionableFailure } from "../../supabase/functions/_shared/virtualAccount";
+import { normalizeNgPhone, validateDvaInput, dvaPreferredBank, dvaValidationRequired, parseIdentificationEvent, parseAssignEvent, parseDedicatedAccount, actionableFailure } from "../../supabase/functions/_shared/virtualAccount";
 import { toVerifiedTransaction, verifyWebhookSignature, parseChargeSuccess } from "../../supabase/functions/_shared/paymentProvider";
 import { processDedicatedDeposit, type DepositDeps } from "../../supabase/functions/_shared/dvaDeposit";
 import { activateAccount, failAccount, type VaRecord } from "../../supabase/functions/_shared/dvaProvision";

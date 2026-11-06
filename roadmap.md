@@ -12,5 +12,5 @@
 - [ ] Apply roles-and-broadcasts SQL: blocked because the supplied SQL creates tables without required grants; preserve unchanged pending corrected SQL.
 
 ## Final package import
-- [ ] Copy tes-final.zip app source, replacing overlaps unchanged.
+- [x] Copy tes-final.zip app source, replacing overlaps unchanged.
 - [ ] Apply included Supabase updates and deploy included Edge Functions.

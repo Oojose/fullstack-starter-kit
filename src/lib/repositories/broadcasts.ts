@@ -1,10 +1,8 @@
 import { supabase } from "@/lib/supabase";
 import { RepositoryError, notConfiguredError } from "./errors";
 
-export interface BroadcastCandidate {
-  userId: string; kind: "seller" | "sourcer"; name: string; city: string | null; trustScore: number | null; onTimeRate: number | null;
-  verified: boolean; tradedBefore: boolean; ordersTogether: number; inArea: boolean;
-}
+/** A seller the signed-in buyer has completed an order with. */
+export interface TradingPartner { userId: string; name: string; city: string | null; trustScore: number | null; onTimeRate: number | null; verified: boolean; ordersTogether: number }
 export interface NewBroadcast {
   itemSummary: string; category: string; quantity: number; unit?: string; maxUnitPrice: number; currency?: string;
   city: string; state?: string; country?: string; latitude?: number | null; longitude?: number | null; radiusKm?: number;
@@ -30,14 +28,15 @@ async function rpc<T>(name: string, args: Record<string, unknown> = {}): Promise
 }
 
 export const broadcastsRepository = {
-  /** The popup: sellers (and Sourcers) who could take this, previously-traded ones first. Names and ratings only — never coordinates. */
-  async candidates(i: { city: string; state?: string; category: string; item: string; radiusKm?: number; latitude?: number | null; longitude?: number | null }): Promise<BroadcastCandidate[]> {
-    const rows = await rpc<any[]>("broadcast_candidates", { p_city: i.city, p_state: i.state ?? null, p_category: i.category, p_item: i.item, p_radius: i.radiusKm ?? 25, p_lat: i.latitude ?? null, p_lng: i.longitude ?? null });
-    return (rows ?? []).map((r) => ({ userId: r.user_id, kind: r.kind, name: r.name, city: r.city, trustScore: r.trust_score == null ? null : Number(r.trust_score), onTimeRate: r.on_time_rate == null ? null : Number(r.on_time_rate), verified: !!r.verified, tradedBefore: !!r.traded_before, ordersTogether: Number(r.orders_together ?? 0), inArea: !!r.in_area }));
+  /** The popup's list: only sellers you have already traded with. Anyone else is added by exact username or phone (partiesRepository.find). */
+  async tradingPartners(): Promise<TradingPartner[]> {
+    const rows = await rpc<any[]>("my_trading_partners");
+    return (rows ?? []).map((r) => ({ userId: r.user_id, name: r.name, city: r.city, trustScore: r.trust_score == null ? null : Number(r.trust_score), onTimeRate: r.on_time_rate == null ? null : Number(r.on_time_rate), verified: !!r.verified, ordersTogether: Number(r.orders_together ?? 0) }));
   },
 
-  async create(b: NewBroadcast): Promise<{ id: string; recipients: number }> {
-    return rpc("create_broadcast", { p: { ...b } });
+  /** `idempotencyKey`: one per click of "Send request" (useIdempotencyKey), so a retry cannot send the request out twice. */
+  async create(b: NewBroadcast, idempotencyKey?: string): Promise<{ id: string; recipients: number }> {
+    return rpc("create_broadcast", { p: { ...b, idempotencyKey } });
   },
 
   async mine(): Promise<MyBroadcast[]> {

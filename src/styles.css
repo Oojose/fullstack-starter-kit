@@ -4,30 +4,33 @@
 
 /*
  * TES design system.
- * Direction: an operations workspace — dense, calm, data-first (Palantir Blueprint / Foundry), with Google's plain-language clarity and
- * generous touch targets. Neutral cool-grey surfaces, ONE action blue, semantic status colours, a dark navigation rail.
+ * Direction: an operations workspace — dense, calm, data-first, with plain language and generous touch targets.
+ * Palette: black, grey and white, with ONE green accent for the primary action. Semantic status colours stay distinct, and there is a dark navigation rail.
  * Every colour below is a token; components use the token names only, so light and dark themes stay consistent.
- * Contrast (computed, WCAG 2.2 AA): every text/surface pair below ≥ 4.5:1 in BOTH themes, including the action blue as link text on the page, card and notice backgrounds.
- * Type: Inter (open source), 14px body, tabular figures for money. Scale 12 / 14 / 16 / 24.
+ * Contrast (computed, WCAG 2.2 AA): every text/surface pair below ≥ 4.5:1 in BOTH themes, including the action green as link text on the page, card and notice backgrounds.
+ * Type: Inter (open source), 15px body (readable for every age and screen), tabular figures for money. Scale 12 / 15 / 16 / 24. Corners: 12px cards, 10px controls.
  */
 @theme {
-  /* action */
-  --color-primary: #2967bd;
-  --color-primary-hover: #1f4f95;
-  --color-primary-subtle: #ecf3fc;
+  /* action: the one green accent */
+  --color-primary: #15803d;
+  --color-primary-hover: #166534;
+  --color-primary-subtle: #eff9f3;
   --color-primary-foreground: #ffffff;
-  /* text */
-  --color-ink: #1c2127;
-  --color-body: #5f6b7c;
+  /* text: neutral greys, no tint */
+  --color-ink: #111111;
+  --color-body: #52525b;
   /* surfaces */
   --color-surface: #ffffff;
-  --color-canvas: #f6f7f9;
-  --color-border: #dce0e5;
-  /* navigation rail: dark in both themes (Palantir-style) */
-  --color-navigation: #111418;
-  --color-navigation-foreground: #f6f7f9;
-  --color-navigation-muted: #abb3bf;
-  --color-navigation-active: #252a31;
+  --color-canvas: #f6f6f6;
+  --color-border: #d4d4d8;
+  /* navigation rail: black in both themes. `accent-on-dark` is the green used on it (and on other always-dark panels). */
+  --color-navigation: #0a0a0a;
+  --color-navigation-foreground: #fafafa;
+  --color-navigation-muted: #a3a3a3;
+  --color-navigation-active: #1c1c1c;
+  --color-navigation-border: #333333;
+  --color-accent-on-dark: #4ade80;
+  --color-accent-on-dark-subtle: #0f2a1a;
   /* shadcn-compatible aliases used by the root error/404 screens */
   --color-background: var(--color-canvas);
   --color-foreground: var(--color-ink);
@@ -35,19 +38,19 @@
   --color-input: var(--color-border);
   --color-accent: var(--color-primary-subtle);
   /* status */
-  --color-success: #1c6e42;
-  --color-success-subtle: #e6f4ec;
-  --color-warning: #935610;
+  --color-success: #166534;
+  --color-success-subtle: #e6f4ea;
+  --color-warning: #8a5200;
   --color-warning-subtle: #fdf1de;
-  --color-danger: #ac2f33;
-  --color-danger-subtle: #fbe9ea;
+  --color-danger: #b42318;
+  --color-danger-subtle: #fdecea;
 
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
 
   --text-meta: 12px;
   --text-meta--line-height: 1.4;
-  --text-body: 14px;
+  --text-body: 15px;
   --text-body--line-height: 1.5;
   --text-section: 16px;
   --text-section--line-height: 1.35;
@@ -56,9 +59,9 @@
   --text-page--line-height: 1.25;
   --text-page--font-weight: 600;
 
-  --radius-card: 4px;
-  --radius-control: 3px;
-  --shadow-subtle: 0 0 0 1px rgb(17 20 24 / 0.04), 0 1px 2px rgb(17 20 24 / 0.08);
+  --radius-card: 12px;
+  --radius-control: 10px;
+  --shadow-subtle: 0 0 0 1px rgb(0 0 0 / 0.04), 0 1px 2px rgb(0 0 0 / 0.08);
   --duration-local: 150ms;
   --duration-panel: 240ms;
 }
@@ -75,34 +78,38 @@
   /* Dark theme follows the device setting. Same token names, so nothing else changes. */
   @media (prefers-color-scheme: dark) {
     :root {
-      --color-primary: #4c90f0;
-      --color-primary-hover: #6aa5f4;
-      --color-primary-subtle: #162338;
-      --color-primary-foreground: #111418;
-      --color-ink: #f6f7f9;
-      --color-body: #abb3bf;
-      --color-surface: #1c2127;
-      --color-canvas: #111418;
-      --color-border: #383e47;
-      --color-navigation: #0b0e11;
-      --color-navigation-active: #1c2127;
-      --color-success: #5cc08a;
-      --color-success-subtle: #12301f;
-      --color-warning: #ecb06a;
-      --color-warning-subtle: #382a14;
-      --color-danger: #f08a8d;
-      --color-danger-subtle: #3b1a1c;
+      --color-primary: #4ade80;
+      --color-primary-hover: #86efac;
+      --color-primary-subtle: #0f2a1a;
+      --color-primary-foreground: #0a0a0a;
+      --color-ink: #fafafa;
+      --color-body: #a3a3a3;
+      --color-surface: #171717;
+      --color-canvas: #0a0a0a;
+      --color-border: #333333;
+      --color-navigation: #000000;
+      --color-navigation-active: #171717;
+      --color-success: #4ade80;
+      --color-success-subtle: #0f2a1a;
+      --color-warning: #f0b45c;
+      --color-warning-subtle: #33260f;
+      --color-danger: #f28b82;
+      --color-danger-subtle: #3a1816;
       --shadow-subtle: 0 0 0 1px rgb(255 255 255 / 0.05), 0 1px 2px rgb(0 0 0 / 0.4);
     }
   }
   * { border-color: var(--color-border); }
   button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
+  button, a, input, select, textarea, [role="button"] { touch-action: manipulation; }
+  html { -webkit-tap-highlight-color: transparent; }
+  body { overscroll-behavior-y: contain; }   /* the app draws its own pull-to-refresh (lib/pullToRefresh.ts); the browser's would fight it */
   html { -webkit-text-size-adjust: 100%; text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; }
-  body { color: var(--color-body); font-size: 14px; line-height: 1.5; font-family: var(--font-sans); font-feature-settings: "cv11", "ss03"; background: var(--color-canvas); }
+  body { color: var(--color-body); font-size: 15px; line-height: 1.5; font-family: var(--font-sans); font-feature-settings: "cv11", "ss03"; background: var(--color-canvas); }
   .tnum, table td, table th { font-variant-numeric: tabular-nums; }
   h1 { font-size: 24px; line-height: 1.25; font-weight: 600; letter-spacing: -0.012em; color: var(--color-ink); }
   h2 { font-size: 16px; line-height: 1.35; font-weight: 600; letter-spacing: -0.005em; color: var(--color-ink); }
   h3 { font-weight: 600; color: var(--color-ink); }
+  h1, h2, h3 { text-wrap: balance; }
   h1, h2, h3, p, span { overflow-wrap: anywhere; }
   input, select, textarea { background: var(--color-surface); color: var(--color-ink); font: inherit; }
   input::placeholder, textarea::placeholder { color: color-mix(in oklab, var(--color-body) 70%, transparent); }

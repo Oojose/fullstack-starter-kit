@@ -3,9 +3,45 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { accountRepository, passwordProblem, MIN_PASSWORD_LENGTH } from "@/lib/repositories/account";
+import { usernameProblem } from "@/app/auth/identifier";
 import { pushToast } from "@/lib/toast-store";
+import { TwoStepCard } from "@/features/security/TwoStepCard";
 
 const input = "w-full rounded-control border border-border px-3 py-2 text-[13.5px]";
+
+/** How people find you to propose a deal: your verified phone number (phone sign-up, fixed) or a username you choose (email sign-up). */
+function UsernameField({ current }: { current: string | null }) {
+  const qc = useQueryClient();
+  const [value, setValue] = useState("");
+  const fixed = current?.startsWith("+") ?? false;
+  const problem = value ? usernameProblem(value) : null;
+  const save = useMutation({
+    mutationFn: () => accountRepository.setUsername(value),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["my-account"] }); setValue(""); pushToast("success", "Username saved."); },
+    onError: (e: Error) => pushToast("error", e.message),
+  });
+  return (
+    <div className="sm:col-span-2">
+      <label htmlFor="pf-username" className="mb-1 block text-[13px] font-medium">Username</label>
+      {fixed ? (
+        <>
+          <input id="pf-username" className={`${input} bg-canvas`} value={current ?? ""} readOnly />
+          <p className="mt-1 text-[12.5px] text-body">Your verified phone number is your username. People find you by it.</p>
+        </>
+      ) : (
+        <>
+          <div className="flex gap-2">
+            <input id="pf-username" className={input} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder={current ?? "Choose a username"} value={value} onChange={(e) => setValue(e.target.value)} aria-invalid={!!problem} aria-describedby="pf-username-help" />
+            <Button disabled={!value || !!problem} loading={save.isPending} onClick={() => save.mutate()}>{current ? "Change" : "Set"}</Button>
+          </div>
+          <p id="pf-username-help" className={problem ? "mt-1 text-[12.5px] text-danger" : "mt-1 text-[12.5px] text-body"}>
+            {problem ?? (current ? `Your username is ${current}. People find you by it.` : "You have no username yet. Choose one so people can find you to propose a deal.")}
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
 
 /** Name, phone and country. Role and verification are shown but only operations can change them. */
 export function ProfileSection() {
@@ -26,6 +62,7 @@ export function ProfileSection() {
         <div><label htmlFor="pf-name" className="mb-1 block text-[13px] font-medium">Name</label><input id="pf-name" className={input} value={draft.name ?? data.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></div>
         <div><label htmlFor="pf-email" className="mb-1 block text-[13px] font-medium">Email</label><input id="pf-email" className={`${input} bg-canvas`} value={data.email ?? "—"} readOnly /></div>
         <div><label htmlFor="pf-phone" className="mb-1 block text-[13px] font-medium">Phone</label><input id="pf-phone" className={input} inputMode="tel" placeholder="+234…" value={draft.phone ?? data.phone ?? ""} onChange={(e) => setDraft({ ...draft, phone: e.target.value })} /></div>
+        <UsernameField current={data.username} />
         <div><label htmlFor="pf-country" className="mb-1 block text-[13px] font-medium">Country</label><input id="pf-country" className={input} value={draft.country ?? data.country ?? ""} onChange={(e) => setDraft({ ...draft, country: e.target.value })} /></div>
       </div>
       <p className="text-[12.5px] text-body">Verification status: <span className="font-medium capitalize">{data.verification.replace(/_/g, " ")}</span>. Verification is reviewed by TES operations and can't be changed here.</p>
@@ -56,6 +93,7 @@ export function SecuritySection() {
   });
   return (
     <div className="space-y-4">
+      <TwoStepCard />
       <Card className="space-y-3">
         <h2>Change password</h2>
         <div className="grid gap-3 sm:grid-cols-2">

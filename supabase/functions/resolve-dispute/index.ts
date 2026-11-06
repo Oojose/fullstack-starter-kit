@@ -2,6 +2,9 @@ import { serviceClient, getCallerId, jsonResponse, errorResponse, HttpError } fr
 import { CORS_HEADERS } from "../_shared/cors.ts";
 import { allocateDisputeResolution, toMinor } from "../_shared/settlement.ts";
 import { recordOrderTransition } from "../_shared/orderHelpers.ts";
+import { requireMfa } from "../_shared/mfaGuard.ts";
+import { parseAdminRequirement } from "../_shared/mfa.ts";
+import { issueDisputeReceipts } from "../_shared/receipts.ts";
 
 /**
  * Platform admin resolves a DISPUTED order. `sellerPercent` 0..100 decides how the post-fee pool is
@@ -20,6 +23,7 @@ Deno.serve(async (req) => {
     const db = serviceClient();
     const { data: admin } = await db.from("profiles").select("is_platform_admin").eq("id", adminId).single();
     if (!admin?.is_platform_admin) throw new HttpError(403, "Only platform admins can resolve disputes.");
+    await requireMfa(req, db, adminId, parseAdminRequirement(Deno.env.get("MFA_ADMIN_POLICY")));   // deciding where escrowed money goes needs the second step
 
     const { data: order } = await db.from("orders").select("*").eq("id", orderId).single();
     if (!order) throw new HttpError(404, "Order not found.");
@@ -41,6 +45,7 @@ Deno.serve(async (req) => {
     const { error } = await db.rpc("execute_settlement", { p_order_id: orderId, p_reason: "dispute_resolved", p_escrow_minor: escrowMinor, p_lines: lines, p_final_status: finalStatus });
     if (error) throw new HttpError(409, `Resolution could not be completed: ${error.message}`);
 
+    await issueDisputeReceipts(db, order, escrowMinor, a);   // itemised receipts for each party; never fails the decision
     await db.from("audit_log").insert({ actor_user_id: adminId, action: "DISPUTE_RESOLVED", entity_type: "order", entity_id: orderId, after_state: { sellerPercent, note, allocation: a } });
     await recordOrderTransition({
       orderId, actorUserId: adminId, eventType: "DISPUTE_RESOLVED", fromStatus: "DISPUTED", toStatus: finalStatus,

@@ -4,6 +4,8 @@ import { allocateContract } from "./allocation.ts";
 import { assertFeeShareSettled } from "./feeShare.ts";
 import { recordOrderTransition } from "./orderHelpers.ts";
 import type { ReleaseReason } from "./inspection.ts";
+import { tryAutoPayout } from "./autoPayout.ts";
+import { issueReceipts } from "./receipts.ts";
 
 /** The ONE place funds are released. Called by buyer receipt confirmation, early release, and the expiry scheduler.
  *  Allocation is computed by the tested pure engine; execute_settlement() re-checks conservation and posts the ledger atomically. */
@@ -42,5 +44,16 @@ export async function settleOrder(orderId: string, reason: ReleaseReason | "disp
       ...(order.agent_id ? [{ userId: order.agent_id, title: "Delivery completed", body: "Your delivery fee was added to your balance." }] : []),
     ],
   });
+
+  // Itemised receipts for every party, emailed to each. The money has already moved, so this must never fail the settlement.
+  try { await issueReceipts(db, order, alloc, dealAgentBps); }
+  catch (e) { console.error("receipts could not be issued", orderId, e); }
+
+  // The delivery fee now sits in the transporter's wallet. If they are set up for it, send it to their bank account too — automatically, and never at settlement's expense.
+  const agentLine = alloc.lines.find((l) => l.role === "delivery_agent");
+  if (order.agent_id && agentLine && agentLine.amountMinor > 0) {
+    try { await tryAutoPayout(db, { orderId, agentId: order.agent_id, amountMinor: agentLine.amountMinor, currency: order.currency }); }
+    catch (e) { console.error("auto payout could not start", orderId, e); }
+  }
   return { ...alloc, sellerMinor };
 }

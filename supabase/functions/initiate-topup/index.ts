@@ -1,11 +1,12 @@
 import { serviceClient, getCallerId, jsonResponse, errorResponse, HttpError } from "../_shared/client.ts";
+import { idempotent } from "../_shared/idempotency.ts";
 import { enforceRateLimit } from "../_shared/rateLimit.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
 import { providerConfig, initializeCheckout, validateTopUpAmount } from "../_shared/paymentProvider.ts";
 
 /** Start a wallet top-up. Creates a pending intent and returns the provider's checkout URL. NOTHING is credited here —
  *  the wallet only changes when the provider's signed webhook arrives and is verified (see payment-webhook). */
-Deno.serve(async (req) => {
+Deno.serve(idempotent("initiate-topup", async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   try {
     const userId = await getCallerId(req);
@@ -34,4 +35,4 @@ Deno.serve(async (req) => {
       throw new HttpError(502, "The payment provider couldn't start the checkout. Try again shortly.");
     }
   } catch (e) { return errorResponse(e); }
-});
+}));

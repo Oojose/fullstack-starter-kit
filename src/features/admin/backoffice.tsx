@@ -6,7 +6,7 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { StatusBadge, type StatusTone } from "@/components/ui/StatusBadge";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { Skeleton } from "@/components/ui/Skeleton";
+import { Skeleton, SkeletonRows } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { backofficeRepository, type AdminUserRow, type ReviewStatus } from "@/lib/repositories";
 import {
@@ -88,7 +88,7 @@ function Pager({ total, offset, limit, onChange }: { total: number; offset: numb
     </div>
   );
 }
-function Loading() { return <div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-16" />)}</div>; }
+function Loading() { return <SkeletonRows />; }
 
 /** A small accessible bar chart. Values are plain numbers; the caller formats them. A table of the same values is available to screen readers. */
 function BarChart({ points, format, label }: { points: { bucket: string; value: number }[]; format: (n: number) => string; label: string }) {

@@ -1,0 +1,23 @@
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { parseIdentifier, usernameProblem } from "../app/auth/identifier";
+
+describe("phone or email", () => {
+  it("reads Nigerian phone numbers in any common format", () => {
+    for (const p of ["0803 123 4567", "08031234567", "2348031234567", "+234 803 123 4567"]) expect(parseIdentifier(p)).toEqual({ kind: "phone", phone: "+2348031234567" });
+  });
+  it("reads emails", () => { expect(parseIdentifier(" ada@example.com ")).toEqual({ kind: "email", email: "ada@example.com" }); });
+  it("rejects anything else", () => { for (const bad of ["", "ada", "0603 123 4567", "ada@", "12345"]) expect(parseIdentifier(bad)).toBeNull(); });
+});
+
+describe("usernames", () => {
+  it("accepts ordinary names", () => { for (const ok of ["ada_stores", "Ada_Stores", "kola99", "abc"]) expect(usernameProblem(ok)).toBeNull(); });
+  it("rejects bad shapes", () => { for (const bad of ["ab", "1ada", "ada stores", "ada-stores", "a".repeat(21), "", "+2348031234567"]) expect(usernameProblem(bad)).not.toBeNull(); });
+  it("rejects names that pose as TES or staff", () => { for (const bad of ["admin", "admin1", "support_team", "tes_admin", "tesofficial", "help"]) expect(usernameProblem(bad)).not.toBeNull(); });
+  it("allows names that merely start with those letters", () => { expect(usernameProblem("helpful_ada")).toBeNull(); expect(usernameProblem("rooted")).toBeNull(); });
+  it("agrees with the database rule", () => {
+    const sql = readFileSync(new URL("../../supabase/migrations/20261103100000_usernames_and_find_party.sql", import.meta.url), "utf8");
+    expect(sql).toContain("'^[a-z][a-z0-9_]{2,19}$'");
+    expect(sql).toContain("(admin|administrator|root|support|help|official|moderator|staff|system|null|undefined)(_|[0-9]*$)");
+  });
+});

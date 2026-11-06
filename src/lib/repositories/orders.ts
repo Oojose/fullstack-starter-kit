@@ -1,10 +1,14 @@
 import { supabase } from "@/lib/supabase";
 import { RepositoryError, notConfiguredError } from "./errors";
+import { invokeFn } from "./invoke";
 import type { Order, PaymentRail, VehicleMode, FeePayer } from "@/types/domain";
 import type { SelectionMode } from "@/lib/contract";
 import type { HandoverReport, ReceiptReport } from "@/lib/handover";
 import { evidenceFileProblem, type EvidenceItem } from "@/lib/collaboration";
 import type { DisputeEntry, DisputeRole } from "@/lib/disputes";
+import { afterCursorFilter, splitPage, PAGE_SIZE, type Cursor } from "@/lib/pageCursor";
+import type { SeenBy } from "@/lib/seenBy";
+export type DisputeEntryView = DisputeEntry & { seenBy: SeenBy[] };
 export interface DeliveryCandidate { agentId: string; name: string; rank: number; score: number; rating: number; completed: number; failed: number; activeWorkload: number }
 
 export interface CreateOrderInput {
@@ -19,19 +23,26 @@ export interface CreateOrderInput {
  * from React.
  */
 export const ordersRepository = {
-  async listForBuyer(): Promise<Order[]> {
+  /** Every order the signed-in person can see: row-level security decides, so the buyer, seller and agent lists are the same query. */
+  async listMine(): Promise<Order[]> {
     if (!supabase) throw notConfiguredError("Supabase");
     const { data, error } = await supabase.from("order_summaries").select("*").order("created_at", { ascending: false });
     if (error) throw new RepositoryError(error.message, "network");
     return (data ?? []).map(fromRow);
   },
 
-  async listForSeller(): Promise<Order[]> {
+  /** One page of the same list, newest first. Pass the previous page's `next` to continue. */
+  async listPage(cursor: Cursor | null = null, size = PAGE_SIZE): Promise<{ rows: Order[]; next: Cursor | null }> {
     if (!supabase) throw notConfiguredError("Supabase");
-    const { data, error } = await supabase.from("order_summaries").select("*").order("created_at", { ascending: false });
+    let q = supabase.from("order_summaries").select("*").order("created_at", { ascending: false }).order("id", { ascending: false }).limit(size + 1);
+    if (cursor) q = q.or(afterCursorFilter(cursor));
+    const { data, error } = await q;
     if (error) throw new RepositoryError(error.message, "network");
-    return (data ?? []).map(fromRow);
+    return splitPage((data ?? []).map(fromRow), size);
   },
+
+  listForBuyer(): Promise<Order[]> { return this.listMine(); },
+  listForSeller(): Promise<Order[]> { return this.listMine(); },
 
   /** Who could deliver this? Ranked, with the numbers behind it — for "seller selects", "buyer & seller agree" and "TES recommends". */
   async deliveryCandidates(orderId: string, deliveryMode: VehicleMode): Promise<DeliveryCandidate[]> {
@@ -52,7 +63,7 @@ export const ordersRepository = {
   },
 
   /** Orders where this person is the assigned delivery agent (RLS scopes the query to the caller in production). */
-  async listForAgent(): Promise<Order[]> { return (await this.listForBuyer()).filter((o) => o.agentId != null); },
+  async listForAgent(): Promise<Order[]> { return (await this.listMine()).filter((o) => o.agentId != null); },
 
   async listRequests(): Promise<Order[]> {
     if (!supabase) throw notConfiguredError("Supabase");
@@ -71,8 +82,9 @@ export const ordersRepository = {
     return x ? withExtras(o, x) : o;
   },
 
-  async create(input: CreateOrderInput): Promise<Order> {
-    return invokeOrderFn<Order>("create-order", { ...input }, "order");
+  /** `idempotencyKey`: one per click of "Place order" (useIdempotencyKey), so a retry cannot create a second order. */
+  async create(input: CreateOrderInput, idempotencyKey?: string): Promise<Order> {
+    return invokeOrderFn<Order>("create-order", { ...input }, "order", idempotencyKey);
   },
 
   async accept(orderId: string): Promise<Order> {
@@ -129,13 +141,20 @@ export const ordersRepository = {
   },
 
   /** `subjectId` is an order id or a sourcing request id. */
-  async listDisputeEntries(subjectId: string, kind: "order" | "sourcing" = "order"): Promise<DisputeEntry[]> {
+  async listDisputeEntries(subjectId: string, kind: "order" | "sourcing" = "order"): Promise<DisputeEntryView[]> {
     if (!supabase) throw notConfiguredError("Supabase");
     const { data, error } = await supabase.from("dispute_entries").select("*, profiles:author_id(display_name)").eq(kind === "order" ? "order_id" : "sourcing_request_id", subjectId).order("created_at");
     if (error) throw new RepositoryError(error.message, "network");
+    const ids = (data ?? []).map((r: { id: string }) => r.id);
+    const { data: reads } = ids.length ? await supabase.from("dispute_entry_reads").select("entry_id, user_id, profiles:user_id(display_name)").in("entry_id", ids) : { data: [] };
+    const seen = new Map<string, SeenBy[]>();
+    for (const r of (reads ?? []) as unknown as { entry_id: string; user_id: string; profiles: { display_name: string } | null }[]) seen.set(r.entry_id, [...(seen.get(r.entry_id) ?? []), { userId: r.user_id, name: r.profiles?.display_name ?? "Member" }]);
     // deno-lint-ignore no-explicit-any
-    return (data ?? []).map((r: any) => ({ id: r.id, orderId: r.order_id ?? "", sourcingRequestId: r.sourcing_request_id ?? null, authorId: r.author_id, authorName: r.profiles?.display_name ?? "Member", authorRole: r.author_role, kind: r.kind, body: r.body, evidence: r.evidence ?? [], askedOf: r.asked_of ?? null, createdAt: r.created_at }));
+    return (data ?? []).map((r: any) => ({ id: r.id, orderId: r.order_id ?? "", sourcingRequestId: r.sourcing_request_id ?? null, authorId: r.author_id, authorName: r.profiles?.display_name ?? "Member", authorRole: r.author_role, kind: r.kind, body: r.body, evidence: r.evidence ?? [], askedOf: r.asked_of ?? null, createdAt: r.created_at, seenBy: seen.get(r.id) ?? [] }));
   },
+
+  /** "I have opened this dispute": records that I have seen everyone else's statements. Quiet: a failure must never get in the way of reading. */
+  async markDisputeRead(subjectId: string): Promise<void> { await supabase?.rpc("mark_dispute_entries_read", { p_subject: subjectId }); },
   async addDisputeEntry(subjectId: string, input: { kind?: "statement" | "info_request"; body?: string; evidence?: EvidenceItem[]; askedOf?: DisputeRole | null }, subject: "order" | "sourcing" = "order"): Promise<void> {
     await invokeOrderFn("add-dispute-entry", subject === "order" ? { orderId: subjectId, ...input } : { requestId: subjectId, ...input });
   },
@@ -148,10 +167,8 @@ export const ordersRepository = {
   /** docs/JOURNEYS.md Stage 3. Buyer deposits (SUBMITTED -> APPROVED), seller confirms
    *  (APPROVED -> FUNDED, triggers agent matching). Two distinct, visible steps — not implied
    *  by order creation the way the simpler buyer-direct-order path (create()) works. */
-  async deposit(orderId: string, input: { deliveryCity: string; deliveryLat?: number; deliveryLng?: number; rail: PaymentRail; deliveryRequirements?: string }): Promise<{ distanceKm: number | null }> {
-    if (!supabase) throw notConfiguredError("Supabase");
-    const { data, error } = await supabase.functions.invoke("deposit-funds", { body: { orderId, deliveryCity: input.deliveryCity, deliveryLatitude: input.deliveryLat, deliveryLongitude: input.deliveryLng, rail: input.rail, deliveryRequirements: input.deliveryRequirements } });
-    if (error) throw new RepositoryError(error.message, "business");
+  async deposit(orderId: string, input: { deliveryCity: string; deliveryLat?: number; deliveryLng?: number; rail: PaymentRail; deliveryRequirements?: string }, idempotencyKey?: string): Promise<{ distanceKm: number | null }> {
+    const data = await invokeOrderFn<{ distanceKm?: number | null }>("deposit-funds", { orderId, deliveryCity: input.deliveryCity, deliveryLatitude: input.deliveryLat, deliveryLongitude: input.deliveryLng, rail: input.rail, deliveryRequirements: input.deliveryRequirements }, undefined, idempotencyKey);
     return { distanceKm: data.distanceKm ?? null };
   },
 
@@ -163,10 +180,8 @@ export const ordersRepository = {
   },
 };
 
-async function invokeOrderFn<T = unknown>(fn: string, body: Record<string, unknown>, unwrapKey?: string): Promise<T> {
-  if (!supabase) throw notConfiguredError("Supabase");
-  const { data, error } = await supabase.functions.invoke(fn, { body });
-  if (error) throw new RepositoryError(error.message, "business");
+async function invokeOrderFn<T = unknown>(fn: string, body: Record<string, unknown>, unwrapKey?: string, idempotencyKey?: string): Promise<T> {
+  const data = await invokeFn<Record<string, unknown>>(fn, body, { idempotencyKey });
   return (unwrapKey ? data[unwrapKey] : data) as T;
 }
 
@@ -189,12 +204,12 @@ function fromRow(row: any): Order {
   };
 }
 
-/** Merge the quantity, delivery requirements and the two delivery reports (order_extras view, migration 0030) into an order. */
+/** Merge the quantity, delivery requirements, the two delivery reports and the first-deal waiver (order_extras view, migrations 0030 and 20261103090000) into an order. */
 // deno-lint-ignore no-explicit-any
 export function withExtras(o: Order, x: any): Order {
   const h = x.handover, r = x.receipt;
   return {
-    ...o, quantity: x.quantity != null ? Number(x.quantity) : null, deliveryRequirements: x.delivery_requirements ?? null, specialHandling: x.special_handling ?? null,
+    ...o, feeWaiver: x.fee_waiver === "first_deal" ? "first_deal" : null, quantity: x.quantity != null ? Number(x.quantity) : null, deliveryRequirements: x.delivery_requirements ?? null, specialHandling: x.special_handling ?? null,
     deliveryLat: x.delivery_latitude ?? null, deliveryLng: x.delivery_longitude ?? null,
     handoverReport: h ? { condition: h.condition, quantityDelivered: h.quantity_delivered != null ? Number(h.quantity_delivered) : null, recipientName: h.recipient_name ?? "", note: h.note ?? "", hasSignature: Boolean(h.has_signature), signature: h.signature_data ?? null, evidence: h.evidence ?? [], location: h.latitude != null && h.longitude != null ? { lat: Number(h.latitude), lng: Number(h.longitude), accuracyM: h.location_accuracy_m != null ? Number(h.location_accuracy_m) : null } : null, recordedAt: h.recorded_at } : null,
     receiptReport: r ? { quantityReceived: r.quantity_confirmed != null ? Number(r.quantity_confirmed) : null, condition: r.condition ?? "unknown", note: r.note ?? "", recordedAt: r.recorded_at } : null,

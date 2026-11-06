@@ -1,4 +1,4 @@
-import { serviceClient, jsonResponse, errorResponse } from "../_shared/client.ts";
+import { serviceClient, jsonResponse, errorResponse, requireCronSecret } from "../_shared/client.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
 import { evaluateRelease, isInspectionActive } from "../_shared/inspection.ts";
 import { settleOrder } from "../_shared/settleOrder.ts";
@@ -8,8 +8,7 @@ import { settleOrder } from "../_shared/settleOrder.ts";
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   try {
-    const secret = Deno.env.get("CRON_SECRET");
-    if (!secret || req.headers.get("x-cron-secret") !== secret) return jsonResponse({ error: "Forbidden." }, 403);
+    requireCronSecret(req, "This job");
     const db = serviceClient(); const now = new Date();
     const { data: due } = await db.from("orders").select("*").eq("status", "DELIVERED_PENDING_REVIEW").not("receipt_confirmed_at", "is", null).lte("inspection_ends_at", now.toISOString()).limit(100);
     let released = 0; const failures: string[] = [];

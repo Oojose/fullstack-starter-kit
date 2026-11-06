@@ -35,12 +35,12 @@ function client() { if (!supabase) throw notConfiguredError("Supabase"); return 
 function fail(error: { message: string } | null) { if (error) throw new RepositoryError(error.message, "network"); }
 
 export const adminRepository = {
-  /** UI gating only — the database re-checks is_platform_admin on every write. */
+  /** UI gating only: identifies an administrator even before the two-step code is entered, so the code screen can show. The database re-checks admin status AND the code on every write. */
   async isAdmin(): Promise<boolean> {
     const db = client();
     const { data: auth, error: authError } = await db.auth.getUser();
     if (authError || !auth.user) return false;
-    const { data, error } = await db.rpc("caller_is_platform_admin");
+    const { data, error } = await db.rpc("caller_is_platform_admin_identity");
     if (error) throw new RepositoryError("Couldn't verify administrator access.", "auth");
     return data === true;
   },

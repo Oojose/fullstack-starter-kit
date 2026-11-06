@@ -1,47 +1,31 @@
 import { useParams, Link } from "@/lib/router-compat";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Store } from "lucide-react";
 import { Card } from "@/components/ui/Card";
-import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Button } from "@/components/ui/Button";
-import { sellersRepository } from "@/lib/repositories";
+import { sellersRepository, type PartyMatch } from "@/lib/repositories";
+import { PartyFinder } from "@/components/ui/PartyFinder";
 import { useRole } from "@/app/RoleContext";
 import { routeBase } from "@/app/nav";
 
+/** Sellers are not listed. You find one by the exact phone number or username they gave you, then view their page or order from them. */
 export function SellersListPage() {
   const { role } = useRole();
-  const { data, isLoading } = useQuery({ queryKey: ["sellers"], queryFn: () => sellersRepository.list() });
-
+  const [found, setFound] = useState<PartyMatch | null>(null);
   return (
-    <div className="space-y-4">
-      <h1>Sellers</h1>
-      {isLoading && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-28" />)}</div>}
-      {data && data.length === 0 && <EmptyState icon={Store} title="No sellers yet" description="Verified sellers will appear here." />}
-      {data && data.length > 0 && (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {data.map((s) => (
-            <Card key={s.id} className="flex h-full flex-col transition-shadow duration-local hover:shadow-md">
-              <Link to={`/${routeBase(role)}/sellers/${s.id}`} className="flex-1">
-                <div className="mb-2 flex items-start justify-between">
-                  <p className="font-medium">{s.name}</p>
-                  <StatusBadge tone={s.verificationStatus === "verified" ? "success" : "pending"}>{s.verificationStatus}</StatusBadge>
-                </div>
-                <p className="mb-3 text-[13px] text-body">{s.categories.join(" · ")} — {s.country}</p>
-                <div className="flex justify-between text-[13px]"><span className="text-body">On-time rate</span><span className="font-medium">{s.onTimeRate > 0 ? `${Math.round(s.onTimeRate * 100)}%` : "No history yet"}</span></div>
-                <div className="flex justify-between text-[13px]"><span className="text-body">Lead time</span><span className="font-medium">{s.leadTimeDays}d</span></div>
-              </Link>
-              {role === "buyer" && (
-                <Link to={`/buyer/orders/new?seller=${s.id}`} className="mt-3">
-                  <Button variant="secondary" className="w-full justify-center">Place order</Button>
-                </Link>
-              )}
-            </Card>
-          ))}
-        </div>
-      )}
+    <div className="max-w-xl space-y-4">
+      <h1>Find a seller</h1>
+      <Card className="space-y-4">
+        <PartyFinder role="seller" label="Seller's phone number or username" selected={found} onSelect={setFound} />
+        {found && (
+          <div className="flex flex-col gap-2 sm:flex-row">
+            {role === "buyer" && <Link to={`/buyer/orders/new?seller=${found.id}`} className="sm:flex-1"><Button className="w-full justify-center">Place order</Button></Link>}
+            <Link to={`/${routeBase(role)}/sellers/${found.id}`} className="sm:flex-1"><Button variant={role === "buyer" ? "secondary" : "primary"} className="w-full justify-center">View seller</Button></Link>
+          </div>
+        )}
+      </Card>
     </div>
   );
 }
@@ -56,7 +40,7 @@ export function SellerProfilePage() {
 
   return (
     <div className="max-w-2xl space-y-4">
-      <div><Link to={`/${routeBase(role)}/sellers`} className="text-[13px] text-primary hover:underline">← Sellers</Link></div>
+      <div><Link to={`/${routeBase(role)}/sellers`} className="text-[13px] text-primary hover:underline">← Find a seller</Link></div>
       <h1>{data.name}</h1>
       <Card className="space-y-2">
         <p className="text-[13.5px] text-body">{data.categories.join(" · ")} — {data.country}</p>

@@ -1,25 +1,40 @@
 import { authedClient, serviceClient, getCallerId, jsonResponse, errorResponse, HttpError } from "../_shared/client.ts";
+import { idempotent } from "../_shared/idempotency.ts";
 import { enforceRateLimit } from "../_shared/rateLimit.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
+
+/** The buyer a deal is proposed to: by id (what the exact-match search returns) or, for older clients, by email. Must hold the buyer role. */
+// deno-lint-ignore no-explicit-any
+async function findBuyer(db: any, ref: { buyerId?: string; buyerEmail?: string }): Promise<{ id: string; display_name: string } | null> {
+  if (ref.buyerId) {
+    const { data: held } = await db.from("profile_roles").select("user_id").eq("user_id", ref.buyerId).eq("role", "buyer").maybeSingle();
+    if (!held) return null;
+    const { data } = await db.from("profiles").select("id, display_name").eq("id", ref.buyerId).maybeSingle();
+    return data;
+  }
+  if (!ref.buyerEmail) return null;
+  const { data } = await db.from("profiles").select("id, display_name").eq("email", ref.buyerEmail).eq("role", "buyer").maybeSingle();
+  return data;
+}
 
 /**
  * Supports any of the three roles
  * proposing a deal. The caller's own role
  * determines what they need to supply:
- *   - seller proposes  -> needs buyerEmail (counterpart = buyer, who must accept-deal)
+ *   - seller proposes  -> needs buyerId (found by exact phone/username; buyerEmail still works) (counterpart = buyer, who must accept-deal)
  *   - buyer proposes   -> needs sellerId   (counterpart = seller, who must accept-deal)
- *   - agent proposes   -> needs buyerEmail + sellerId (BOTH must accept-deal — the agent is
+ *   - agent proposes   -> needs buyerId (or buyerEmail) + sellerId (BOTH must accept-deal — the agent is
  *                          introducing two people who may not have talked yet)
  * No order is created here — that happens in accept-deal, once every required acceptance is in.
  * There's still no public buyer directory (see docs/JOURNEYS.md): any flow that needs to find
- * a buyer does it by exact email, never by browsing.
+ * a buyer does it by exact phone number, username or email, never by browsing.
  */
-Deno.serve(async (req) => {
+Deno.serve(idempotent("create-deal", async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   try {
     const callerId = await getCallerId(req);
     await enforceRateLimit(serviceClient(), callerId, "create_deal", { limit: 30, windowMs: 3600000 }, "proposing deals");   // abuse / cost control
-    const { buyerEmail, sellerId, itemSummary, estimatedValue, currency = "NGN", commissionPct } = await req.json();
+    const { buyerEmail, buyerId: buyerIdInput, sellerId, itemSummary, estimatedValue, currency = "NGN", commissionPct } = await req.json();
     if (!itemSummary || !(estimatedValue > 0)) throw new HttpError(400, "itemSummary and estimatedValue are required.");
 
     const userClient = authedClient(req);
@@ -32,22 +47,24 @@ Deno.serve(async (req) => {
     const effectiveCommission = commissionPct ?? (caller.role === "agent" ? 2.5 : 0);
 
     if (caller.role === "agent") {
-      if (!buyerEmail || !sellerId) throw new HttpError(400, "A deal broker proposing a deal needs both buyerEmail and sellerId.");
-      const { data: buyer } = await db.from("profiles").select("id, display_name").eq("email", buyerEmail).eq("role", "buyer").maybeSingle();
-      if (!buyer) throw new HttpError(404, "No buyer account found with that email.");
+      if (!(buyerIdInput || buyerEmail) || !sellerId) throw new HttpError(400, "A deal broker proposing a deal needs both the buyer and the seller.");
+      const buyer = await findBuyer(db, { buyerId: buyerIdInput, buyerEmail });
+      if (!buyer) throw new HttpError(404, "No buyer found with those details.");
       const { data: seller } = await db.from("seller_profiles").select("user_id, business_name").eq("user_id", sellerId).single();
       if (!seller) throw new HttpError(404, "Seller not found.");
       buyerId = buyer.id; buyerName = buyer.display_name; resolvedSellerId = seller.user_id; sellerName = seller.business_name;
     } else if (caller.role === "seller") {
-      if (!buyerEmail) throw new HttpError(400, "A seller proposing a deal needs the buyer's email.");
-      const { data: buyer } = await db.from("profiles").select("id, display_name").eq("email", buyerEmail).eq("role", "buyer").maybeSingle();
-      if (!buyer) throw new HttpError(404, "No buyer account found with that email.");
+      if (!(buyerIdInput || buyerEmail)) throw new HttpError(400, "A seller proposing a deal needs to say who the buyer is.");
+      const buyer = await findBuyer(db, { buyerId: buyerIdInput, buyerEmail });
+      if (!buyer) throw new HttpError(404, "No buyer found with those details.");
+      if (buyer.id === caller.id) throw new HttpError(400, "You can't propose a deal to yourself.");
       buyerId = buyer.id; buyerName = buyer.display_name; resolvedSellerId = caller.id; sellerName = caller.display_name;
       seedSellerAccepted = true; // the seller proposing it is implicitly agreeing to their own terms
     } else if (caller.role === "buyer") {
       if (!sellerId) throw new HttpError(400, "A buyer proposing a deal needs a sellerId.");
       const { data: seller } = await db.from("seller_profiles").select("user_id, business_name").eq("user_id", sellerId).single();
       if (!seller) throw new HttpError(404, "Seller not found.");
+      if (seller.user_id === caller.id) throw new HttpError(400, "You can't propose a deal to yourself.");
       buyerId = caller.id; buyerName = caller.display_name; resolvedSellerId = seller.user_id; sellerName = seller.business_name;
       seedBuyerAccepted = true;
     } else {
@@ -84,4 +101,4 @@ Deno.serve(async (req) => {
 
     return jsonResponse({ deal: { ...deal, buyer_name: buyerName, seller_name: sellerName } });
   } catch (e) { return errorResponse(e); }
-});
+}));

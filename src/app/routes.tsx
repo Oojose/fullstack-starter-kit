@@ -11,9 +11,11 @@ import { BuyerHomePage } from "@/features/buyer/HomePage";
 import { OrderDetailPage } from "@/features/orders/pages";
 import { BuyerOrdersPage, NewOrderRoute } from "@/features/buyer/OrdersHub";
 import { NearbyRequestsPage } from "@/features/broadcast/NearbyFeed";
+import { MyTransportersPage } from "@/features/transporters/MyTransportersPage";
 import { SellersListPage, SellerProfilePage } from "@/features/sellers/pages";
 import { AnalyticsPage } from "@/features/analytics/pages";
 import { InboxPage } from "@/features/inbox/pages";
+import { ProfileHubPage } from "@/features/profile/ProfileHubPage";
 import { SettingsPage } from "@/features/settings/pages";
 
 import { SellerHomePage } from "@/features/seller/HomePage";
@@ -126,6 +128,7 @@ export function AppRoutes() {
         <Route path="financing" element={<Navigate to="/buyer/wallet" replace />} />
         <Route path="wallet" element={<WalletPage />} />
         <Route path="analytics" element={<AnalyticsPage />} />
+        <Route path="me" element={<ProfileHubPage />} />
         <Route path="inbox" element={<InboxPage />} />
         <Route path="settings/:section?" element={<SettingsPage role="buyer" />} />
       </Route>
@@ -138,6 +141,7 @@ export function AppRoutes() {
         <Route path="sourcing/:requestId" element={<SourcingDetailPage />} />
         <Route path="home" element={<SellerHomePage />} />
         <Route path="requests" element={<Navigate to="/seller/orders?tab=requests" replace />} />
+        <Route path="transporters" element={<MyTransportersPage />} />
         <Route path="orders" element={<SellerOrdersPage />} />
         <Route path="orders/:orderId" element={<OrderDetailPage />} />
         <Route path="deals/new" element={<ProposeDealPage />} />
@@ -145,6 +149,7 @@ export function AppRoutes() {
         <Route path="payments" element={<Navigate to="/seller/wallet?tab=payments" replace />} />
         <Route path="wallet" element={<WalletPage />} />
         <Route path="analytics" element={<AnalyticsPage />} />
+        <Route path="me" element={<ProfileHubPage />} />
         <Route path="inbox" element={<InboxPage />} />
         <Route path="settings/:section?" element={<SettingsPage role="seller" />} />
       </Route>
@@ -167,6 +172,7 @@ export function AppRoutes() {
         <Route path="wallet" element={<WalletPage />} />
         <Route path="analytics" element={<AnalyticsPage />} />
         <Route path="notifications" element={<Navigate to="/transporter/settings/notifications" replace />} />
+        <Route path="me" element={<ProfileHubPage />} />
         <Route path="inbox" element={<InboxPage />} />
         <Route path="settings/:section?" element={<SettingsPage role="agent" />} />
       </Route>
@@ -180,9 +186,11 @@ export function AppRoutes() {
         <Route path="sourcing" element={<SourcingListPage />} />
         <Route path="sourcing/:requestId" element={<SourcingDetailPage />} />
         <Route path="nearby" element={<NearbyRequestsPage />} />
+        <Route path="transporters" element={<MyTransportersPage />} />
         <Route path="profile" element={<SourcerProfilePage />} />
         <Route path="wallet" element={<WalletPage />} />
         <Route path="analytics" element={<AnalyticsPage />} />
+        <Route path="me" element={<ProfileHubPage />} />
         <Route path="inbox" element={<InboxPage />} />
         <Route path="settings/:section?" element={<SettingsPage role="sourcer" />} />
       </Route>

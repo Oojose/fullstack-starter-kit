@@ -3,6 +3,11 @@ import { CORS_HEADERS } from "../_shared/cors.ts";
 import { evaluateWithdrawal, holderMatchesUser, PROVIDER_NOT_CONNECTED_MESSAGE } from "../_shared/withdrawal.ts";
 import { payoutsEnabled, payoutReference } from "../_shared/payout.ts";
 import { enforceRateLimit } from "../_shared/rateLimit.ts";
+import { checkSafeguards, parseLimits } from "../_shared/withdrawalSafeguards.ts";
+import { parseThresholds, payoutAlerts } from "../_shared/securityAlerts.ts";
+import { reportSecurityEvent } from "../_shared/securityEvents.ts";
+import { requireMfa } from "../_shared/mfaGuard.ts";
+import { parseWithdrawalRequirement } from "../_shared/mfa.ts";
 import { applyOutcome, holdTransfer, toRpc } from "../_shared/payoutEngine.ts";
 import { settleQuickly } from "../_shared/withdrawalSettle.ts";
 import { providerConfig, resolveAccount, createRecipient, initiateTransfer, ProviderError } from "../_shared/paymentProvider.ts";
@@ -23,7 +28,11 @@ Deno.serve(async (req) => {
     const { amountMinor, currency, payoutProfileId, idempotencyKey } = await req.json();
     if (!idempotencyKey) throw new HttpError(400, "idempotencyKey is required.");
     const db = serviceClient();
+    await requireMfa(req, db, userId, parseWithdrawalRequirement(Deno.env.get("MFA_WITHDRAWAL_POLICY")));   // anyone with two-step sign-in set up must have used it this session
     await enforceRateLimit(db, userId, "withdrawal", { limit: 5, windowMs: 3_600_000 }, "requesting withdrawals");
+    // A generated account (a transporter added by someone else) can't withdraw until the person has claimed it. Their only payout is the automatic one.
+    const { data: gen } = await db.from("agent_profiles").select("managed, claimed_at").eq("user_id", userId).maybeSingle();
+    if (gen?.managed && !gen.claimed_at) return jsonResponse({ ok: false, code: "claim_required", error: "Confirm your account first: open Settings → Payments and enter the last 4 digits of the account we pay you into." }, 403);
     // Money out needs the verification this country and role require (identity, payout account, business where relevant).
     const { data: cap } = await db.rpc("capability_check", { p_user: userId, p_capability: "withdraw" });
     if (!cap?.allowed) return jsonResponse({ ok: false, code: "verification_required", error: "Complete your verification before withdrawing.", missing: cap?.missing ?? [] }, 403);
@@ -46,9 +55,22 @@ Deno.serve(async (req) => {
     if (currency !== "NGN") throw new HttpError(400, "Only NGN withdrawals are supported right now.");
     if (!profile.bank_code) return jsonResponse({ ok: false, code: "bank_code_missing", error: "Choose your bank from the list on this payout account first." }, 409);
 
+    // Safeguards: a cooling-off period after the payout account changed, and a rolling 24-hour limit on money sent out.
+    const since = new Date(Date.now() - 86_400_000).toISOString();
+    const { data: recent } = await db.from("withdrawal_requests").select("amount_minor").eq("user_id", userId).eq("currency", currency).gte("requested_at", since).in("status", ["requested", "processing", "completed"]);
+    const refused = checkSafeguards({
+      amountMinor, nowMs: Date.now(), detailsChangedAtMs: new Date(profile.details_changed_at ?? profile.created_at).getTime(),
+      sentLast24hMinor: (recent ?? []).reduce((sum, r) => sum + Number(r.amount_minor), 0), limits: parseLimits((k) => Deno.env.get(k)),
+    });
+    if (refused) return jsonResponse({ ok: false, ...refused, error: refused.message }, 409);
+
     const { data: w, error: insErr } = await db.from("withdrawal_requests").insert({ user_id: userId, payout_profile_id: profile.id, amount_minor: amountMinor, currency, idempotency_key: idempotencyKey, status: "requested" }).select("id, user_id, amount_minor, currency, status").single();
     if (insErr || !w) throw new HttpError(500, "Couldn't record the withdrawal. Nothing was changed.");
     const reference = payoutReference(w.id);
+    // Unusual payout volume: tell the operators about a large single withdrawal, or a high total across the platform in the last hour.
+    const { data: hour } = await db.from("withdrawal_requests").select("amount_minor").gte("requested_at", new Date(Date.now() - 3_600_000).toISOString()).in("status", ["requested", "processing", "completed"]);
+    const hourTotalMinor = (hour ?? []).reduce((sum, r) => sum + Number(r.amount_minor), 0);
+    for (const type of payoutAlerts(amountMinor, hourTotalMinor, parseThresholds((k) => Deno.env.get(k)))) await reportSecurityEvent(type, { source: "request-withdrawal", amountMajor: amountMinor / 100, hourTotalMajor: hourTotalMinor / 100, currency });
     const fail = async (msg: string, code: string, status: "failed" | "rejected" = "failed") => {
       await applyOutcome(db, { ...w, status: "requested" }, "failed", msg).catch(() => {});             // release the hold (no-op if it was never posted)
       if (status === "rejected") await db.from("withdrawal_requests").update({ status: "rejected", failure_reason: msg }).eq("id", w.id);
@@ -68,6 +90,8 @@ Deno.serve(async (req) => {
       if (!recipient) { recipient = (await createRecipient(cfg, { name: resolved.accountName, accountNumber: profile.account_identifier, bankCode: profile.bank_code })).recipientCode; await db.from("payout_profiles").update({ recipient_code: recipient }).eq("id", profile.id); }
       // 6. send
       const t = await initiateTransfer(cfg, { amountMinor, recipientCode: recipient, reference, reason: "TES withdrawal" });
+      // Tell the owner as soon as money is on its way, so a withdrawal they did not make is noticed while it can still be stopped.
+      await db.from("notifications").insert({ user_id: userId, event_type: "payment_settled", title: "Withdrawal requested", body: `${(amountMinor / 100).toLocaleString("en-NG")} ${currency} to the account ending ${String(profile.account_identifier).slice(-4)}. If you did not do this, change your password and contact support now.` }).then(() => {}, () => {});
       if (t.status === "otp") {
         // The transfer EXISTS at the provider, waiting for approval. Releasing the hold here could let it be approved later and pay out twice,
         // so the money stays reserved and the withdrawal stays "processing" (never "completed"). reconcile-withdrawals / the payout webhook resolve it;

@@ -44,6 +44,7 @@ Paystack **account** requirements (not keys): business approved for wallets/escr
 | Video/voice calls | `DAILY_API_KEY`, `DAILY_DOMAIN`, `DAILY_BASE_URL` | Daily.co |
 | WhatsApp | `ENABLE_WHATSAPP=true`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_BUSINESS_NUMBER`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_API_VERSION`, `WHATSAPP_TEMPLATE_NAME`, `WHATSAPP_TEMPLATE_LANGUAGE`; browser: `VITE_ENABLE_WHATSAPP=true` | Meta WhatsApp Business Cloud API; webhook → `…/functions/v1/ingest-whatsapp-webhook` |
 | Telegram | `ENABLE_TELEGRAM=true`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`; browser: `VITE_ENABLE_TELEGRAM=true` | BotFather; webhook → `…/functions/v1/ingest-telegram-webhook` with the secret token |
+| Receipt email | `RESEND_API_KEY` (or `BREVO_API_KEY`), `EMAIL_FROM` (an address on a domain verified with the provider), optional `EMAIL_FROM_NAME`, `PUBLIC_APP_URL` | Resend or Brevo free tier. Without it receipts are still issued and shown under Wallet → Receipts; they are simply not emailed. Retries run from `deliver-notifications` |
 | TON | `VITE_ENABLE_TON` | leave unset |
 
 ## F. Not keys, but production will not work without them
@@ -51,3 +52,33 @@ Paystack **account** requirements (not keys): business approved for wallets/escr
 * Extensions `pg_cron` and `pg_net` enabled (Database → Extensions) for the schedules.
 * An admin account: set `profiles.is_platform_admin = true` for your own user in the SQL editor (one-time; there is deliberately no sign-up path to it).
 * A domain with HTTPS, and a monitoring owner for `select payment_ops_overview();`.
+
+## G. Sign-in providers (Supabase dashboard, not env vars)
+- **Phone sign-up/sign-in:** Authentication → Providers → Phone: enable and add Twilio (Account SID, Auth Token, Messaging Service SID). Without it the phone option fails with a clear message.
+- **Auth emails** (confirm, reset): Authentication → SMTP: use the same Resend or Brevo sender domain as receipts.
+
+## H. Push, SMS and email alerts
+| Feature | Where | Value |
+|---|---|---|
+| Web push | Edge secrets: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (`mailto:you@yourdomain`); browser build: `VITE_VAPID_PUBLIC_KEY` (the same public key) | Generate once with `npx web-push generate-vapid-keys`. Never change them later: every subscribed device would stop receiving alerts. |
+| SMS alerts | Edge secrets: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_MESSAGING_SERVICE_SID` (preferred) or `TWILIO_FROM` | Nigerian networks need a registered sender ID; set it up in Twilio before turning SMS on. Each SMS costs money, so it is off by default per person. |
+| Email alerts | Same as receipt email (section E) | `RESEND_API_KEY` or `BREVO_API_KEY`, `EMAIL_FROM`, `PUBLIC_APP_URL` |
+Without a provider the delivery fails with a plain reason in `notification_deliveries.last_error`; nothing pretends to send.
+
+
+## I. Security controls (all optional settings; the defaults are the safe ones)
+| Setting | Default | What it does |
+|---|---|---|
+| `MFA_ADMIN_POLICY` | `always` | Admins must have passed two-step sign-in this session before deciding disputes. `off` switches it off (not recommended). |
+| `MFA_WITHDRAWAL_POLICY` | `enrolled` | Anyone who has set up two-step sign-in must use it to withdraw. `all` makes it compulsory for everyone; `off` disables. |
+| `WITHDRAWAL_COOLING_OFF_HOURS` | `24` | Wait after a payout account is added or changed before money can go to it. |
+| `WITHDRAWAL_DAILY_LIMIT_MINOR` | `500000000` (₦5,000,000) | Most a person can withdraw in a rolling 24 hours, in kobo. |
+| `ALERT_WEBHOOK_URL` | unset | Slack or Discord incoming-webhook URL. Without it events are still recorded in `security_events`, just not pushed to a channel. |
+| `ALERT_LARGE_WITHDRAWAL_MINOR` | `200000000` (₦2,000,000) | A single withdrawal at or above this raises an alert. |
+| `ALERT_PAYOUT_HOURLY_MINOR` | `5000000000` (₦50,000,000) | Total withdrawals across the platform in one hour at or above this raises a critical alert. |
+
+Supabase dashboard: Authentication → Multi-Factor → make sure TOTP is enabled. Turn on CAPTCHA and keep the built-in sign-in rate limits on.
+**Failed sign-ins:** TES now records wrong passwords for real accounts and alerts on a burst (5 in 10 minutes on one account). To switch it on: apply `20261106140000_failed_sign_in_alerts.sql`, deploy `check-failed-sign-ins`, schedule it (line in `DEPLOY_AND_UNBLOCK.md`), and in the Supabase dashboard go to Authentication → Hooks → Password verification attempt → choose the Postgres function `hook_password_verification_attempt` (a paid-plan Auth feature; without it nothing is recorded). Attempts for an email with no account are not recorded; keep Auth's rate limits and CAPTCHA on for those.
+**Admin actions in the database:** `20261106130000_admin_actions_need_second_step.sql` makes every admin and staff policy and function require a session that passed two-step sign-in. An administrator must therefore have set it up (Settings → Security) before the back office works. Emergency switch for the owner only: `alter database postgres set app.admin_mfa = 'off';` (undo with `reset app.admin_mfa`).
+**Error tracking (Sentry or similar):** needs the SDK installed (`@sentry/react` for the app, the Deno SDK for functions) and a DSN, which I could not do without registry access. Add it where `src/lib/error-capture.ts` records errors and in `errorResponse` in `supabase/functions/_shared/client.ts`; do not send request bodies or tokens.
+**Cross-user access test:** create two ordinary test accounts on a branch and run `RLS_TEST_URL=… RLS_TEST_ANON_KEY=… RLS_USER_A_EMAIL=… RLS_USER_A_PASSWORD=… RLS_USER_B_EMAIL=… RLS_USER_B_PASSWORD=… npx vitest run src/test/rls.integration.test.ts`. It is skipped when these are not set.

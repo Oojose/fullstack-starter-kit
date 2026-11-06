@@ -5,6 +5,7 @@ import type { Role } from "@/types/domain";
 import type { SourcingStatus } from "@/lib/sourcing";
 import type { VerificationStatus, SourcerProfileInput } from "@/lib/governance";
 import type { EvidenceItem, VerificationOutcome, ClientAck } from "@/lib/collaboration";
+import type { SeenBy } from "@/lib/seenBy";
 
 export interface SourcerProfileRec {
   userId: string; displayName: string; categories: string[]; offerings?: string[]; languages: string[]; handling: string[]; isAvailable: boolean;
@@ -25,7 +26,7 @@ export interface SourcingRequestRec {
 
 export interface SourcingVerificationRec { id: string; requestId: string; sourcerId: string; targetItem: string; evidence: EvidenceItem[]; notes: string; outcome: VerificationOutcome; clientAck: ClientAck | "pending"; clientNote: string | null; createdAt: string; acknowledgedAt: string | null }
 
-export interface SourcingMessageRec { id: string; requestId: string; senderId: string; senderName: string; body: string; createdAt: string }
+export interface SourcingMessageRec { id: string; requestId: string; senderId: string; senderName: string; body: string; createdAt: string; seenBy: SeenBy[] }
 
 export interface ExternalSellerRec { id: string; sourcerId: string; name: string; marketId: string | null; location: string | null; phone: string | null }
 

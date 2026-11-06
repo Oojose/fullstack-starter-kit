@@ -1,0 +1,37 @@
+[
+  {
+    "capability": "source",
+    "source": "tes-final.zip",
+    "outcome": "copy unchanged",
+    "status": "in_progress",
+    "next_action": "Copy source excluding credentials and managed files"
+  },
+  {
+    "capability": "database",
+    "source": "existing connected Supabase",
+    "outcome": "preserve and apply supplied updates",
+    "status": "pending",
+    "next_action": "Apply pending SQL through migration tool"
+  },
+  {
+    "capability": "edge_functions",
+    "source": "tes-final.zip",
+    "outcome": "deploy to existing Supabase",
+    "status": "pending",
+    "next_action": "Deploy all included functions"
+  },
+  {
+    "capability": "records",
+    "source": "archive",
+    "outcome": "preserve existing database records",
+    "status": "no_export",
+    "next_action": "No record export included; retain existing data"
+  },
+  {
+    "capability": "verification",
+    "source": "user request",
+    "outcome": "deferred",
+    "status": "not_run",
+    "next_action": "User requested no audits or tests"
+  }
+]

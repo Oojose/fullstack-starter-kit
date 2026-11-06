@@ -3,6 +3,7 @@ import { CORS_HEADERS } from "../_shared/cors.ts";
 import { transitionSourcing } from "../_shared/sourcingEngine.ts";
 import { allocateSourcingRefund } from "../_shared/sourcingSettlement.ts";
 import { purchaseEvidenceProblem, evidenceFileProblem, type EvidenceItem } from "../_shared/collaboration.ts";
+import { issueSourcingRefundReceipts } from "../_shared/receipts.ts";
 
 /**
  * The SOURCER moves a funded request along: start buying -> record what they actually paid -> arrange delivery -> in transit ->
@@ -58,6 +59,7 @@ Deno.serve(async (req) => {
         if (error) throw new HttpError(409, "The refund could not be posted; nothing was changed. Try again.");
       }
       await transitionSourcing(db, r, "REFUNDED", null, "Procurement failed — full refund.");
+      await issueSourcingRefundReceipts(db, r, Number(r.escrow_minor ?? 0), 0, Number(r.escrow_minor ?? 0));
       await db.from("notifications").insert({ user_id: r.client_id, event_type: "order_status_change", title: "Your sourcing request was refunded", body: `${r.product_type}: the goods couldn't be bought, so your full payment is back in your wallet. Reason: ${b.reason}` });
       return jsonResponse({ ok: true, status: "REFUNDED" });
     }

@@ -1,42 +1,36 @@
-import { serviceClient, jsonResponse, errorResponse, HttpError } from "../_shared/client.ts";
+import { serviceClient, jsonResponse, errorResponse, requireServiceRole } from "../_shared/client.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
-import { telegramConfig, whatsappConfig, sendTelegram, sendWhatsApp, retryDelayMs, MAX_ATTEMPTS } from "../_shared/channelProviders.ts";
+import { emailPendingReceipts } from "../_shared/receipts.ts";
+import { retryDelayMs, MAX_ATTEMPTS } from "../_shared/channelProviders.ts";
+import { KEEP_FOR_MS } from "../_shared/idempotencyRules.ts";
+import { deliverOnChannel, DELIVERY_CHANNELS, type DeliveryChannel } from "../_shared/deliveryChannels.ts";
 
 /**
- * Scheduled worker (every minute; service-role key only — see supabase/README.md). Sends queued WhatsApp / Telegram deliveries.
+ * Scheduled worker (every minute; service-role key only — see supabase/README.md). Sends queued deliveries on every channel (WhatsApp, Telegram, push, SMS, email — see
+ * _shared/deliveryChannels.ts) retries any receipt emails that have not gone out yet, and prunes old idempotency keys.
  * A delivery is claimed by bumping attempt_count only while it is still `queued` and due, so two overlapping runs never send twice.
- * Permanent failures stop immediately (and disconnect the channel when the user blocked us / the number can't receive messages);
- * transient ones retry with back-off up to MAX_ATTEMPTS. An unconfigured provider fails the delivery honestly rather than "sending".
+ * Permanent failures stop immediately; transient ones retry with back-off up to MAX_ATTEMPTS. An unconfigured provider fails the delivery honestly rather than "sending".
  */
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   try {
-    const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-    if (!key || req.headers.get("Authorization") !== `Bearer ${key}`) throw new HttpError(401, "This job can only be run by the scheduler.");
+    requireServiceRole(req, "This job");   // scheduler only
     const db = serviceClient();
-    const tg = telegramConfig(), wa = whatsappConfig();
     const now = new Date();
-    const { data: due } = await db.from("notification_deliveries").select("id, channel, attempt_count, notification_id").eq("status", "queued").lte("next_attempt_at", now.toISOString()).order("next_attempt_at").limit(50);
+    const { data: due } = await db.from("notification_deliveries").select("id, channel, attempt_count, notification_id").eq("status", "queued").in("channel", [...DELIVERY_CHANNELS]).lte("next_attempt_at", now.toISOString()).order("next_attempt_at").limit(50);
     let sent = 0, failed = 0, retried = 0, skipped = 0;
     for (const d of due ?? []) {
-      if (d.channel !== "telegram" && d.channel !== "whatsapp") continue;
       const { data: claimed } = await db.from("notification_deliveries").update({ attempt_count: d.attempt_count + 1 }).eq("id", d.id).eq("status", "queued").eq("attempt_count", d.attempt_count).select("id").maybeSingle();
       if (!claimed) { skipped++; continue; }
-      const { data: n } = await db.from("notifications").select("user_id, title, body").eq("id", d.notification_id).single();
-      const { data: conn } = n ? await db.from("channel_connections").select("id, external_chat_id, phone_number, status").eq("user_id", n.user_id).eq("channel", d.channel).maybeSingle() : { data: null };
-      const fail = async (reason: string, permanent: boolean, disconnect = false) => {
-        const attempts = d.attempt_count + 1;
-        if (permanent || attempts >= MAX_ATTEMPTS) { await db.from("notification_deliveries").update({ status: "failed", last_error: reason }).eq("id", d.id); failed++; }
-        else { await db.from("notification_deliveries").update({ last_error: reason, next_attempt_at: new Date(now.getTime() + retryDelayMs(attempts)).toISOString() }).eq("id", d.id); retried++; }
-        if (disconnect && conn) await db.from("channel_connections").update({ status: "disconnected", disconnected_at: now.toISOString() }).eq("id", conn.id);
-      };
-      if (!n || !conn || conn.status !== "connected") { await fail("The channel is no longer connected.", true); continue; }
-      const cfgOk = d.channel === "telegram" ? Boolean(tg) : Boolean(wa);
-      if (!cfgOk) { await fail(`${d.channel} delivery isn't configured on this server.`, true); continue; }
-      const r = d.channel === "telegram" ? await sendTelegram(tg!, String(conn.external_chat_id ?? ""), n.title, n.body) : await sendWhatsApp(wa!, conn.phone_number, n.title, n.body);
-      if (r.ok) { await db.from("notification_deliveries").update({ status: "sent", provider_message_id: r.providerMessageId, sent_at: now.toISOString(), last_error: null }).eq("id", d.id); sent++; }
-      else await fail(r.reason, r.permanent, r.disconnect);
+      const { data: n } = await db.from("notifications").select("id, user_id, event_type, title, body, related_order_id, related_deal_id").eq("id", d.notification_id).single();
+      const r = n ? await deliverOnChannel(db, d.channel as DeliveryChannel, n) : { ok: false as const, permanent: true, disconnect: false, reason: "The notification no longer exists." };
+      if (r.ok) { await db.from("notification_deliveries").update({ status: "sent", provider_message_id: r.providerMessageId, sent_at: now.toISOString(), last_error: null }).eq("id", d.id); sent++; continue; }
+      const attempts = d.attempt_count + 1;
+      if (r.permanent || attempts >= MAX_ATTEMPTS) { await db.from("notification_deliveries").update({ status: "failed", last_error: r.reason }).eq("id", d.id); failed++; }
+      else { await db.from("notification_deliveries").update({ last_error: r.reason, next_attempt_at: new Date(now.getTime() + retryDelayMs(attempts)).toISOString() }).eq("id", d.id); retried++; }
     }
-    return jsonResponse({ ok: true, sent, failed, retried, skipped });
+    await db.from("idempotency_keys").delete().lt("created_at", new Date(now.getTime() - KEEP_FOR_MS).toISOString());   // housekeeping: saved answers older than 48 h
+    const receipts = await emailPendingReceipts(db);   // retry sweep: receipts whose first email attempt failed
+    return jsonResponse({ ok: true, sent, failed, retried, skipped, receipts });
   } catch (e) { return errorResponse(e); }
 });

@@ -2,6 +2,7 @@ import { allocateContract } from "@/lib/contract";
 import { allocateSourcing } from "@/lib/sourcing";
 import { toMinor } from "@/lib/settlement";
 import { isInspectionActive } from "@/lib/contract";
+import { DEFAULT_SERVICE_CHARGE_PCT } from "@/shared/fees";
 import type { Order } from "@/types/domain";
 
 /**
@@ -34,12 +35,14 @@ export function orderStage(o: Pick<Order, "status" | "receiptConfirmedAt" | "ins
 export function orderBreakdown(o: Order): Breakdown | null {
   if (o.deliveryFee == null) return null;
   const a = allocateContract({
-    dealValueMinor: toMinor(o.total), deliveryFeeMinor: toMinor(o.deliveryFee), feePayer: o.feePayer ?? "seller_pays", platformBps: Math.round((o.platformCommissionPct ?? 5) * 100),
+    dealValueMinor: toMinor(o.total), deliveryFeeMinor: toMinor(o.deliveryFee), feePayer: o.feePayer ?? "seller_pays", platformBps: Math.round((o.platformCommissionPct ?? DEFAULT_SERVICE_CHARGE_PCT) * 100),
     dealAgentBps: Math.round((o.dealCommissionPct ?? 0) * 100), hasDealAgent: Boolean(o.dealAgentId), hasDeliveryAgent: Boolean(o.agentId),
   });
   const LABEL: Record<string, string> = { seller: "Seller", delivery_agent: "Delivery agent", deal_agent: "Deal agent", platform: "TES fee" };
   const lines: BreakdownLine[] = a.lines.filter((l) => l.amountMinor > 0 || l.role === "seller").map((l) => ({ key: l.role, label: LABEL[l.role] ?? l.role, amountMinor: l.amountMinor }));
   if (!o.agentId && o.deliveryFee > 0 && !lines.some((l) => l.key === "delivery_agent")) lines.splice(1, 0, { key: "delivery_agent", label: "Delivery agent", amountMinor: 0, note: "Assigned when an agent accepts" });
+  // A free first deal has no platform line (it is zero), so say so instead of leaving the charge unexplained.
+  if (o.feeWaiver === "first_deal" && !lines.some((l) => l.key === "platform")) lines.push({ key: "platform", label: "TES service charge", amountMinor: 0, note: "Free: this was the seller's first deal" });
   return { totalMinor: a.escrowMinor, lines, refundableMinor: null };
 }
 

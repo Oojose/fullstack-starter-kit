@@ -6,7 +6,7 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { Skeleton } from "@/components/ui/Skeleton";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { notificationsRepository, type AppNotification } from "@/lib/repositories";
 import { useRealtimeNotifications } from "@/lib/realtime/hooks";
@@ -30,7 +30,7 @@ export function InboxPage() {
   const markOne = useMutation({ mutationFn: (id: string) => notificationsRepository.markRead(id), onSuccess: refresh });
   const markAll = useMutation({ mutationFn: (ids: string[]) => notificationsRepository.markAllRead(ids), onSuccess: refresh });
 
-  if (isLoading) return <div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-16" />)}</div>;
+  if (isLoading) return <SkeletonRows />;
   if (isError) return <ErrorState message="Inbox couldn't load." onRetry={() => refetch()} />;
 
   const unread = (data ?? []).filter((n) => !n.readAt);

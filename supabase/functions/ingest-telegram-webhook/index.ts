@@ -1,18 +1,19 @@
-import { serviceClient, jsonResponse, errorResponse, HttpError } from "../_shared/client.ts";
+import { serviceClient, jsonResponse, errorResponse, HttpError, timingSafeEqual } from "../_shared/client.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
+import { reportSecurityEvent } from "../_shared/securityEvents.ts";
 
 /** Same idempotent shape as the WhatsApp ingester. Telegram verifies via a secret path token
  *  (X-Telegram-Bot-Api-Secret-Token) rather than a body signature. */
 function verifyTelegramSecret(req: Request): boolean {
   const expected = Deno.env.get("TELEGRAM_WEBHOOK_SECRET");
   if (!expected) return false;
-  return req.headers.get("x-telegram-bot-api-secret-token") === expected;
+  return timingSafeEqual(expected, req.headers.get("x-telegram-bot-api-secret-token") ?? "");
 }
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   try {
-    if (!verifyTelegramSecret(req)) throw new HttpError(401, "Invalid webhook secret.");
+    if (!verifyTelegramSecret(req)) { await reportSecurityEvent("webhook_signature_failed", { source: "ingest-telegram-webhook", reason: "invalid secret" }); throw new HttpError(401, "Invalid webhook secret."); }
     const update = await req.json();
     const message = update.message;
     if (!message) return jsonResponse({ ok: true, note: "No message in update — ignored." });
