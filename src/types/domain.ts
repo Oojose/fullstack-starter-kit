@@ -52,6 +52,8 @@ export const OrderSchema = z.object({
   termsAcceptedAt: z.string().nullable().optional(),
   dealAgentId: z.string().nullable().optional(),
   platformCommissionPct: z.number().optional(),
+  // Set by the database when this was the seller's first deal: no TES service charge (migration 20261103090000)
+  feeWaiver: z.enum(["first_deal"]).nullable().optional(),
   // Contract terms (spec §3-§12): inspection is OFF unless BOTH sides agreed before funding
   inspectionBuyerAgreedAt: z.string().nullable().optional(),
   inspectionSellerAgreedAt: z.string().nullable().optional(),
@@ -182,10 +184,10 @@ export const DeliveryOfferSchema = z.object({
 export type DeliveryOffer = z.infer<typeof DeliveryOfferSchema>;
 
 /** Notification routing preference — where an agent (or any role) wants alerts to land. */
-export const NotificationChannel = z.enum(["in_app", "whatsapp", "telegram", "email"]);
+export const NotificationChannel = z.enum(["in_app", "push", "whatsapp", "telegram", "sms", "email"]);
 export type NotificationChannel = z.infer<typeof NotificationChannel>;
 
 export const NotificationEventType = z.enum([
-  "new_lead", "order_status_change", "payment_settled", "delivery_exception", "dispute_opened", "message_from_counterparty",
+  "new_lead", "order_status_change", "payment_settled", "delivery_exception", "dispute_opened", "message_from_counterparty", "broadcast_new",
 ]);
 export type NotificationEventType = z.infer<typeof NotificationEventType>;

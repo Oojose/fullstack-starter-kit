@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { MessageCircle, Send as TelegramIcon, Smartphone, MonitorSmartphone } from "lucide-react";
+import { useEffect, useState } from "react";
+import { MessageCircle, Send as TelegramIcon, Smartphone, MonitorSmartphone, Clock } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { InAppNotice } from "@/components/ui/InAppNotice";
 import { Button } from "@/components/ui/Button";
@@ -8,6 +8,10 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { conversationsRepository, messagesRepository } from "@/lib/repositories";
 import { pushToast } from "@/lib/toast-store";
 import { useRealtimeMessages } from "@/lib/realtime/hooks";
+import { useRole } from "@/app/RoleContext";
+import { MessageTicks } from "@/components/ui/MessageTicks";
+import { tickState } from "@/lib/ticks";
+import { usePendingMessages, useQueuedSend } from "@/lib/useOutbox";
 
 const CHANNEL_ICON = { in_app: MonitorSmartphone, whatsapp: MessageCircle, telegram: TelegramIcon, email: Smartphone, system: MonitorSmartphone } as const;
 const CHANNEL_LABEL = { in_app: "TES", whatsapp: "WhatsApp", telegram: "Telegram", email: "Email", system: "System" } as const;
@@ -25,6 +29,7 @@ type Props = { orderId: string; dealId?: never } | { dealId: string; orderId?: n
 
 export function CommunicationTimeline(props: Props) {
   const qc = useQueryClient();
+  const { userId } = useRole();
   const [draft, setDraft] = useState("");
   const scopeKey = props.orderId ? ["order", props.orderId] : ["deal", props.dealId];
 
@@ -38,9 +43,21 @@ export function CommunicationTimeline(props: Props) {
   });
   useRealtimeMessages(conversation?.id);
 
+  // Looking at the conversation = reading it. Runs again when something new arrives while it is open, and when the tab becomes visible again.
+  const unreadForMe = (messages ?? []).some((m) => m.senderId !== userId && m.sender !== "System" && !m.readAt);
+  useEffect(() => {
+    if (!conversation || !unreadForMe) return;
+    const markIfVisible = () => { if (document.visibilityState === "visible") messagesRepository.markRead(conversation.id).catch(() => { /* ticks are a courtesy */ }); };
+    markIfVisible();
+    document.addEventListener("visibilitychange", markIfVisible);
+    return () => document.removeEventListener("visibilitychange", markIfVisible);
+  }, [conversation?.id, unreadForMe]);
+
+  const queuedSend = useQueuedSend("order-message", conversation?.id);
+  const pending = usePendingMessages("order-message", conversation?.id);
   const send = useMutation({
-    mutationFn: () => messagesRepository.send(conversation!.id, draft),
-    onSuccess: () => { setDraft(""); qc.invalidateQueries({ queryKey: ["messages", conversation?.id] }); },
+    mutationFn: () => queuedSend(draft),
+    onSuccess: (result) => { setDraft(""); qc.invalidateQueries({ queryKey: ["messages", conversation?.id] }); if (result === "queued") pushToast("info", "No signal. Your message will be sent when you're back online."); },
     onError: (e: Error) => pushToast("error", e.message),
   });
 
@@ -64,14 +81,23 @@ export function CommunicationTimeline(props: Props) {
                   <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-body" />
                   <div>
                     <p className="text-[12.5px] font-medium">{m.sender} <span className="font-normal text-body">· {CHANNEL_LABEL[m.channel]} · {formatTime(m.createdAt)}</span></p>
-                    <p className="text-[13.5px]">{m.body}</p>
+                    <p className="text-[13.5px]">{m.body} <MessageTicks state={tickState({ sentByMe: !!userId && m.senderId === userId, deliveredAt: m.deliveredAt, readAt: m.readAt, failedAt: m.failedAt })} /></p>
                   </div>
                 </div>
               )}
             </div>
           );
         })}
-        {(!messages || messages.length === 0) && <p className="text-[13px] text-body">No messages yet.</p>}
+        {pending.items.map((p) => (
+          <div key={p.id} className="flex items-start gap-2 opacity-80" role="status">
+            <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-body" aria-hidden />
+            <div>
+              <p className="text-[12.5px] font-medium">You <span className="font-normal text-body">· Waiting to send</span> <button type="button" onClick={() => pending.cancel(p.id)} className="ml-1 font-normal text-primary hover:underline">Cancel</button></p>
+              <p className="text-[13.5px]">{p.body}</p>
+            </div>
+          </div>
+        ))}
+        {(!messages || messages.length === 0) && pending.items.length === 0 && <p className="text-[13px] text-body">No messages yet.</p>}
       </div>
       <div className="flex gap-2 border-t border-border pt-3">
         <input

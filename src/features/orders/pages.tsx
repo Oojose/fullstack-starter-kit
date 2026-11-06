@@ -2,18 +2,21 @@ import { nextStep, needsMyAction, isOpen, type Viewer } from "@/features/home/ne
 import type { Order } from "@/types/domain";
 import { DISPUTE_CATEGORIES } from "@/types/trust";
 import { TrackingPanel } from "@/features/trust/TrackingPanel";
+import { OrderProgress } from "@/components/ui/OrderProgress";
 import { useParams, Link, useNavigate } from "@/lib/router-compat";
 import { useEffect, useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, useInfiniteQuery } from "@tanstack/react-query";
 import { ShoppingCart } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { StatusBadge, type StatusTone } from "@/components/ui/StatusBadge";
-import { Skeleton } from "@/components/ui/Skeleton";
+import { Skeleton, SkeletonRows } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Button } from "@/components/ui/Button";
 import { ordersRepository } from "@/lib/repositories";
 import { money } from "@/lib/format";
+import { useEndOfList } from "@/lib/useEndOfList";
+import type { Cursor } from "@/lib/pageCursor";
 import { useRole } from "@/app/RoleContext";
 import { pushToast } from "@/lib/toast-store";
 import { CommunicationTimeline } from "@/features/communication/CommunicationTimeline";
@@ -24,6 +27,8 @@ import { feeShareStatus } from "@/lib/contract";
 import { MoneyBreakdown } from "@/components/ui/MoneyBreakdown";
 import { orderBreakdown, orderStage } from "@/lib/breakdown";
 import { AgreeAgentPanel, ChooseAgentPanel } from "@/features/orders/DeliveryAssignmentPanels";
+import { TransporterPayoutPanel } from "@/features/transporters/TransporterPayoutPanel";
+import { transportersRepository } from "@/lib/repositories";
 import { toMinor } from "@/lib/settlement";
 import { CallLogger } from "@/features/communication/CallLogger";
 import { DisputeThread } from "@/features/orders/DisputeThread";
@@ -45,7 +50,13 @@ const STATUS_TONE: Record<OrderStatus, StatusTone> = {
 export function OrdersListPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { role } = useRole();
   const navigate = useNavigate();
-  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["orders", role], queryFn: () => (role === "seller" ? ordersRepository.listForSeller() : ordersRepository.listForBuyer()) });
+  const pages = useInfiniteQuery({
+    queryKey: ["orders", "pages", role], initialPageParam: null as Cursor | null,
+    queryFn: ({ pageParam }) => ordersRepository.listPage(pageParam),
+    getNextPageParam: (last) => last.next,
+  });
+  const { isLoading, isError, refetch, hasNextPage, isFetchingNextPage, fetchNextPage } = pages;
+  const data = pages.data?.pages.flatMap((p) => p.rows);
   useRealtimeOrders();
   const [query, setQuery] = useState("");
   const viewer: Viewer = role === "seller" ? "seller" : role === "agent" ? "agent" : "buyer";
@@ -60,13 +71,19 @@ export function OrdersListPage({ embedded = false }: { embedded?: boolean } = {}
     return true;
   });
 
+  // Orders arrive 50 at a time, the next batch starting before the reader reaches the end. A search or a filter must look at every order, so while one is active the rest are fetched too.
+  const filtering = query.trim() !== "" || bucket !== "all";
+  const more = !!hasNextPage && !isFetchingNextPage;
+  useEffect(() => { if (filtering && more) fetchNextPage(); }, [filtering, more, fetchNextPage, data?.length]);
+  const sentinelRef = useEndOfList(() => fetchNextPage(), more && !filtering);
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         {embedded ? <span /> : <h1>Orders</h1>}
         {role === "buyer" && <Link to="/buyer/orders/new"><Button>+ New order</Button></Link>}
       </div>
-      {isLoading && <div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-16" />)}</div>}
+      {isLoading && <SkeletonRows />}
       {isError && <ErrorState message="Orders couldn't load. Nothing has changed on any order." onRetry={() => refetch()} />}
       {data && data.length === 0 && (
         <EmptyState icon={ShoppingCart} title="No orders yet" description="Orders you create or receive will show up here."
@@ -108,6 +125,7 @@ export function OrdersListPage({ embedded = false }: { embedded?: boolean } = {}
               ))}
             </tbody>
           </table>
+          {(hasNextPage || isFetchingNextPage) && <div ref={sentinelRef} className="py-3 text-center text-[12.5px] text-body" role="status">{isFetchingNextPage ? "Loading more…" : ""}</div>}
         </div>
       )}
     </div>
@@ -197,6 +215,9 @@ export function OrderDetailPage() {
   const qc = useQueryClient();
   const [disputing, setDisputing] = useState(false);
   const { data, isLoading } = useQuery({ queryKey: ["order", orderId], queryFn: () => ordersRepository.get(orderId!) });
+  const hasTransporter = Boolean(data?.agentId || data?.selectedDeliveryAgentId);
+  const payoutInfo = useQuery({ queryKey: ["order-payout", orderId], queryFn: () => transportersRepository.payoutInfo(orderId!), enabled: (role === "buyer" || role === "seller") && hasTransporter });
+  const offAppTransporter = Boolean(payoutInfo.data?.canEnterPayout);   // generated account: they can't enter the buyer's code, so the seller records the delivery
 
   const advance = useMutation({
     // Route to the right command based on the order's current status (SHIPPED -> SHIPPED is not a valid transition).
@@ -215,7 +236,7 @@ export function OrderDetailPage() {
   const buyerCanAct = role === "buyer" && data.status === "DELIVERED_PENDING_REVIEW";
   const feeUnpaid = feeShareStatus({ feeMinor: toMinor(data.deliveryFee ?? 0), payer: data.feePayer ?? "seller_pays", paidAt: data.feeSharePaidAt ?? null }).status === "unpaid";
   // With an assigned transporter, the AGENT records the handover (with the buyer's code); the seller only self-delivers when no agent is assigned.
-  const sellerCanAdvance = role === "seller" && (data.status === "IN_FULFILLMENT" || (data.status === "SHIPPED" && !data.agentId));
+  const sellerCanAdvance = role === "seller" && (data.status === "IN_FULFILLMENT" || (data.status === "SHIPPED" && (!data.agentId || offAppTransporter)));
   const preFunding = data.status === "SUBMITTED" || data.status === "APPROVED";
   const isParty = role === "buyer" || role === "seller";
   const awaitingTerms = role === "buyer" && data.status === "SUBMITTED" && !data.termsAcceptedAt;
@@ -246,6 +267,8 @@ export function OrderDetailPage() {
         )}
       </Card>
 
+      {(isParty || role === "agent") && data.status !== "DRAFT" && <OrderProgress status={data.status} termsAcceptedAt={data.termsAcceptedAt} viewer={role as "buyer" | "seller" | "agent"} />}
+
       {isParty && preFunding && <InspectionAgreementCard order={data} role={role as "buyer" | "seller"} />}
       {(isParty || role === "agent") && data.status !== "REJECTED" && data.status !== "CANCELLED" && <MoneyBreakdown breakdown={orderBreakdown(data)} stage={orderStage(data)} currency={data.currency} />}
       {isParty && !preFunding && data.status !== "REJECTED" && data.status !== "CANCELLED" && <ContractClause order={data} />}
@@ -258,8 +281,9 @@ export function OrderDetailPage() {
 
       {role === "buyer" && data.status === "FUNDED" && data.deliverySelectionMode === "buyer_seller_agree" && data.selectedDeliveryAgentId && !data.deliveryAgentAgreedByBuyer && <AgreeAgentPanel order={data} />}
       {role === "seller" && data.status === "FUNDED" && !data.agentId && <ChooseAgentPanel order={data} />}
+      {isParty && hasTransporter && !["REJECTED", "CANCELLED", "REFUNDED"].includes(data.status) && <TransporterPayoutPanel orderId={data.id} />}
       {isParty && <FeeShareControl order={data} role={role as "buyer" | "seller"} />}
-      {role === "buyer" && data.status === "SHIPPED" && <HandoverCodeCard order={data} />}
+      {role === "buyer" && data.status === "SHIPPED" && !offAppTransporter && <HandoverCodeCard order={data} />}
       {role === "agent" && data.status === "SHIPPED" && data.agentId === userId && <><DeliveryRequirements order={data} /><HandoverForm order={data} /></>}
       {role === "agent" && data.agentId === userId && ["IN_FULFILLMENT", "SHIPPED"].includes(data.status) && <CheckInControl orderId={data.id} />}
 
@@ -277,12 +301,13 @@ export function OrderDetailPage() {
       {sellerCanAdvance && (
         <div className="space-y-1.5">
           <Button variant="secondary" loading={advance.isPending} disabled={data.status === "IN_FULFILLMENT" && feeUnpaid} onClick={() => advance.mutate()}>
-            {data.status === "IN_FULFILLMENT" ? "Mark shipped" : "Mark delivered (self-delivery)"}
+            {data.status === "IN_FULFILLMENT" ? "Mark shipped" : offAppTransporter ? "Mark delivered (by your transporter)" : "Mark delivered (self-delivery)"}
           </Button>
           {data.status === "IN_FULFILLMENT" && feeUnpaid && <p className="text-[12.5px] text-body">Waiting for the buyer's delivery fee share before you can ship.</p>}
         </div>
       )}
-      {role === "seller" && data.status === "SHIPPED" && data.agentId && <p className="text-[13px] text-body">Shipped. The transporter will record the handover with the buyer's code.</p>}
+      {role === "seller" && data.status === "SHIPPED" && data.agentId && !offAppTransporter && <p className="text-[13px] text-body">Shipped. The transporter will record the handover with the buyer's code.</p>}
+      {role === "seller" && data.status === "SHIPPED" && offAppTransporter && <p className="text-[13px] text-body">Shipped. Once your transporter reaches the buyer, mark it delivered. The buyer then confirms receipt, and that is what releases the money.</p>}
 
       {data.status === "DISPUTED" && <p className="text-[13px] text-danger">Under dispute. Settlement is on hold pending resolution. <Link to={`/${routeBase(role)}/disputes`} className="font-medium underline">Open the case</Link></p>}
       {!["DRAFT", "SUBMITTED", "DISPUTED", "CLOSED", "SETTLED", "REFUNDED"].includes(data.status) && (isParty || role === "agent") && !(role === "buyer") && (

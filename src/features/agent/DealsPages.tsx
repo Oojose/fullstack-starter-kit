@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Handshake } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { Skeleton } from "@/components/ui/Skeleton";
+import { Skeleton, SkeletonRows } from "@/components/ui/Skeleton";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Button } from "@/components/ui/Button";
@@ -32,7 +32,7 @@ export function AgentDealsPage() {
         <h1>Deals</h1>
         <Link to="/transporter/deals/new"><Button>+ New deal</Button></Link>
       </div>
-      {isLoading && <div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-16" />)}</div>}
+      {isLoading && <SkeletonRows />}
       {data && data.length === 0 && <EmptyState icon={Handshake} title="No deals yet" description="Deals you broker between a buyer and a seller will show up here." />}
       {data && data.length > 0 && (
         <div className="space-y-2">

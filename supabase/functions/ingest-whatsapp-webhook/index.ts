@@ -1,6 +1,7 @@
 import { serviceClient, jsonResponse, errorResponse, HttpError } from "../_shared/client.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
 import { verifyMetaSignature } from "../_shared/webhookSignature.ts";
+import { reportSecurityEvent } from "../_shared/securityEvents.ts";
 
 /**
  * Inbound WhatsApp messages. The request must carry a valid X-Hub-Signature-256 (HMAC-SHA256 of the raw body with the app secret).
@@ -20,7 +21,7 @@ Deno.serve(async (req) => {
 
   try {
     const rawBody = await req.text();
-    if (!(await verifyMetaSignature(Deno.env.get("WHATSAPP_APP_SECRET"), req.headers.get("x-hub-signature-256"), rawBody))) throw new HttpError(401, "Invalid webhook signature.");
+    if (!(await verifyMetaSignature(Deno.env.get("WHATSAPP_APP_SECRET"), req.headers.get("x-hub-signature-256"), rawBody))) { await reportSecurityEvent("webhook_signature_failed", { source: "ingest-whatsapp-webhook", reason: "invalid signature" }); throw new HttpError(401, "Invalid webhook signature."); }
     const payload = JSON.parse(rawBody);
 
     const entry = payload.entry?.[0]?.changes?.[0]?.value;

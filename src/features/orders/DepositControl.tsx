@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useIdempotencyKey } from "@/lib/useIdempotencyKey";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Landmark, CreditCard, Smartphone } from "lucide-react";
 import { Card } from "@/components/ui/Card";
@@ -19,9 +20,11 @@ export function DepositControl({ orderId }: { orderId: string }) {
   const [rail, setRail] = useState<PaymentRail>("bank_transfer");
   const [requirements, setRequirements] = useState("");
 
+  const key = useIdempotencyKey();
   const deposit = useMutation({
-    mutationFn: () => ordersRepository.deposit(orderId, { deliveryCity: place!.city, deliveryLat: place?.latitude, deliveryLng: place?.longitude, rail, deliveryRequirements: requirements.trim() || undefined }),
+    mutationFn: () => ordersRepository.deposit(orderId, { deliveryCity: place!.city, deliveryLat: place?.latitude, deliveryLng: place?.longitude, rail, deliveryRequirements: requirements.trim() || undefined }, key.current()),
     onSuccess: () => {
+      key.renew();
       qc.invalidateQueries({ queryKey: ["order", orderId] });
       qc.invalidateQueries({ queryKey: ["orders"] });
       pushToast("success", "Deposit made — waiting for the seller to confirm.");

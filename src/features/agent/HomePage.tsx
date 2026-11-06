@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@/lib/router-compat";
 import { Card } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { Skeleton } from "@/components/ui/Skeleton";
+import { SkeletonCards } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { dealsRepository, deliveryRepository, ordersRepository } from "@/lib/repositories";
 import { money } from "@/lib/format";
@@ -18,7 +18,7 @@ export function AgentHomePage() {
   const jobs = useQuery({ queryKey: ["orders", "agent"], queryFn: () => ordersRepository.listForAgent() });
   const deals = useQuery({ queryKey: ["deals"], queryFn: () => dealsRepository.listForAgent() });
 
-  if (offers.isLoading || jobs.isLoading || deals.isLoading) return <div className="grid gap-3 sm:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-24" />)}</div>;
+  if (offers.isLoading || jobs.isLoading || deals.isLoading) return <SkeletonCards />;
   if (!offers.data || !jobs.data || !deals.data) return <ErrorState message="Your deliveries couldn't load." onRetry={() => { void offers.refetch(); void jobs.refetch(); void deals.refetch(); }} />;
 
   const activeJobs = jobs.data.filter(isOpen);

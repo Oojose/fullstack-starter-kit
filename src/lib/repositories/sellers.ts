@@ -4,9 +4,6 @@ import type { Seller } from "@/types/domain";
 
 export interface PickupLocation { city: string; latitude: number | null; longitude: number | null }
 
-/** Explicit list: select("*") would request the protected pickup coordinates and fail. Never add pickup_latitude / pickup_longitude here. */
-const SELLER_COLUMNS = "user_id, business_name, categories, country, lead_time_days, verification_status, on_time_rate, trust_score, description, offerings, pickup_city, profiles!inner(display_name, country)";
-
 export const sellersRepository = {
   /** Where this seller's deliveries start. Drives distance, fee, ETA and which agents are offered jobs. */
   async getPickup(): Promise<PickupLocation | null> {
@@ -47,30 +44,19 @@ export const sellersRepository = {
     if (error) throw new RepositoryError(error.message, "business");
   },
 
-  async list(): Promise<Seller[]> {
-    if (!supabase) throw notConfiguredError("Supabase");
-    const { data, error } = await supabase.from("seller_profiles").select(SELLER_COLUMNS);
-    if (error) throw new RepositoryError(error.message, "network");
-    // deno-lint-ignore no-explicit-any
-    return (data ?? []).map((r: any) => ({
-      id: r.user_id, name: r.profiles.display_name, categories: r.categories ?? [],
-      verificationStatus: r.verification_status, leadTimeDays: r.lead_time_days,
-      onTimeRate: Number(r.on_time_rate), country: r.profiles.country ?? r.country ?? "",
-      trustScore: Number(r.trust_score),
-    }));
-  },
 
+  /** One seller's storefront card, by id. The database returns it only for a single id (never a list) and never includes the pickup coordinates. */
   async get(sellerId: string): Promise<Seller | null> {
     if (!supabase) throw notConfiguredError("Supabase");
-    // Point query for a single seller.
-    const { data, error } = await supabase.from("seller_profiles").select(SELLER_COLUMNS).eq("user_id", sellerId).maybeSingle();
-    if (error) throw new RepositoryError(error.message, "network");
+    const { data, error } = await supabase.rpc("seller_card", { p_id: sellerId });
+    if (error) throw new RepositoryError(/too fast/i.test(error.message) ? error.message : "We couldn't load this seller. Try again.", "network");
     if (!data) return null;
+    const c = data as Record<string, any>;
     return {
-      id: data.user_id, name: data.profiles.display_name, categories: data.categories ?? [],
-      verificationStatus: data.verification_status, leadTimeDays: data.lead_time_days,
-      onTimeRate: Number(data.on_time_rate), country: data.profiles.country ?? data.country ?? "",
-      trustScore: Number(data.trust_score),
+      id: c.user_id, name: c.display_name, categories: c.categories ?? [],
+      verificationStatus: c.verification_status, leadTimeDays: c.lead_time_days,
+      onTimeRate: Number(c.on_time_rate), country: c.profile_country ?? c.country ?? "",
+      trustScore: Number(c.trust_score),
     };
   },
 };

@@ -21,8 +21,8 @@ function PositionPlot({ last, dest }: { last: { lat: number; lng: number }; dest
   const y = (lat: number) => 130 - ((lat - (minLat - padLat)) / (maxLat - minLat + 2 * padLat)) * 110;
   return (
     <svg viewBox="0 0 300 150" role="img" aria-label="Approximate position of the delivery relative to the destination" className="h-40 w-full rounded-control border border-border bg-canvas">
-      {dest && <><line x1={x(last.lng)} y1={y(last.lat)} x2={x(dest.lng)} y2={y(dest.lat)} stroke="#A1A1AA" strokeDasharray="4 4" /><rect x={x(dest.lng) - 6} y={y(dest.lat) - 6} width="12" height="12" fill="#0A0A0A" /><text x={x(dest.lng) + 10} y={y(dest.lat) + 4} fontSize="11" fill="#3F3F46">Destination</text></>}
-      <circle cx={x(last.lng)} cy={y(last.lat)} r="7" fill="#C8102E" stroke="#fff" strokeWidth="2" /><text x={x(last.lng) + 11} y={y(last.lat) + 4} fontSize="11" fill="#3F3F46">Delivery</text>
+      {dest && <><line x1={x(last.lng)} y1={y(last.lat)} x2={x(dest.lng)} y2={y(dest.lat)} className="stroke-body" strokeDasharray="4 4" /><rect x={x(dest.lng) - 6} y={y(dest.lat) - 6} width="12" height="12" className="fill-ink" /><text x={x(dest.lng) + 10} y={y(dest.lat) + 4} fontSize="11" className="fill-body">Destination</text></>}
+      <circle cx={x(last.lng)} cy={y(last.lat)} r="7" className="fill-primary stroke-surface" strokeWidth="2" /><text x={x(last.lng) + 11} y={y(last.lat) + 4} fontSize="11" className="fill-body">Delivery</text>
     </svg>
   );
 }

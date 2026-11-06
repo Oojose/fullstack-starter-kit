@@ -1,3 +1,4 @@
+import { DEFAULT_SERVICE_CHARGE_PCT } from "./fees.ts";
 import { DEFAULT_FEE_RULES, type FeeRule, type VehicleMode } from "./delivery.ts";
 
 /**
@@ -20,5 +21,5 @@ export async function loadActiveFeeRule(db: any, vehicleType: VehicleMode): Prom
 // deno-lint-ignore no-explicit-any
 export async function loadActiveCommissionPct(db: any): Promise<number> {
   const { data } = await db.from("platform_commission_configs").select("commission_pct").eq("is_active", true).single();
-  return data ? Number(data.commission_pct) : 5.0;
+  return data ? Number(data.commission_pct) : DEFAULT_SERVICE_CHARGE_PCT;
 }

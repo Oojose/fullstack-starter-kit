@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { ShoppingCart } from "lucide-react";
-import { Skeleton } from "@/components/ui/Skeleton";
+import { SkeletonCards } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ordersRepository, notificationsRepository } from "@/lib/repositories";
@@ -20,7 +20,7 @@ export function BuyerHomePage() {
     queryFn: async () => ({ orders: await ordersRepository.listForBuyer(), inbox: await notificationsRepository.list() }),
   });
 
-  if (isLoading) return <div className="grid gap-3 sm:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-24" />)}</div>;
+  if (isLoading) return <SkeletonCards />;
   if (isError || !data) return <ErrorState message="Home couldn't load. Your orders and inbox are unaffected." onRetry={() => refetch()} />;
 
   const open = data.orders.filter(isOpen);

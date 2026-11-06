@@ -1,4 +1,4 @@
-import { serviceClient, jsonResponse, errorResponse, HttpError } from "../_shared/client.ts";
+import { serviceClient, jsonResponse, errorResponse, requireServiceRole } from "../_shared/client.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
 import { transitionSourcing, offerNext } from "../_shared/sourcingEngine.ts";
 
@@ -11,8 +11,7 @@ import { transitionSourcing, offerNext } from "../_shared/sourcingEngine.ts";
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   try {
-    const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-    if (!key || req.headers.get("Authorization") !== `Bearer ${key}`) throw new HttpError(401, "This job can only be run by the scheduler.");
+    requireServiceRole(req, "This job");   // scheduler only
     const db = serviceClient();
     const now = new Date().toISOString();
     const { data: late } = await db.from("sourcing_offers").select("id, request_id, sourcer_id").eq("status", "offered").lt("expires_at", now);

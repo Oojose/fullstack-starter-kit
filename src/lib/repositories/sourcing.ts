@@ -1,19 +1,15 @@
 import { supabase } from "@/lib/supabase";
 import { RepositoryError, notConfiguredError } from "./errors";
+import { invokeFn as invoke } from "./invoke";
 import type { SourcingAction } from "@/types/records";
 import type { SourcingRequestRec, SourcingQuoteRec, SourcingEventRec, SourcingOfferRec, CreateSourcingInput, SourcingVerificationRec, SourcingMessageRec, ExternalSellerRec } from "@/types/records";
+import type { SeenBy } from "@/lib/seenBy";
 import { evidenceFileProblem, kindForMime, type EvidenceItem, type EvidenceKind, type VerificationOutcome, type ClientAck } from "@/lib/collaboration";
 
 export type { SourcingRequestRec, SourcingQuoteRec, SourcingEventRec, SourcingOfferRec, CreateSourcingInput, SourcingVerificationRec, SourcingMessageRec, ExternalSellerRec, EvidenceItem };
 export interface SourcingDetail { request: SourcingRequestRec; quotes: SourcingQuoteRec[]; events: SourcingEventRec[]; myOffer: SourcingOfferRec | null; verifications: SourcingVerificationRec[] }
 
 function client() { if (!supabase) throw notConfiguredError("Supabase"); return supabase; }
-/** Edge Function errors arrive wrapped; the useful sentence is in the JSON body of the failed response. */
-async function invoke<T>(fn: string, body: Record<string, unknown>): Promise<T> {
-  const { data, error } = await client().functions.invoke(fn, { body });
-  if (error) { let msg = error.message; try { msg = (await (error as unknown as { context: Response }).context.json()).error ?? msg; } catch { /* keep generic */ } throw new RepositoryError(msg, "business"); }
-  return data as T;
-}
 // deno-lint-ignore no-explicit-any
 const mapRequest = (r: any): SourcingRequestRec => ({
   id: r.id, clientId: r.client_id, clientName: r.client_name ?? "", clientRole: r.client_role, sourcerId: r.sourcer_id, sourcerName: r.sourcer_name ?? null, status: r.status, category: r.category, productType: r.product_type,
@@ -54,8 +50,9 @@ export const sourcingRepository = {
     return { request: mapRequest(r), quotes, events, myOffer, verifications };
   },
 
-  async create(input: CreateSourcingInput): Promise<{ requestId: string; sourcersMatched: number }> {
-    return invoke("create-sourcing-request", { category: input.category, productType: input.productType, quantity: input.quantity, unit: input.unit, attributes: input.attributes, marketId: input.marketId, location: input.location ?? null, country: "NG", currency: input.currency, maxBudget: input.maxBudget, requiredBy: input.requiredBy, bargainingMode: input.bargainingMode, instructions: input.instructions, preferredSourcerId: input.preferredSourcerId });
+  /** `idempotencyKey`: one per click of "Send request" (useIdempotencyKey), so a retry cannot hold the budget twice. */
+  async create(input: CreateSourcingInput, idempotencyKey?: string): Promise<{ requestId: string; sourcersMatched: number }> {
+    return invoke("create-sourcing-request", { category: input.category, productType: input.productType, quantity: input.quantity, unit: input.unit, attributes: input.attributes, marketId: input.marketId, location: input.location ?? null, country: "NG", currency: input.currency, maxBudget: input.maxBudget, requiredBy: input.requiredBy, bargainingMode: input.bargainingMode, instructions: input.instructions, preferredSourcerId: input.preferredSourcerId }, { idempotencyKey });
   },
   async respond(requestId: string, decision: "accept" | "reject", reason?: string): Promise<void> {
     await invoke("respond-sourcing-offer", { requestId, decision, reason });
@@ -109,11 +106,20 @@ export const sourcingRepository = {
     const ids = [...new Set((data ?? []).map((m: { sender_id: string }) => m.sender_id))];
     const { data: names } = ids.length ? await db.from("profiles").select("id, display_name").in("id", ids) : { data: [] };
     const nameOf = new Map((names ?? []).map((n: { id: string; display_name: string | null }) => [n.id, n.display_name ?? "Member"]));
+    const messageIds = (data ?? []).map((m: { id: string }) => m.id);
+    const { data: reads } = messageIds.length ? await db.from("sourcing_message_reads").select("message_id, user_id").in("message_id", messageIds) : { data: [] };
+    const missing = [...new Set((reads ?? []).map((r: { user_id: string }) => r.user_id))].filter((id) => !nameOf.has(id));
+    if (missing.length) { const { data: more } = await db.from("profiles").select("id, display_name").in("id", missing); for (const n of more ?? []) nameOf.set(n.id, n.display_name ?? "Member"); }
+    const seen = new Map<string, SeenBy[]>();
+    for (const r of (reads ?? []) as { message_id: string; user_id: string }[]) seen.set(r.message_id, [...(seen.get(r.message_id) ?? []), { userId: r.user_id, name: nameOf.get(r.user_id) ?? "Member" }]);
     // deno-lint-ignore no-explicit-any
-    return (data ?? []).map((m: any): SourcingMessageRec => ({ id: m.id, requestId: m.request_id, senderId: m.sender_id, senderName: nameOf.get(m.sender_id) ?? "Member", body: m.body, createdAt: m.created_at }));
+    return (data ?? []).map((m: any): SourcingMessageRec => ({ id: m.id, requestId: m.request_id, senderId: m.sender_id, senderName: nameOf.get(m.sender_id) ?? "Member", body: m.body, createdAt: m.created_at, seenBy: seen.get(m.id) ?? [] }));
   },
-  async sendMessage(requestId: string, body: string): Promise<void> {
-    await invoke("send-sourcing-message", { requestId, body });
+
+  /** "I have opened this conversation." Quiet: a failure must never get in the way of reading. */
+  async markMessagesRead(requestId: string): Promise<void> { await supabase?.rpc("mark_sourcing_messages_read", { p_request: requestId }); },
+  async sendMessage(requestId: string, body: string, idempotencyKey?: string): Promise<void> {
+    await invoke("send-sourcing-message", { requestId, body }, { idempotencyKey });
   },
   async listExternalSellers(): Promise<ExternalSellerRec[]> {
     const db = client(); const { data: auth } = await db.auth.getUser();

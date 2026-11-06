@@ -1,6 +1,6 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Paperclip, X, Send, FileImage } from "lucide-react";
+import { Paperclip, X, Send, FileImage, Clock } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -8,6 +8,9 @@ import { sourcingRepository, type EvidenceItem, type SourcingVerificationRec } f
 import { OUTCOME_LABEL, ACK_LABEL, ackEffect, type EvidenceKind, type VerificationOutcome, type ClientAck } from "@/lib/collaboration";
 import { pushToast } from "@/lib/toast-store";
 import { InAppNotice } from "@/components/ui/InAppNotice";
+import { MessageTicks } from "@/components/ui/MessageTicks";
+import { usePendingMessages, useQueuedSend } from "@/lib/useOutbox";
+import { seenSummary, hasUnseenByMe } from "@/lib/seenBy";
 
 const inputCls = "min-h-10 w-full rounded-control border border-border px-3 text-[13.5px]";
 const kb = (n: number | null) => (n == null ? "" : n > 1_000_000 ? `${(n / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1000))} KB`);
@@ -115,16 +118,29 @@ export function MessagesPanel({ requestId, status, userId }: { requestId: string
   const qc = useQueryClient();
   const [body, setBody] = useState("");
   const q = useQuery({ queryKey: ["sourcing-messages", requestId], queryFn: () => sourcingRepository.listMessages(requestId), refetchInterval: 6000 });
-  const send = useMutation({ mutationFn: () => sourcingRepository.sendMessage(requestId, body), onSuccess: () => { setBody(""); qc.invalidateQueries({ queryKey: ["sourcing-messages", requestId] }); }, onError: (e: Error) => pushToast("error", e.message) });
+  const queuedSend = useQueuedSend("sourcing-message", requestId);
+  const pending = usePendingMessages("sourcing-message", requestId);
+  const send = useMutation({
+    mutationFn: () => queuedSend(body),
+    onSuccess: (result) => { setBody(""); qc.invalidateQueries({ queryKey: ["sourcing-messages", requestId] }); if (result === "queued") pushToast("info", "No signal. Your message will be sent when you're back online."); },
+    onError: (e: Error) => pushToast("error", e.message),
+  });
   const closed = ["CLOSED", "REJECTED", "CANCELLED", "EXPIRED", "REFUNDED"].includes(status);
   const early = ["DRAFT", "SUBMITTED", "MATCHING", "SOURCER_OFFERED"].includes(status);
+  // Opening the conversation counts as reading what the other person wrote.
+  const unseen = hasUnseenByMe((q.data ?? []).map((m) => ({ authorId: m.senderId, seenBy: m.seenBy })), userId);
+  useEffect(() => {
+    if (!unseen || document.visibilityState !== "visible") return;
+    sourcingRepository.markMessagesRead(requestId).then(() => qc.invalidateQueries({ queryKey: ["sourcing-messages", requestId] })).catch(() => { /* seen is a courtesy */ });
+  }, [unseen, requestId, qc]);
   if (early && !(q.data?.length)) return null;
   return (
     <section aria-label="Messages" className="space-y-2"><h2>Messages</h2><InAppNotice compact />
       <Card className="space-y-3">
         <ul className="max-h-72 space-y-2 overflow-y-auto" aria-live="polite">
-          {(q.data ?? []).length === 0 && <li className="text-[13px] text-body">No messages yet. Use this to agree details — everything said here is kept with the request.</li>}
-          {(q.data ?? []).map((m) => <li key={m.id} className={`max-w-[85%] rounded-card px-3 py-2 text-[13.5px] ${m.senderId === userId ? "ml-auto bg-primary-subtle" : "bg-canvas"}`}><p className="text-[11.5px] text-body">{m.senderId === userId ? "You" : m.senderName} · {new Date(m.createdAt).toLocaleString([], { dateStyle: "short", timeStyle: "short" })}</p><p className="whitespace-pre-wrap">{m.body}</p></li>)}
+          {(q.data ?? []).length === 0 && pending.items.length === 0 && <li className="text-[13px] text-body">No messages yet. Use this to agree details — everything said here is kept with the request.</li>}
+          {(q.data ?? []).map((m) => <li key={m.id} className={`max-w-[85%] rounded-card px-3 py-2 text-[13.5px] ${m.senderId === userId ? "ml-auto bg-primary-subtle" : "bg-canvas"}`}><p className="text-[11.5px] text-body">{m.senderId === userId ? "You" : m.senderName} · {new Date(m.createdAt).toLocaleString([], { dateStyle: "short", timeStyle: "short" })}</p><p className="whitespace-pre-wrap">{m.body}</p>{m.senderId === userId && (() => { const s = seenSummary(m.senderId, m.seenBy); return <p className="mt-0.5 flex items-center justify-end gap-1 text-[11.5px] text-body"><MessageTicks state={s.tick} />{s.text}</p>; })()}</li>)}
+          {pending.items.map((p) => <li key={p.id} role="status" className="ml-auto max-w-[85%] rounded-card bg-primary-subtle px-3 py-2 text-[13.5px] opacity-80"><p className="flex items-center gap-1 text-[11.5px] text-body"><Clock className="h-3 w-3" aria-hidden />Waiting to send · <button type="button" onClick={() => pending.cancel(p.id)} className="text-primary hover:underline">Cancel</button></p><p className="whitespace-pre-wrap">{p.body}</p></li>)}
         </ul>
         {closed ? <p className="text-[12.5px] text-body">This request is closed, so messages are switched off.</p> : early ? null : (
           <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (body.trim()) send.mutate(); }}>

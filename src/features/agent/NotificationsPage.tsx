@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
-import { MessageCircle, Send, Smartphone } from "lucide-react";
+import { Bell, Mail, MessageCircle, MessageSquareText, Send, Smartphone } from "lucide-react";
 import { Card } from "@/components/ui/Card";
-import { Skeleton } from "@/components/ui/Skeleton";
+import { Skeleton, SkeletonRows } from "@/components/ui/Skeleton";
+import { Button } from "@/components/ui/Button";
 import { clsx } from "clsx";
 import { DEFAULT_PREFS, type NotificationPrefs } from "@/lib/notification-prefs";
 import { notificationPrefsRepository } from "@/lib/repositories";
 import { pushToast } from "@/lib/toast-store";
+import { disablePush, enablePush, pushState, type PushState } from "@/lib/push";
 import type { NotificationChannel, NotificationEventType } from "@/types/domain";
 
 const EVENT_LABEL: Record<NotificationEventType, string> = {
@@ -15,16 +17,47 @@ const EVENT_LABEL: Record<NotificationEventType, string> = {
   delivery_exception: "Delivery exception",
   dispute_opened: "Dispute opened",
   message_from_counterparty: "Message from buyer or seller",
+  broadcast_new: "New nearby request (first to accept wins)",
 };
 
 const CHANNEL_META: Record<NotificationChannel, { label: string; icon: typeof Send }> = {
   in_app: { label: "In app", icon: Smartphone },
+  push: { label: "Push", icon: Bell },
   whatsapp: { label: "WhatsApp", icon: MessageCircle },
   telegram: { label: "Telegram", icon: Send },
-  email: { label: "Email", icon: Smartphone },
+  sms: { label: "SMS", icon: MessageSquareText },
+  email: { label: "Email", icon: Mail },
 };
 
-const TOGGLEABLE: NotificationChannel[] = ["in_app", "whatsapp", "telegram"];
+const TOGGLEABLE: NotificationChannel[] = ["in_app", "push", "whatsapp", "telegram", "sms", "email"];
+
+const PUSH_COPY: Record<PushState, string> = {
+  unsupported: "This browser can't receive alerts. On an iPhone or iPad, add TES to your Home Screen first, then open it from there.",
+  unconfigured: "Push alerts aren't switched on for this service yet.",
+  blocked: "Notifications are blocked for TES in this browser. Allow them in your browser's site settings, then come back.",
+  off: "Get an alert on this device the moment something happens, even when TES is closed.",
+  on: "Alerts are on for this device. Choose which ones below.",
+};
+
+/** Switch alerts on or off for THIS browser or phone. Each device is separate. */
+function DevicePush() {
+  const [state, setState] = useState<PushState | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { pushState().then(setState).catch(() => setState("unsupported")); }, []);
+  async function change(turnOn: boolean) {
+    setBusy(true);
+    try { await (turnOn ? enablePush() : disablePush()); pushToast("success", turnOn ? "Alerts are on for this device." : "Alerts are off for this device."); }
+    catch (e) { pushToast("error", e instanceof Error ? e.message : "Couldn't change alerts for this device."); }
+    finally { setState(await pushState().catch(() => "unsupported" as const)); setBusy(false); }
+  }
+  if (!state) return <Skeleton className="h-16" />;
+  return (
+    <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
+      <div className="min-w-0 flex-1"><h3 className="text-[14px] font-semibold">Alerts on this device</h3><p className="text-[13px] text-body">{PUSH_COPY[state]}</p></div>
+      {(state === "off" || state === "on") && <Button variant={state === "on" ? "secondary" : "primary"} loading={busy} onClick={() => change(state === "off")}>{state === "on" ? "Turn off" : "Turn on"}</Button>}
+    </Card>
+  );
+}
 
 /**
  * §9 / §20: TES is the source of truth; WhatsApp and Telegram are delivery surfaces the
@@ -46,7 +79,7 @@ export function NotificationPreferences({ withHeading = true }: { withHeading?: 
     notificationPrefsRepository.setEvent(event, next).catch(() => pushToast("error", "Couldn't save that change — reverting."));
   }
 
-  if (loading) return <div className="max-w-2xl space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-10" />)}</div>;
+  if (loading) return <SkeletonRows height="h-10" className="max-w-2xl" />;
 
   return (
     <div className="max-w-2xl space-y-4">
@@ -55,8 +88,10 @@ export function NotificationPreferences({ withHeading = true }: { withHeading?: 
         <p className="text-[13px] text-body">Choose where each type of alert reaches you. Every alert links back to the full detail in TES — sensitive actions never happen inside the chat.</p>
       </div>
 
+      <DevicePush />
+
       <Card className="overflow-x-auto p-0">
-        <table className="w-full min-w-[560px] text-left text-[13.5px]">
+        <table className="w-full min-w-[720px] text-left text-[13.5px]">
           <thead className="border-b border-border text-meta uppercase text-body">
             <tr>
               <th className="px-4 py-2.5 font-medium">Event</th>
@@ -93,7 +128,7 @@ export function NotificationPreferences({ withHeading = true }: { withHeading?: 
           </tbody>
         </table>
       </Card>
-      <p className="text-[12.5px] text-body">WhatsApp and Telegram need to be connected first — see Settings → Channels.</p>
+      <p className="text-[12.5px] text-body">Push needs alerts turned on for the device. WhatsApp and Telegram need to be connected first (Settings → Channels). SMS goes to the phone number you signed in with; email goes to your sign-in email. SMS and email are off until you choose them.</p>
     </div>
   );
 }

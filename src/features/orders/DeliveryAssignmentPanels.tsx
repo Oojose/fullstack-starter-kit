@@ -1,8 +1,10 @@
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
-import { ordersRepository } from "@/lib/repositories";
+import { ordersRepository, transportersRepository } from "@/lib/repositories";
+import { Link } from "@/lib/router-compat";
+import { transporterBadge } from "@/features/transporters/helpers";
 import { pushToast } from "@/lib/toast-store";
 import { DeliveryPicker, selectionComplete, type Selection } from "@/features/orders/DeliveryPicker";
 import type { Order } from "@/types/domain";
@@ -29,6 +31,36 @@ export function AgreeAgentPanel({ order }: { order: Order }) {
   );
 }
 
+/** Seller: use a transporter from YOUR list — someone you know and trust, on TES or not. No area or vehicle screening: you vouch for them. */
+function KnownTransporterChooser({ order, onDone }: { order: Order; onDone: () => void }) {
+  const refresh = useRefresh(order.id);
+  const list = useQuery({ queryKey: ["my-transporters"], queryFn: () => transportersRepository.mine() });
+  const [pick, setPick] = useState<string>("");
+  const chosen = list.data?.find((t) => t.agentId === pick);
+  const assign = useMutation({
+    mutationFn: () => ordersRepository.selectDeliveryAgent(order.id, { mode: "seller_known", agentId: pick }),
+    onSuccess: () => { refresh(); onDone(); pushToast("success", chosen && !chosen.onApp ? `${chosen.name} is assigned. The buyer has been told, and can add their bank account so they're paid automatically.` : `The job was offered to ${chosen?.name ?? "your transporter"}. They'll confirm in the app.`); },
+    onError: (e: Error) => pushToast("error", e.message),
+  });
+  return (
+    <fieldset className="space-y-2">
+      <legend className="text-[13px] font-medium">Someone I know</legend>
+      {list.isLoading && <p className="text-[13px] text-body" role="status">Loading your list…</p>}
+      {list.data && list.data.length === 0 && <p className="text-[13px] text-body">Your list is empty. <Link to="/seller/transporters" className="text-primary hover:underline">Add a transporter</Link> by name and phone number; they don't need to be on TES.</p>}
+      {list.data?.map((t) => {
+        const b = transporterBadge(t);
+        return (
+          <label key={t.agentId} className="flex min-h-12 cursor-pointer items-start gap-3 rounded-control border border-border px-3 py-2 hover:bg-canvas">
+            <input type="radio" name="known-transporter" className="mt-1 h-4 w-4" checked={pick === t.agentId} onChange={() => setPick(t.agentId)} />
+            <span className="min-w-0"><span className="block text-[13.5px] font-medium">{t.name} <span className="font-normal text-body">· {b.label}</span></span><span className="block text-[12px] text-body">{b.detail}</span></span>
+          </label>
+        );
+      })}
+      {list.data && list.data.length > 0 && <div className="flex flex-wrap items-center gap-2"><Button loading={assign.isPending} disabled={!pick} onClick={() => assign.mutate()}>Use {chosen ? chosen.name.split(" ")[0] : "this transporter"}</Button><Link to="/seller/transporters" className="text-[13px] text-primary hover:underline">Manage my list</Link></div>}
+    </fieldset>
+  );
+}
+
 /** Seller: choose (or change) the transporter while the order is funded and nobody has taken it. The server refuses once an offer is live or accepted. */
 export function ChooseAgentPanel({ order }: { order: Order }) {
   const refresh = useRefresh(order.id);
@@ -50,6 +82,8 @@ export function ChooseAgentPanel({ order }: { order: Order }) {
       </div>
       {open && (
         <div className="space-y-3 border-t border-border pt-3">
+          <KnownTransporterChooser order={order} onDone={() => setOpen(false)} />
+          <p className="border-t border-border pt-3 text-[13px] font-medium">Or let TES find one</p>
           <DeliveryPicker orderId={order.id} deliveryMode={order.deliveryMode} value={sel} onChange={setSel} />
           <Button loading={assign.isPending} disabled={!selectionComplete(sel)} onClick={() => assign.mutate()}>{sel.mode === "buyer_seller_agree" ? "Propose to the buyer" : "Offer the job"}</Button>
         </div>

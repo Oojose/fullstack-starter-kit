@@ -1,4 +1,6 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
+import { useDraftState, useClearDrafts } from "@/lib/useDraft";
+import { useIdempotencyKey } from "@/lib/useIdempotencyKey";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Landmark, CreditCard, Smartphone } from "lucide-react";
 import { Card } from "@/components/ui/Card";
@@ -22,33 +24,35 @@ export function NewRequestPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const schemas = useQuery({ queryKey: ["category-schemas"], queryFn: () => sourcerRepository.listCategorySchemas() });
-  const [item, setItem] = useState("");
-  const [category, setCategory] = useState("");
-  const [quantity, setQuantity] = useState(1);
-  const [unit, setUnit] = useState("");
-  const [maxPrice, setMaxPrice] = useState("");
+  const [item, setItem] = useDraftState("request.item", "");
+  const [category, setCategory] = useDraftState("request.category", "");
+  const [quantity, setQuantity] = useDraftState("request.quantity", 1);
+  const [unit, setUnit] = useDraftState("request.unit", "");
+  const [maxPrice, setMaxPrice] = useDraftState("request.maxPrice", "");
   const [place, setPlace] = useState<PickedLocation | null>(null);
   const [state, setState] = useState("");
   const [radius, setRadius] = useState<number>(25);
-  const [details, setDetails] = useState("");
-  const [audience, setAudience] = useState<"sellers" | "both">("sellers");
-  const [expires, setExpires] = useState<number>(30);
-  const [rail, setRail] = useState<"bank_transfer" | "card" | "mobile_money">("bank_transfer");
+  const [details, setDetails] = useDraftState("request.details", "");
+  const [audience, setAudience] = useDraftState<"sellers" | "both">("request.audience", "sellers");
+  const [expires, setExpires] = useDraftState<number>("request.expires", 30);
+  const [rail, setRail] = useDraftState<"bank_transfer" | "card" | "mobile_money">("request.rail", "bank_transfer");
+  const clearDraft = useClearDrafts("request.");
   const [invited, setInvited] = useState<string[]>([]);
   const [picking, setPicking] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const city = place?.city ?? "";
   const price = Number(maxPrice);
-  const query = useMemo(() => ({ city, state: state || undefined, category: category || "other", item, radiusKm: radius, latitude: place?.latitude ?? null, longitude: place?.longitude ?? null }), [city, state, category, item, radius, place]);
 
+  const key = useIdempotencyKey();
   const send = useMutation({
     mutationFn: () => broadcastsRepository.create({
       itemSummary: cleanFreeText(item, 300), category, quantity, unit: unit || undefined, maxUnitPrice: price, city, state: state || undefined,
       latitude: place?.latitude ?? null, longitude: place?.longitude ?? null, radiusKm: radius, details: details || undefined,
       audience: invited.length > 0 ? "both" : audience, inviteUserIds: invited, expiresInMinutes: expires, rail,
-    }),
+    }, key.current()),
     onSuccess: (r) => {
+      clearDraft(); key.renew();
       qc.invalidateQueries({ queryKey: ["my-broadcasts"] });
       const m = sentMessage(r.recipients);
       pushToast(m.ok ? "success" : "error", m.text);
@@ -105,8 +109,7 @@ export function NewRequestPage() {
             <label className="flex min-h-10 items-center gap-2 text-[13.5px]"><input type="radio" name="aud" checked={audience === "both"} onChange={() => setAudience("both")} disabled={invited.length > 0} />Sellers and Sourcers <span className="text-[12px] text-body">(Sourcers find scarce items)</span></label>
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <Button variant="secondary" onClick={() => setPicking(true)} disabled={city.trim().length < 2}>{invited.length > 0 ? `${invited.length} chosen — change` : "Choose people myself"}</Button>
-            {city.trim().length < 2 && <span className="text-[12px] text-body">Set where to deliver first.</span>}
+            <Button variant="secondary" onClick={() => setPicking(true)}>{invited.length > 0 ? `${invited.length} chosen — change` : "Choose people myself"}</Button>
           </div>
         </fieldset>
         <div><label htmlFor="rq-exp" className="mb-1 block text-[13px] font-medium">Keep it open for</label>
@@ -124,7 +127,7 @@ export function NewRequestPage() {
       </Card>
 
       <Button className="w-full justify-center" loading={send.isPending} onClick={submit}>Send request</Button>
-      <PickPeopleDialog open={picking} onClose={() => setPicking(false)} query={query} selected={invited} onChange={setInvited} />
+      <PickPeopleDialog open={picking} onClose={() => setPicking(false)} selected={invited} onChange={setInvited} />
     </div>
   );
 }

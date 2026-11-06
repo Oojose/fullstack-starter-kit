@@ -51,10 +51,13 @@ describe("CORS", () => {
 
 describe("seller pickup coordinates stay private", () => {
   const src = readFileSync(new URL("../lib/repositories/sellers.ts", import.meta.url), "utf8");
-  it("the storefront column list never names the exact coordinates", () => {
-    const list = /const SELLER_COLUMNS = "([^"]+)"/.exec(src)![1];
-    expect(list).not.toMatch(/pickup_latitude|pickup_longitude/);
-    expect(list).toContain("pickup_city");
+  it("the storefront read goes through seller_card, which never returns the exact coordinates", () => {
+    expect(src).toContain('rpc("seller_card"');
+    const sql = readFileSync(new URL("../../supabase/migrations/20261104100000_close_seller_directory.sql", import.meta.url), "utf8");
+    const card = sql.slice(sql.indexOf("function public.seller_card"), sql.indexOf("function public.my_trading_partners"));
+    expect(card.length).toBeGreaterThan(100);
+    expect(card).not.toMatch(/pickup_latitude|pickup_longitude/);
+    expect(card).toContain("pickup_city");
   });
   it("no seller query uses select(\"*\") (it would request the protected columns and fail)", () => {
     expect(src).not.toMatch(/seller_profiles"\)\.select\("\*/);

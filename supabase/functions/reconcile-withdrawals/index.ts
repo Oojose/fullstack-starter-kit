@@ -1,4 +1,4 @@
-import { serviceClient, jsonResponse, errorResponse } from "../_shared/client.ts";
+import { serviceClient, jsonResponse, errorResponse, requireCronSecret } from "../_shared/client.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
 import { providerConfig, verifyTransfer } from "../_shared/paymentProvider.ts";
 import { payoutReference, isStuck } from "../_shared/payout.ts";
@@ -10,8 +10,7 @@ import { applyOutcome } from "../_shared/payoutEngine.ts";
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   try {
-    const secret = Deno.env.get("CRON_SECRET");
-    if (!secret || req.headers.get("x-cron-secret") !== secret) return jsonResponse({ error: "Forbidden." }, 403);
+    requireCronSecret(req, "This job");
     const cfg = providerConfig(); if (!cfg) return jsonResponse({ ok: true, checked: 0, note: "provider not configured" });
     const db = serviceClient(); const now = new Date();
     const { data: rows } = await db.from("withdrawal_requests").select("id, user_id, amount_minor, currency, status, requested_at, processed_at").in("status", ["requested", "processing"]).limit(100);

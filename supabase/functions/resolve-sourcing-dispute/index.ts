@@ -2,6 +2,9 @@ import { serviceClient, getCallerId, jsonResponse, errorResponse, HttpError } fr
 import { CORS_HEADERS } from "../_shared/cors.ts";
 import { transitionSourcing } from "../_shared/sourcingEngine.ts";
 import { allocateSourcingDispute } from "../_shared/sourcingSettlement.ts";
+import { requireMfa } from "../_shared/mfaGuard.ts";
+import { parseAdminRequirement } from "../_shared/mfa.ts";
+import { issueSourcingRefundReceipts } from "../_shared/receipts.ts";
 
 /** Platform admin resolves a DISPUTED sourcing request: chooses the % of the escrow the Sourcer receives; the rest returns to the client.
  *  Money moves in ONE atomic ledger call BEFORE the status changes; a written note is required and goes to the audit log. */
@@ -14,6 +17,7 @@ Deno.serve(async (req) => {
     const db = serviceClient();
     const { data: admin } = await db.from("profiles").select("is_platform_admin").eq("id", adminId).single();
     if (!admin?.is_platform_admin) throw new HttpError(403, "Only platform admins can resolve disputes.");
+    await requireMfa(req, db, adminId, parseAdminRequirement(Deno.env.get("MFA_ADMIN_POLICY")));
     const { data: r } = await db.from("sourcing_requests").select("*").eq("id", requestId).single();
     if (!r) throw new HttpError(404, "Request not found.");
     if (r.status !== "DISPUTED") throw new HttpError(409, `This request is ${r.status} — there is no open dispute to resolve.`);
@@ -26,6 +30,7 @@ Deno.serve(async (req) => {
     if (error) throw new HttpError(409, "The resolution could not be posted; nothing changed. Try again.");
     await transitionSourcing(db, r, "RESOLVED", adminId, note);
     await transitionSourcing(db, r, Number(sourcerPercent) === 0 ? "REFUNDED" : "CLOSED", null);
+    await issueSourcingRefundReceipts(db, r, Number(r.escrow_minor), a.sourcerMinor, a.clientMinor);
     await db.from("audit_log").insert({ actor_user_id: adminId, action: "SOURCING_DISPUTE_RESOLVED", entity_type: "sourcing_request", entity_id: r.id, after_state: { sourcerPercent, note, allocation: a } });
     await db.from("notifications").insert([r.client_id, r.sourcer_id].map((uid) => ({ user_id: uid, event_type: "dispute_opened", title: "Dispute resolved", body: `${r.product_type}: ${note}` })));
     return jsonResponse({ ok: true, allocation: a });

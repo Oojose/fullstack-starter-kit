@@ -1,4 +1,7 @@
 import { CategorySelect } from "@/components/ui/CategoryPicker";
+import { useDraftState, useClearDrafts } from "@/lib/useDraft";
+import { useIdempotencyKey } from "@/lib/useIdempotencyKey";
+import { SourcingTransporterPanel } from "@/features/transporters/SourcingTransporterPanel";
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "@/lib/router-compat";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -7,7 +10,7 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { StatusBadge, type StatusTone } from "@/components/ui/StatusBadge";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { Skeleton } from "@/components/ui/Skeleton";
+import { Skeleton, SkeletonRows } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { sourcingRepository, walletRepository, sourcerRepository } from "@/lib/repositories";
 import { DEFAULT_CATEGORY_SCHEMAS, getCategorySchema, visibleFields, validateCategoryAttributes, SEED_MARKETS, SOURCING_LABEL, type SourcingStatus } from "@/lib/sourcing";
@@ -37,7 +40,7 @@ export function SourcingListPage() {
   const { role } = useRole();
   const navigate = useNavigate();
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["sourcing"], queryFn: () => sourcingRepository.list() });
-  if (isLoading) return <div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-16" />)}</div>;
+  if (isLoading) return <SkeletonRows />;
   if (isError) return <ErrorState message="Sourcing requests couldn't load." onRetry={() => refetch()} />;
   const isSourcer = role === "sourcer";
   const waiting = (data?.requests ?? []).filter((r) => data!.offeredToMe.includes(r.id));
@@ -71,17 +74,19 @@ export function NewSourcingPage() {
   const schemasQ = useQuery({ queryKey: ["category-schemas"], queryFn: () => sourcerRepository.listCategorySchemas() });
   const schemas = schemasQ.data ?? DEFAULT_CATEGORY_SCHEMAS;
   const [params] = useSearchParams();   // a broadcast request a Sourcer took arrives here pre-filled (?category=&product=&qty=&budget=&sourcer=)
-  const [category, setCategory] = useState(params.get("category") ?? "");
-  const [attrs, setAttrs] = useState<Record<string, string | boolean>>({});
-  const [productType, setProductType] = useState(params.get("product") ?? "");
-  const [quantity, setQuantity] = useState(Number(params.get("qty")) > 0 ? Number(params.get("qty")) : 1);
-  const [unit, setUnit] = useState("");
-  const [marketId, setMarketId] = useState("");
+  const remember = params.toString() === "";   // a link that pre-fills the form wins over an old draft
+  const [category, setCategory] = useDraftState("sourcing.category", params.get("category") ?? "", remember);
+  const [attrs, setAttrs] = useDraftState<Record<string, string | boolean>>("sourcing.attrs", {}, remember);
+  const [productType, setProductType] = useDraftState("sourcing.product", params.get("product") ?? "", remember);
+  const [quantity, setQuantity] = useDraftState("sourcing.quantity", Number(params.get("qty")) > 0 ? Number(params.get("qty")) : 1, remember);
+  const [unit, setUnit] = useDraftState("sourcing.unit", "", remember);
+  const [marketId, setMarketId] = useDraftState("sourcing.market", "", remember);
   const [place, setPlace] = useState<PickedLocation | null>(null);
-  const [budget, setBudget] = useState(Number(params.get("budget")) > 0 ? String(Number(params.get("budget"))) : "");
-  const [requiredBy, setRequiredBy] = useState("");
-  const [bargaining, setBargaining] = useState<"sourcer" | "client" | "both">("sourcer");
-  const [instructions, setInstructions] = useState("");
+  const [budget, setBudget] = useDraftState("sourcing.budget", Number(params.get("budget")) > 0 ? String(Number(params.get("budget"))) : "", remember);
+  const clearDraft = useClearDrafts("sourcing.");
+  const [requiredBy, setRequiredBy] = useDraftState("sourcing.requiredBy", "", remember);
+  const [bargaining, setBargaining] = useDraftState<"sourcer" | "client" | "both">("sourcing.bargaining", "sourcer", remember);
+  const [instructions, setInstructions] = useDraftState("sourcing.instructions", "", remember);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const wallet = useQuery({ queryKey: ["wallet", CCY], queryFn: () => walletRepository.get(CCY) });
   const schema = getCategorySchema(category || "general", schemas);
@@ -90,9 +95,10 @@ export function NewSourcingPage() {
   const available = wallet.data?.balances.availableMinor ?? 0;
   const short = budgetMinor > 0 && available < budgetMinor;
 
+  const key = useIdempotencyKey();
   const create = useMutation({
-    mutationFn: () => sourcingRepository.create({ category: schema.id, productType, quantity, unit: unit || undefined, attributes: attrs, marketId: marketId || null, location: place?.latitude != null && place.longitude != null ? { text: place.label, lat: place.latitude, lng: place.longitude } : null, currency: CCY, maxBudget: Number(budget), requiredBy: requiredBy || null, bargainingMode: bargaining, instructions, preferredSourcerId: params.get("sourcer") || undefined }),
-    onSuccess: (r) => { qc.invalidateQueries({ queryKey: ["sourcing"] }); qc.invalidateQueries({ queryKey: ["wallet"] }); pushToast("success", r.sourcersMatched ? "Request sent to a Sourcer. Your budget is held until you approve a quote." : "Request created."); navigate(`/${routeBase(role)}/sourcing/${r.requestId}`); },
+    mutationFn: () => sourcingRepository.create({ category: schema.id, productType, quantity, unit: unit || undefined, attributes: attrs, marketId: marketId || null, location: place?.latitude != null && place.longitude != null ? { text: place.label, lat: place.latitude, lng: place.longitude } : null, currency: CCY, maxBudget: Number(budget), requiredBy: requiredBy || null, bargainingMode: bargaining, instructions, preferredSourcerId: params.get("sourcer") || undefined }, key.current()),
+    onSuccess: (r) => { key.renew(); clearDraft(); qc.invalidateQueries({ queryKey: ["sourcing"] }); qc.invalidateQueries({ queryKey: ["wallet"] }); pushToast("success", r.sourcersMatched ? "Request sent to a Sourcer. Your budget is held until you approve a quote." : "Request created."); navigate(`/${routeBase(role)}/sourcing/${r.requestId}`); },
     onError: (e: Error) => pushToast("error", e.message),
   });
   const submit = () => {
@@ -305,6 +311,7 @@ export function SourcingDetailPage() {
       </Card>
 
       {(isClient || isMySourcing) && r.quotedGoodsMinor > 0 && <MoneyBreakdown breakdown={sourcingBreakdown(r)} stage={sourcingStage(r.status)} currency={r.currency} />}
+      {(isClient || isMySourcing) && <SourcingTransporterPanel requestId={r.id} />}
       {isClient && r.reservedMinor > 0 && <p className="rounded-control bg-canvas px-3 py-2 text-[13px] text-body">{money(major(r.reservedMinor), r.currency)} of your wallet is held for this request. It isn't spent until you approve a quote, and it's released if nothing is bought.</p>}
 
       {myOffer?.status === "offered" && r.status === "SOURCER_OFFERED" && (

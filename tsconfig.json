@@ -1,5 +1,4 @@
 {
-  "exclude": ["src/test/**"],
   "include": [
     "src/**/*.ts",
     "src/**/*.tsx",
@@ -24,7 +23,7 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "noFallthroughCasesInSwitch": true,
-    "noImplicitOverride": false,
+    "noImplicitOverride": true,
     "noUncheckedIndexedAccess": false,
     "noUncheckedSideEffectImports": true,
     "paths": {

@@ -1,10 +1,13 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { EvidencePicker, EvidenceList } from "@/features/sourcing/Collaboration";
 import { ordersRepository, sourcingRepository } from "@/lib/repositories";
 import { pushToast } from "@/lib/toast-store";
+import { useRole } from "@/app/RoleContext";
+import { MessageTicks } from "@/components/ui/MessageTicks";
+import { seenSummary, hasUnseenByMe } from "@/lib/seenBy";
 import { useRealtimeDispute } from "@/lib/realtime/hooks";
 import { awaitingResponse, DISPUTE_BODY_MAX, type DisputeRole } from "@/lib/disputes";
 import type { EvidenceItem } from "@/lib/collaboration";
@@ -20,6 +23,13 @@ export function DisputeThread({ subject, viewer }: { subject: DisputeSubjectView
   const entries = useQuery({ queryKey: ["dispute-entries", subject.id], queryFn: () => ordersRepository.listDisputeEntries(subject.id, subject.kind) });
   const [body, setBody] = useState(""); const [files, setFiles] = useState<EvidenceItem[]>([]); const [askedOf, setAskedOf] = useState<DisputeRole>(subject.kind === "order" ? "buyer" : "client");
   const list = entries.data ?? [];
+  const { userId } = useRole();
+  // Opening the dispute counts as seeing what the others wrote. Recorded once per new statement, only while the tab is visible.
+  const unseen = hasUnseenByMe(list, userId);
+  useEffect(() => {
+    if (!unseen || document.visibilityState !== "visible") return;
+    ordersRepository.markDisputeRead(subject.id).then(() => qc.invalidateQueries({ queryKey: ["dispute-entries", subject.id] })).catch(() => { /* seen-by is a courtesy */ });
+  }, [unseen, subject.id, qc]);
   const waiting = awaitingResponse(list);
   const open = subject.status === "DISPUTED";
   const isAdmin = viewer === "admin";
@@ -39,6 +49,7 @@ export function DisputeThread({ subject, viewer }: { subject: DisputeSubjectView
             <p className="mb-0.5 text-[12px] text-body"><b>{e.authorName}</b> · {ROLE[e.authorRole]}{e.kind === "info_request" ? ` asked the ${ROLE[e.askedOf!].toLowerCase()}` : ""} · {when(e.createdAt)}</p>
             {e.body && <p className="whitespace-pre-wrap">{e.body}</p>}
             <EvidenceList items={e.evidence} />
+            {e.authorId === userId && (() => { const s = seenSummary(e.authorId, e.seenBy); return <p className="mt-1 flex items-center gap-1 text-[12px] text-body"><MessageTicks state={s.tick} />{s.text}</p>; })()}
           </li>))}</ol>)}
       {open && (
         <div className="space-y-2 border-t border-border pt-3">

@@ -20,7 +20,7 @@ export function AuthLayout({ title, subtitle, children }: { title: string; subti
           <ul className="mt-10 space-y-6">
             {POINTS.map((p) => (
               <li key={p.title} className="flex gap-4">
-                <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-navigation-active"><p.icon className="h-[18px] w-[18px] text-[#4c90f0]" aria-hidden /></span>
+                <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-navigation-active"><p.icon className="h-[18px] w-[18px] text-accent-on-dark" aria-hidden /></span>
                 <span><span className="block text-[14px] font-semibold">{p.title}</span><span className="mt-0.5 block text-[13px] text-navigation-muted">{p.text}</span></span>
               </li>
             ))}

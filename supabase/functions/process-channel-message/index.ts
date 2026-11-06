@@ -1,5 +1,6 @@
 import { serviceClient, getCallerId, jsonResponse, errorResponse, HttpError } from "../_shared/client.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
+import { idempotent } from "../_shared/idempotency.ts";
 
 /**
  * Sends an outbound in-app message and, if the recipient has that channel connected and
@@ -8,7 +9,7 @@ import { CORS_HEADERS } from "../_shared/cors.ts";
  * this endpoint only ever records/relays a message, never mutates order/deal state itself
  * (§20's explicit rule: the webhook must not directly change the order).
  */
-Deno.serve(async (req) => {
+Deno.serve(idempotent("process-channel-message", async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   try {
     const senderId = await getCallerId(req);
@@ -27,4 +28,4 @@ Deno.serve(async (req) => {
     await db.from("audit_log").insert({ actor_user_id: senderId, action: "MESSAGE_SENT", entity_type: "message", entity_id: message.id });
     return jsonResponse({ message });
   } catch (e) { return errorResponse(e); }
-});
+}));

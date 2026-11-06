@@ -1,9 +1,13 @@
 import { useState } from "react";
+import { useDraftState, useClearDrafts } from "@/lib/useDraft";
+import { useIdempotencyKey } from "@/lib/useIdempotencyKey";
+import { ServiceChargeNotice } from "@/components/ui/ServiceChargeNotice";
 import { Link, useNavigate } from "@/lib/router-compat";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
-import { dealsRepository, sellersRepository } from "@/lib/repositories";
+import { dealsRepository, type PartyMatch } from "@/lib/repositories";
+import { PartyFinder } from "@/components/ui/PartyFinder";
 import { useRole } from "@/app/RoleContext";
 import { pushToast } from "@/lib/toast-store";
 import { money } from "@/lib/format";
@@ -12,24 +16,25 @@ import { InAppNotice } from "@/components/ui/InAppNotice";
 
 /**
  * One page, three roles. What's asked for depends on who's logged in — a seller only needs
- * the buyer's email (they ARE the seller); a buyer only needs to pick a seller; a transporter needs
- * both, since they're introducing two people. See create-deal's Edge Function for the
+ * to find the buyer (they ARE the seller); a buyer only needs to find a seller; a transporter needs
+ * both, since they're introducing two people. People are found by exact phone number or username, never from a list. See create-deal's Edge Function for the
  * server-side version of this same branching (which is the one that's actually enforced).
  */
 export function ProposeDealPage() {
   const { role } = useRole();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { data: sellers } = useQuery({ queryKey: ["sellers"], queryFn: () => sellersRepository.list(), enabled: role !== "seller" });
+  const [buyer, setBuyer] = useState<PartyMatch | null>(null);
+  const [seller, setSeller] = useState<PartyMatch | null>(null);
+  const [itemSummary, setItemSummary] = useDraftState("deal.item", "");
+  const [estValue, setEstValue] = useDraftState("deal.value", 100000);
+  const clearDraft = useClearDrafts("deal.");
 
-  const [buyerEmail, setBuyerEmail] = useState("");
-  const [sellerId, setSellerId] = useState("");
-  const [itemSummary, setItemSummary] = useState("");
-  const [estValue, setEstValue] = useState(100000);
-
+  const key = useIdempotencyKey();
   const submit = useMutation({
-    mutationFn: () => dealsRepository.propose({ buyerEmail: buyerEmail || undefined, sellerId: sellerId || undefined, itemSummary, estimatedValue: estValue, currency: "NGN" }),
+    mutationFn: () => dealsRepository.propose({ buyerId: buyer?.id, sellerId: seller?.id, itemSummary, estimatedValue: estValue, currency: "NGN" }, key.current()),
     onSuccess: (deal) => {
+      key.renew(); clearDraft();
       qc.invalidateQueries({ queryKey: ["deals"] });
       pushToast("success", "Deal proposed — waiting on the other side to accept.");
       navigate(role === "agent" ? `/transporter/deals/${deal.id}` : `/${routeBase(role)}/home`);
@@ -37,9 +42,9 @@ export function ProposeDealPage() {
     onError: (e: Error) => pushToast("error", e.message),
   });
 
-  const needsBuyerEmail = role === "seller" || role === "agent";
+  const needsBuyerPick = role === "seller" || role === "agent";
   const needsSellerPick = role === "buyer" || role === "agent";
-  const canSubmit = itemSummary.trim() && estValue > 0 && (!needsBuyerEmail || buyerEmail.trim()) && (!needsSellerPick || sellerId);
+  const canSubmit = itemSummary.trim() && estValue > 0 && (!needsBuyerPick || buyer) && (!needsSellerPick || seller);
 
   return (
     <div className="max-w-xl space-y-4">
@@ -48,25 +53,8 @@ export function ProposeDealPage() {
       <InAppNotice compact />
 
       <Card className="space-y-4">
-        {needsBuyerEmail && (
-          <div>
-            <>
-                <label className="mb-1 block text-[13px] font-medium" htmlFor="buyer">Buyer's email</label>
-                <input id="buyer" value={buyerEmail} onChange={(e) => setBuyerEmail(e.target.value)} placeholder="buyer@company.com" className="w-full rounded-control border border-border px-3 py-2 text-[13.5px]" />
-                <p className="mt-1 text-[12px] text-body">They need an existing TES buyer account — this doesn't send an invite.</p>
-            </>
-          </div>
-        )}
-
-        {needsSellerPick && (
-          <div>
-            <label className="mb-1 block text-[13px] font-medium" htmlFor="seller">Seller</label>
-            <select id="seller" value={sellerId} onChange={(e) => setSellerId(e.target.value)} className="w-full rounded-control border border-border px-3 py-2 text-[13.5px]">
-              <option value="" disabled>Choose a seller…</option>
-              {(sellers ?? []).map((s) => <option key={s.id} value={s.id}>{s.name} — {s.country}</option>)}
-            </select>
-          </div>
-        )}
+        {needsBuyerPick && <PartyFinder role="buyer" selected={buyer} onSelect={setBuyer} />}
+        {needsSellerPick && <PartyFinder role="seller" selected={seller} onSelect={setSeller} />}
 
         <div>
           <label className="mb-1 block text-[13px] font-medium" htmlFor="item">What's this deal for?</label>
@@ -81,6 +69,7 @@ export function ProposeDealPage() {
         <div className="rounded-control bg-canvas p-3 text-[13.5px]">
           <div className="flex justify-between"><span className="text-body">Deal value</span><span className="font-semibold">{money(estValue || 0, "NGN")}</span></div>
         </div>
+        <ServiceChargeNotice />
 
         <Button className="w-full justify-center" loading={submit.isPending} disabled={!canSubmit} onClick={() => submit.mutate()}>
           Send proposal

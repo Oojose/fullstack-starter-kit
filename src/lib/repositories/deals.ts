@@ -1,22 +1,22 @@
 import { supabase } from "@/lib/supabase";
 import { RepositoryError, notConfiguredError } from "./errors";
+import { invokeFn } from "./invoke";
 import type { Deal, DealStatus, Order } from "@/types/domain";
 
 /**
  * Supports any of the three proposing roles — see create-deal's Edge
- * Function comment for exactly what each role needs to supply. buyerEmail/sellerId are both
+ * Function comment for exactly what each role needs to supply. buyerId/sellerId (people found by exact phone number or username) are both
  * optional here because which one is required depends on the caller's own role, enforced
  * server-side; the frontend form only shows the field that's actually needed.
  */
 export interface ProposeDealInput {
-  buyerEmail?: string; sellerId?: string; itemSummary: string; estimatedValue: number; currency: string; commissionPct?: number;
+  buyerId?: string; sellerId?: string; itemSummary: string; estimatedValue: number; currency: string; commissionPct?: number;
 }
 
 export const dealsRepository = {
-  async propose(input: ProposeDealInput): Promise<Deal> {
-    if (!supabase) throw notConfiguredError("Supabase");
-    const { data, error } = await supabase.functions.invoke("create-deal", { body: input });
-    if (error) throw new RepositoryError(error.message, "business");
+  /** `idempotencyKey`: one per click of "Propose deal" (useIdempotencyKey), so a retry cannot propose it twice. */
+  async propose(input: ProposeDealInput, idempotencyKey?: string): Promise<Deal> {
+    const data = await invokeFn<{ deal: Parameters<typeof fromRow>[0] }>("create-deal", { ...input }, { idempotencyKey });
     return fromRow(data.deal);
   },
 

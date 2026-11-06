@@ -22,9 +22,6 @@ describe("catalogue", () => {
     const seeded = [...sql.matchAll(/^\s+\('([a-z0-9-]+)', '/gm)].map((m) => m[1]);
     expect(seeded.sort()).toEqual(CATALOG.map((c) => c.id).sort());
   });
-  it("the Edge Function copies are identical to the app copies", () => {
-    for (const f of ["catalog", "categorySchemas", "sourcerMatching", "sourcingEngine", "governance"]) expect(read(`../../supabase/functions/_shared/${f}.ts`)).toBe(read(`../shared/${f}.ts`));
-  });
 });
 
 describe("free text", () => {

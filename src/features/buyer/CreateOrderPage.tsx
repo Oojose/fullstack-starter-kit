@@ -1,10 +1,14 @@
 import { useState } from "react";
+import { useDraftState, useClearDrafts } from "@/lib/useDraft";
+import { useIdempotencyKey } from "@/lib/useIdempotencyKey";
+import { ServiceChargeNotice } from "@/components/ui/ServiceChargeNotice";
 import { useSearchParams, useNavigate, Link } from "@/lib/router-compat";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Landmark, CreditCard, Smartphone, Link2 } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
-import { ordersRepository, sellersRepository } from "@/lib/repositories";
+import { ordersRepository, sellersRepository, type PartyMatch } from "@/lib/repositories";
+import { PartyFinder } from "@/components/ui/PartyFinder";
 import { isCryptoEnabled } from "@/lib/payment-prefs";
 import { pushToast } from "@/lib/toast-store";
 import { money } from "@/lib/format";
@@ -26,21 +30,27 @@ export function CreateOrderPage() {
   const qc = useQueryClient();
   const cryptoOn = isCryptoEnabled();
 
-  const [sellerId, setSellerId] = useState(params.get("seller") ?? "");
-  const [item, setItem] = useState("");
-  const [category, setCategory] = useState("");
-  const [qty, setQty] = useState(1);
-  const [unitPrice, setUnitPrice] = useState(0);
-  const [deadline, setDeadline] = useState("");
-  const [rail, setRail] = useState<PaymentRail>("bank_transfer");
+  const presetSellerId = params.get("seller") ?? "";      // arriving from a seller's page: no search needed
+  const [found, setFound] = useState<PartyMatch | null>(null);
+  const [item, setItem] = useDraftState("order.item", "");
+  const [category, setCategory] = useDraftState("order.category", "");
+  const [qty, setQty] = useDraftState("order.qty", 1);
+  const [unitPrice, setUnitPrice] = useDraftState("order.price", 0);
+  const [deadline, setDeadline] = useDraftState("order.deadline", "");
+  const [rail, setRail] = useDraftState<PaymentRail>("order.rail", "bank_transfer");
+  const clearDraft = useClearDrafts("order.");
 
   const total = qty * unitPrice;
-  const { data: sellers } = useQuery({ queryKey: ["sellers"], queryFn: () => sellersRepository.list() });
-  const seller = sellers?.find((s) => s.id === sellerId);
+  const sellerId = found?.id ?? presetSellerId;
+  const { data: seller } = useQuery({ queryKey: ["seller", sellerId], queryFn: () => sellersRepository.get(sellerId), enabled: Boolean(sellerId) });
+  // Show the chosen seller whether they were searched for or came from a link.
+  const chosen: PartyMatch | null = found ?? (seller ? { id: seller.id, name: seller.name, business: null, username: "", roles: ["seller"], verified: seller.verificationStatus === "verified" } : null);
 
+  const key = useIdempotencyKey();
   const submit = useMutation({
-    mutationFn: () => ordersRepository.create({ sellerId, itemSummary: cleanFreeText(item, 200), category: category || undefined, quantity: qty, unitPrice, currency: "NGN", deliveryDeadline: deadline, rail }),
+    mutationFn: () => ordersRepository.create({ sellerId, itemSummary: cleanFreeText(item, 200), category: category || undefined, quantity: qty, unitPrice, currency: "NGN", deliveryDeadline: deadline, rail }, key.current()),
     onSuccess: (order) => {
+      key.renew(); clearDraft();
       qc.invalidateQueries({ queryKey: ["orders"] });
       qc.invalidateQueries({ queryKey: ["requests"] });
       qc.invalidateQueries({ queryKey: ["payments"] });
@@ -52,18 +62,12 @@ export function CreateOrderPage() {
 
   return (
     <div className="max-w-xl space-y-4">
-      <div><Link to="/buyer/sellers" className="text-[13px] text-primary hover:underline">← Sellers</Link></div>
+      <div><Link to="/buyer/sellers" className="text-[13px] text-primary hover:underline">← Find a seller</Link></div>
       <h1>New order</h1>
       <InAppNotice compact />
 
       <Card className="space-y-4">
-        <div>
-          <label className="mb-1 block text-[13px] font-medium" htmlFor="seller">Seller</label>
-          <select id="seller" value={sellerId} onChange={(e) => setSellerId(e.target.value)} className="w-full rounded-control border border-border px-3 py-2 text-[13.5px]">
-            <option value="" disabled>Choose a seller…</option>
-            {(sellers ?? []).map((s) => <option key={s.id} value={s.id}>{s.name} — {s.country}</option>)}
-          </select>
-        </div>
+        <PartyFinder role="seller" label="Seller" selected={chosen} onSelect={(p) => { setFound(p); if (!p && presetSellerId) navigate("/buyer/orders/new", { replace: true }); }} />
 
         <div>
           <label className="mb-1 block text-[13px] font-medium" htmlFor="item">What do you need?</label>
@@ -110,6 +114,7 @@ export function CreateOrderPage() {
           <div className="flex justify-between"><span className="text-body">Order total</span><span className="font-semibold">{money(total || 0, "NGN")}</span></div>
           {seller && <div className="mt-1 flex justify-between text-[12.5px] text-body"><span>Estimated lead time</span><span>{seller.leadTimeDays} days</span></div>}
         </div>
+        <ServiceChargeNotice />
 
         <Button className="w-full justify-center" loading={submit.isPending} onClick={() => { if (!sellerId) return pushToast("error", "Choose a seller."); if (cleanFreeText(item).length < 2) return pushToast("error", "Say what you need."); if (!category) return pushToast("error", "Choose a category, or “Something else”."); if (!(qty > 0) || !(unitPrice > 0)) return pushToast("error", "Enter a quantity and a unit price."); submit.mutate(); }}>Review &amp; submit order</Button>
         <p className="text-[12px] text-body">TES creates the order record first; the seller has 24 hours to accept or decline before you're notified.</p>

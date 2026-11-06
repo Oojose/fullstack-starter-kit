@@ -1,10 +1,11 @@
 import { serviceClient, getCallerId, jsonResponse, errorResponse, HttpError } from "../_shared/client.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
+import { idempotent } from "../_shared/idempotency.ts";
 import { enforceRateLimit } from "../_shared/rateLimit.ts";
 import { messageProblem, RATE_LIMITS } from "../_shared/collaboration.ts";
 
 /** A message between the client and the Sourcer on one request. Only those two can send; closed requests are read-only; bursts are limited. */
-Deno.serve(async (req) => {
+Deno.serve(idempotent("send-sourcing-message", async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   try {
     const uid = await getCallerId(req);
@@ -19,4 +20,4 @@ Deno.serve(async (req) => {
     await db.from("notifications").insert({ user_id: uid === r.client_id ? r.sourcer_id : r.client_id, event_type: "new_message", title: `Message about ${r.product_type}`, body: String(body).trim().slice(0, 140) });
     return jsonResponse({ ok: true, id: m.id, createdAt: m.created_at });
   } catch (e) { return errorResponse(e); }
-});
+}));

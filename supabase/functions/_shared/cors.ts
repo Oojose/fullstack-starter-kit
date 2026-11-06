@@ -8,7 +8,7 @@ const origin = (globalThis as { Deno?: { env: { get(k: string): string | undefin
 
 export const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": origin && origin !== "*" ? origin : "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, idempotency-key",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Access-Control-Max-Age": "600",
   ...(origin && origin !== "*" ? { Vary: "Origin" } : {}),

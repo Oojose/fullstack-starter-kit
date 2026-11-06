@@ -83,3 +83,47 @@ describe("roles and broadcasts migration (static checks)", () => {
     expect(c).toMatch(/limit 100/);
   });
 });
+
+describe("fixes found in review", () => {
+  const fix = readFileSync(new URL("../../supabase/migrations/20261030130000_item2_fixes_notification_defaults.sql", import.meta.url), "utf8");
+  const first = readFileSync(new URL("../../supabase/migrations/20261030110000_roles_and_broadcasts.sql", import.meta.url), "utf8");
+  // The newest definition of the defaults (it replaced the one in `fix` when push alerts were added).
+  const latest = readFileSync(new URL("../../supabase/migrations/20261104110100_push_sms_email_delivery.sql", import.meta.url), "utf8");
+  it("the profile guard only applies to direct writes by signed-in users, so server functions can still record verification decisions", () => {
+    for (const sql of [fix, first]) expect(sql).toMatch(/auth\.uid\(\) is not null and current_user in \('authenticated', 'anon'\) and not caller_is_platform_admin\(\)/);
+  });
+  it("broadcast alerts reach WhatsApp and Telegram by default, in the database and on the settings screen alike", () => {
+    expect(latest).toMatch(/when 'broadcast_new' then array\['whatsapp', 'telegram', 'push'\]/);
+    const prefs = readFileSync(new URL("../lib/notification-prefs.ts", import.meta.url), "utf8");
+    expect(prefs).toMatch(/broadcast_new: \["in_app", "push", "whatsapp", "telegram"\]/);
+    expect(readFileSync(new URL("../types/domain.ts", import.meta.url), "utf8")).toContain('"broadcast_new"');
+  });
+  it("the database defaults match the screen's defaults for every event type", () => {
+    const prefs = readFileSync(new URL("../lib/notification-prefs.ts", import.meta.url), "utf8");
+    const screen: Record<string, string[]> = {};
+    for (const m of prefs.matchAll(/^\s+(\w+): \[([^\]]*)\]/gm)) screen[m[1]!] = m[2]!.split(",").map((x) => x.trim().replace(/"/g, "")).filter((c) => c && c !== "in_app");
+    const db: Record<string, string[]> = {};
+    for (const m of latest.matchAll(/when '(\w+)' then array\[([^\]]*)\]/g)) db[m[1]!] = m[2]!.split(",").map((x) => x.trim().replace(/'/g, ""));
+    for (const [event, channels] of Object.entries(screen)) expect([...(db[event] ?? [])].sort()).toEqual([...channels].sort());
+  });
+});
+
+describe("audit fixes (static checks)", () => {
+  const priv = readFileSync(new URL("../../supabase/migrations/20261031090000_function_privileges.sql", import.meta.url), "utf8");
+  const reads = readFileSync(new URL("../../supabase/migrations/20261031100000_broadcast_reads_without_writes.sql", import.meta.url), "utf8");
+  it("signed-out visitors lose access to every server function, except a short list", () => {
+    expect(priv).toMatch(/revoke execute on function %s from public, anon/);
+    expect(priv).toMatch(/has_function_privilege\('authenticated', r\.oid, 'EXECUTE'\)/);   // never grants signed-in users anything they didn't already have
+    expect(priv).not.toMatch(/grant execute on all functions/);
+    expect(priv).toMatch(/'phone_is_valid', 'country_payment_methods_available', 'caller_is_platform_admin'/);
+    expect(priv).toMatch(/alter default privileges in schema public revoke execute on functions from public, anon/);
+  });
+  it("the polled feed functions only read", () => {
+    for (const name of ["my_broadcast_feed", "my_broadcasts"]) {
+      const i = reads.indexOf(`function ${name}(`); const body = reads.slice(i, reads.indexOf("end $$;", i));
+      expect(body).toMatch(/language plpgsql stable/);
+      expect(body).not.toMatch(/_sweep_broadcasts|\bupdate\b|\binsert\b|\bdelete\b/);
+    }
+    expect(reads).toMatch(/cron\.schedule\('sweep-broadcasts'/);
+  });
+});

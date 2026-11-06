@@ -2,6 +2,7 @@ import { serviceClient, getCallerId, jsonResponse, errorResponse, HttpError } fr
 import { CORS_HEADERS } from "../_shared/cors.ts";
 import { transitionSourcing } from "../_shared/sourcingEngine.ts";
 import { allocateSourcingSettlement } from "../_shared/sourcingSettlement.ts";
+import { issueSourcingReceipts } from "../_shared/receipts.ts";
 
 /**
  * Only the CLIENT confirms receipt. That moves the request RECEIPT_CONFIRMED -> SETTLEMENT_READY, then settles: the Sourcer is
@@ -37,6 +38,10 @@ Deno.serve(async (req) => {
     if (error) throw new HttpError(409, "Settlement could not be posted; no money moved. It will be retried — try again in a moment.");
     await transitionSourcing(db, r, "SETTLED", null);
     await transitionSourcing(db, r, "CLOSED", null);
+    await issueSourcingReceipts(db, r, {
+      actualGoodsMinor: Number(r.actual_goods_minor ?? r.quoted_goods_minor), savingMinor: a.savingMinor, sourcerFeeMinor: Number(r.quoted_sourcer_fee_minor ?? 0),
+      deliveryFeeMinor: Number(r.quoted_delivery_fee_minor ?? 0), platformFeeMinor: Number(r.quoted_platform_fee_minor ?? 0), hasDeliveryAgent: false,
+    });
     await db.from("notifications").insert([
       { user_id: r.sourcer_id, event_type: "payment_settled", title: "Funds released", body: `${r.product_type}: ${(a.lines.find((l) => l.role === "sourcer")!.amountMinor) / 100} ${r.currency} is now in your TES balance.` },
       ...(a.savingMinor > 0 ? [{ user_id: r.client_id, event_type: "payment_settled", title: "You saved money", body: `${r.product_type}: the goods cost less than quoted — ${a.savingMinor / 100} ${r.currency} was returned to your wallet.` }] : []),

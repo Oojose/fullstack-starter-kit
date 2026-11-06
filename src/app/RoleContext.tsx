@@ -1,4 +1,6 @@
 import { clearOfflineCaches } from "@/lib/pwa";
+import { clearAllDrafts } from "@/lib/useDraft";
+import { clearOutbox } from "@/lib/outbox";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type PropsWithChildren } from "react";
 import type { Role } from "@/types/domain";
 import { supabase } from "@/lib/supabase";
@@ -67,7 +69,7 @@ function ProductionRoleProvider({ children }: PropsWithChildren) {
     await loadProfile();
   };
   const addRole = async (next: Role) => { await profilesRepository.addRole(next); await loadProfile(); };
-  const signOut = async () => { await qc.cancelQueries(); qc.clear(); await supabase?.auth.signOut(); setRoleState(null); setRoles([]); setUserId(null); await clearOfflineCaches(); };
+  const signOut = async () => { const leaving = userId; await qc.cancelQueries(); qc.clear(); await supabase?.auth.signOut(); setRoleState(null); setRoles([]); setUserId(null); await clearOfflineCaches(); clearAllDrafts(); if (leaving) { try { clearOutbox(window.localStorage, leaving); } catch { /* storage blocked: nothing was queued */ } } };
 
   return <RoleContext.Provider value={{ role, roles, setRole, switchRole, addRole, loading, userId, signOut }}>{children}</RoleContext.Provider>;
 }

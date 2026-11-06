@@ -1,4 +1,5 @@
 import { serviceClient, getCallerId, jsonResponse, errorResponse, HttpError } from "../_shared/client.ts";
+import { idempotent } from "../_shared/idempotency.ts";
 import { enforceRateLimit } from "../_shared/rateLimit.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
 import { validateCategoryAttributes, getCategorySchema } from "../_shared/categorySchemas.ts";
@@ -6,7 +7,7 @@ import { transitionSourcing, startSourcerMatching } from "../_shared/sourcingEng
 import { resolveRequestMarket } from "../_shared/sourcerMatching.ts";
 
 /** Buyer, seller or agent requests a Sourcer. Requires enough AVAILABLE funds (reserved money elsewhere doesn't count); reserves the budget. */
-Deno.serve(async (req) => {
+Deno.serve(idempotent("create-sourcing-request", async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   try {
     const clientId = await getCallerId(req);
@@ -55,4 +56,4 @@ Deno.serve(async (req) => {
     else await transitionSourcing(db, r, "SOURCER_OFFERED", null);
     return jsonResponse({ ok: true, requestId: r.id, status: r.status, sourcersMatched: queued });
   } catch (e) { return errorResponse(e); }
-});
+}));

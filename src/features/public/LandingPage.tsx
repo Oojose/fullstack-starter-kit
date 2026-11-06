@@ -30,21 +30,21 @@ export function LandingPage() {
       <section className="bg-navigation text-navigation-foreground">
         <div className="mx-auto grid w-full max-w-[1200px] items-center gap-12 px-5 pb-20 pt-14 sm:px-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:pb-28 lg:pt-24">
           <div>
-            <p className="inline-flex items-center gap-2 rounded-full bg-navigation-active px-3 py-1 text-[12.5px] font-medium text-navigation-muted"><ShieldCheck className="h-3.5 w-3.5 text-[#4c90f0]" aria-hidden />Escrow for buyers, sellers and transporters</p>
+            <p className="inline-flex items-center gap-2 rounded-full bg-navigation-active px-3 py-1 text-[12.5px] font-medium text-navigation-muted"><ShieldCheck className="h-3.5 w-3.5 text-accent-on-dark" aria-hidden />Escrow for buyers, sellers and transporters</p>
             <h1 className="mt-5 !text-[38px] !font-semibold !leading-[1.08] !tracking-tight !text-navigation-foreground sm:!text-[52px]">Trade with people you don’t know yet.</h1>
             <p className="mt-5 max-w-xl text-[17px] leading-relaxed text-navigation-muted">TES holds the payment while the seller ships and the buyer checks the goods. Both sides’ money stays protected until each has done their part — and if they disagree, a mediator decides from the record kept inside TES.</p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <Link to="/sign-up" className="inline-flex min-h-12 items-center gap-2 rounded-control bg-primary px-5 text-[15px] font-semibold text-primary-foreground hover:bg-primary-hover">Create an account <ArrowRight className="h-4 w-4" aria-hidden /></Link>
-              <Link to="/funds-policy" className="inline-flex min-h-12 items-center rounded-control border border-[#383e47] px-5 text-[15px] font-medium text-navigation-foreground hover:bg-navigation-active">How funds are protected</Link>
+              <Link to="/funds-policy" className="inline-flex min-h-12 items-center rounded-control border border-navigation-border px-5 text-[15px] font-medium text-navigation-foreground hover:bg-navigation-active">How funds are protected</Link>
             </div>
           </div>
           {/* Illustration of the escrow states — labelled as an example, no real data */}
-          <figure aria-label="Example of an order moving through escrow" className="rounded-card border border-[#383e47] bg-navigation-active p-5">
-            <figcaption className="mb-4 flex items-center justify-between text-[12.5px] text-navigation-muted"><span>Example order</span><span className="rounded bg-[#12301f] px-2 py-0.5 font-medium text-[#5cc08a]">Funds held</span></figcaption>
+          <figure aria-label="Example of an order moving through escrow" className="rounded-card border border-navigation-border bg-navigation-active p-5">
+            <figcaption className="mb-4 flex items-center justify-between text-[12.5px] text-navigation-muted"><span>Example order</span><span className="rounded bg-accent-on-dark-subtle px-2 py-0.5 font-medium text-accent-on-dark">Funds held</span></figcaption>
             <ol className="space-y-3">
               {[["Order agreed", true], ["Buyer funded escrow", true], ["Seller shipped", true], ["Delivered — inspection open", false], ["Funds released to seller", false]].map(([t, done]) => (
                 <li key={String(t)} className="flex items-center gap-3 text-[14px]">
-                  <span aria-hidden className={`flex h-5 w-5 items-center justify-center rounded-full ${done ? "bg-[#4c90f0] text-[#111418]" : "border border-[#555e6b]"}`}>{done && <Check className="h-3 w-3" strokeWidth={3} />}</span>
+                  <span aria-hidden className={`flex h-5 w-5 items-center justify-center rounded-full ${done ? "bg-accent-on-dark text-navigation" : "border border-navigation-border"}`}>{done && <Check className="h-3 w-3" strokeWidth={3} />}</span>
                   <span className={done ? "text-navigation-foreground" : "text-navigation-muted"}>{String(t)}</span>
                 </li>
               ))}

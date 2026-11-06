@@ -3,6 +3,8 @@ import { CORS_HEADERS } from "../_shared/cors.ts";
 import { disputeEntryProblem, type DisputeRole } from "../_shared/disputes.ts";
 import { evidenceFileProblem } from "../_shared/collaboration.ts";
 import { enforceRateLimit } from "../_shared/rateLimit.ts";
+import { requireMfa } from "../_shared/mfaGuard.ts";
+import { parseAdminRequirement } from "../_shared/mfa.ts";
 
 /** A party adds a statement/evidence to an open dispute, or an admin asks one of them for more. Moves no money. */
 Deno.serve(async (req) => {
@@ -26,6 +28,7 @@ Deno.serve(async (req) => {
       role = me?.is_platform_admin ? "admin" : userId === order.buyer_id ? "buyer" : userId === order.seller_id ? "seller" : userId === order.agent_id ? "agent" : null;
     }
     if (!role) throw new HttpError(404, "Not found.");
+    if (role === "admin") await requireMfa(req, db, userId, parseAdminRequirement(Deno.env.get("MFA_ADMIN_POLICY")));
     if (kind === "info_request" && !(askedOf && parties[askedOf])) throw new HttpError(400, "That person isn't part of this dispute.");
     for (const e of evidence) { if (e.mime) { const fp = evidenceFileProblem({ name: e.fileName ?? "", mime: e.mime, sizeBytes: e.sizeBytes ?? 0 }); if (fp) throw new HttpError(400, fp); } }
     const problem = disputeEntryProblem({ status, role, kind, body, evidence, askedOf }, hasThirdParty); if (problem) throw new HttpError(400, problem);

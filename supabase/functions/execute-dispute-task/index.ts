@@ -2,6 +2,7 @@ import { serviceClient, authedClient, getCallerId, jsonResponse, errorResponse, 
 import { CORS_HEADERS } from "../_shared/cors.ts";
 import { allocateDisputeResolution, toMinor } from "../_shared/settlement.ts";
 import { allocateSourcingDispute } from "../_shared/sourcingSettlement.ts";
+import { issueDisputeReceipts, issueSourcingRefundReceipts } from "../_shared/receipts.ts";
 
 /**
  * Carries out ONE approved dispute execution task. The agreed or decided outcome becomes ledger transfers here and nowhere else;
@@ -43,6 +44,7 @@ Deno.serve(async (req) => {
       ];
       const { error } = await db.rpc("execute_settlement", { p_order_id: order.id, p_reason: "dispute_resolved", p_escrow_minor: escrowMinor, p_lines: lines, p_final_status: bps === 0 ? "REFUNDED" : "SETTLED" });
       if (error) return await fail("The payment could not be posted; nothing moved. It can be retried.");
+      await issueDisputeReceipts(db, order, escrowMinor, a);
     } else if (ins.subject_type === "sourcing_request") {
       const { data: r } = await db.from("sourcing_requests").select("*").eq("id", ins.subject_id).single();
       if (!r) return await fail("Request not found.");
@@ -55,6 +57,7 @@ Deno.serve(async (req) => {
       const { error } = await db.rpc("ledger_post_batch", { p_transfers: lines });
       if (error) return await fail("The payment could not be posted; nothing moved. It can be retried.");
       await db.from("sourcing_requests").update({ status: bps === 0 ? "REFUNDED" : "CLOSED" }).eq("id", r.id);
+      await issueSourcingRefundReceipts(db, r, Number(r.escrow_minor), a.sourcerMinor, a.clientMinor);
     } else return await fail("This kind of transaction cannot be settled automatically.");
 
     await db.rpc("dispute_task_finish", { p_task: taskId, p_ok: true, p_ref: `task:${taskId}`, p_reason: null });

@@ -1,4 +1,5 @@
 import { authedClient, serviceClient, getCallerId, jsonResponse, errorResponse, HttpError } from "../_shared/client.ts";
+import { idempotent } from "../_shared/idempotency.ts";
 import { enforceRateLimit } from "../_shared/rateLimit.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
 import { recordOrderTransition } from "../_shared/orderHelpers.ts";
@@ -6,7 +7,7 @@ import { loadActiveCommissionPct } from "../_shared/pricingEngine.ts";
 import { cleanFreeText, resolveCategoryId } from "../_shared/catalog.ts";
 
 /** §7.1 steps 7–8: buyer builds an order; TES creates the internal record first. */
-Deno.serve(async (req) => {
+Deno.serve(idempotent("create-order", async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   try {
     const buyerId = await getCallerId(req);
@@ -58,4 +59,4 @@ Deno.serve(async (req) => {
 
     return jsonResponse({ order: { ...order, buyer_name: buyerProfile?.display_name ?? "", seller_name: seller.business_name } });
   } catch (e) { return errorResponse(e); }
-});
+}));

@@ -2,11 +2,13 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@/lib/router-compat";
 import { PackageSearch } from "lucide-react";
 import { Card } from "@/components/ui/Card";
-import { Skeleton } from "@/components/ui/Skeleton";
+import { ServiceChargeNotice } from "@/components/ui/ServiceChargeNotice";
+import { SkeletonCards } from "@/components/ui/Skeleton";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Button } from "@/components/ui/Button";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { ordersRepository } from "@/lib/repositories";
+import { broadcastsRepository } from "@/lib/repositories/broadcasts";
 import { money } from "@/lib/format";
 import { pushToast } from "@/lib/toast-store";
 import { PendingDealsCard } from "@/features/communication/PendingDealsCard";
@@ -21,6 +23,9 @@ export function SellerHomePage() {
   const { data: requests, isLoading: loadingReq, refetch: reloadRequests } = useQuery({ queryKey: ["requests"], queryFn: () => ordersRepository.listRequests() });
   const { data: orders, isLoading: loadingOrders, refetch: reloadOrders } = useQuery({ queryKey: ["orders"], queryFn: () => ordersRepository.listForSeller() });
 
+  const nearby = useQuery({ queryKey: ["broadcast-feed", "seller"], queryFn: () => broadcastsRepository.feed(), refetchInterval: 5000 });
+  const nearbyOpen = nearby.data?.filter((i) => i.status === "open" && i.outcome === "notified").length ?? 0;
+
   const accept = useMutation({
     mutationFn: (id: string) => ordersRepository.accept(id),
     onSuccess: (order) => {
@@ -31,7 +36,7 @@ export function SellerHomePage() {
     onError: (e: Error) => pushToast("error", e.message),
   });
 
-  if (loadingReq || loadingOrders) return <div className="grid gap-3 sm:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-24" />)}</div>;
+  if (loadingReq || loadingOrders) return <SkeletonCards />;
   if (!requests || !orders) return <ErrorState message="Your workspace couldn't load." onRetry={() => { void reloadRequests(); void reloadOrders(); }} />;
 
   const requestIds = new Set(requests.map((r) => r.id));
@@ -45,6 +50,13 @@ export function SellerHomePage() {
       <h1>Home</h1>
       <QuickActions actions={[{ label: "Propose a deal", href: "/seller/deals/new", primary: true }, { label: "Request a Sourcer", href: "/seller/sourcing/new" }, { label: "What you sell", href: "/seller/settings/catalogue" }]} />
       <PendingDealsCard />
+      <ServiceChargeNotice perspective="seller" />
+
+      {nearbyOpen > 0 && (
+        <Link to="/seller/orders?tab=nearby" className="block rounded-card focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+          <Card className="flex flex-wrap items-center justify-between gap-2 border-primary/40 bg-primary-subtle"><div><p className="text-[13.5px] font-semibold">{nearbyOpen} nearby {nearbyOpen === 1 ? "request" : "requests"} waiting</p><p className="text-[12.5px] text-body">First to accept gets the order.</p></div><span className="text-[13px] font-medium text-primary" aria-hidden>See them →</span></Card>
+        </Link>
+      )}
 
       <section aria-labelledby="req-h" className="space-y-2">
         <h2 id="req-h">New requests{requests.length > 0 && <span className="ml-2 text-[13px] font-medium text-primary">{requests.length}</span>}</h2>

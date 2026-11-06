@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { NAV_BY_ROLE, groupedNav, type NavItem } from "../app/nav";
+import { NAV_BY_ROLE, groupedNav, mobileTabs, createActions, type NavItem } from "../app/nav";
 
 const routesSrc = readFileSync(new URL("../app/routes.tsx", import.meta.url), "utf8");
 const BASE: Record<string, string> = { buyer: "buyer", seller: "seller", agent: "transporter", sourcer: "sourcer" };
@@ -25,10 +25,9 @@ describe("navigation", () => {
       expect(new Set(items.map((i) => i.label)).size).toBe(items.length);
       for (const i of items) expect(i.href.startsWith(`/${base}/`)).toBe(true);
     });
-    it(`${role}: every menu item has a real route, and a phone gets at most 4 primary tabs`, () => {
+    it(`${role}: every menu item has a real route`, () => {
       const paths = pathsFor(base);
       for (const i of items) expect(routeFor(paths, seg(i.href))).toBe(true);
-      expect(items.filter((i) => i.mobilePrimary).length).toBeLessThanOrEqual(4);
       expect(items.some((i) => i.label === "Inbox")).toBe(true);
       expect(items.some((i) => i.label === "Settings")).toBe(true);
     });
@@ -49,4 +48,28 @@ describe("navigation", () => {
       else expect(labels).not.toContain(gone);
     }
   });
+
+  for (const [role, base] of Object.entries(BASE)) {
+    const r = role as keyof typeof NAV_BY_ROLE;
+    it(`${role}: the phone bar has at most five tabs, core actions only, Create in the middle, Profile last`, () => {
+      const t = mobileTabs(r);
+      const all = [...t.left, ...t.right];
+      expect(all.length + (t.create ? 1 : 0)).toBeLessThanOrEqual(5);
+      expect(t.right.map((i) => i.label)).toEqual(["Inbox", "Profile"]);
+      expect(t.right[1]!.href).toBe(`/${base}/me`);
+      expect(routeFor(pathsFor(base), "me")).toBe(true);
+      for (const i of t.left) expect(NAV_BY_ROLE[r].some((n) => n.href === i.href)).toBe(true);
+      for (const hidden of ["Wallet", "Analytics", "Settings", "Help"]) expect(all.some((i) => i.label === hidden)).toBe(false);   // those live in Profile
+    });
+    it(`${role}: Create offers real screens, with proposing a deal first`, () => {
+      const a = createActions(r);
+      expect(mobileTabs(r).create).toBe(a.length > 0);
+      for (const x of a) expect(routeFor(pathsFor(base), seg(x.href))).toBe(true);
+      if (a.length) expect(a[0]!.href).toBe(`/${base}/deals/new`);
+    });
+  }
+  it("Home is the far-left tab for everyone who has a Home", () => {
+    for (const r of ["buyer", "seller", "agent"] as const) expect(mobileTabs(r).left[0]!.label).toBe("Home");
+  });
+  it("a Sourcer, who answers requests rather than raising them, gets no Create button", () => expect(mobileTabs("sourcer").create).toBe(false));
 });

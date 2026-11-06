@@ -1,17 +1,22 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, Navigate, Link, useNavigate, useLocation } from "@/lib/router-compat";
-import { Search, Bell, MoreHorizontal, LogOut, X } from "lucide-react";
+import { Search, Bell, LogOut } from "lucide-react";
 import { clsx } from "clsx";
-import { useQuery } from "@tanstack/react-query";
-import { NAV_BY_ROLE, ROLE_LABEL, groupedNav } from "@/app/nav";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { NAV_BY_ROLE, ROLE_LABEL, groupedNav, createActions, mobileTabs } from "@/app/nav";
+import { MobileTabBar } from "@/app/MobileTabBar";
+import { CreateSheet } from "@/app/CreateSheet";
+import { PullIndicator } from "@/components/ui/PullIndicator";
+import { usePullToRefresh } from "@/lib/pullToRefresh";
 import { useRole } from "@/app/RoleContext";
 import { ToastHost } from "@/app/ToastHost";
 import { CommandPalette } from "@/app/CommandPalette";
-import { notificationsRepository, adminRepository, profilesRepository } from "@/lib/repositories";
+import { notificationsRepository, adminRepository, profilesRepository, messagesRepository } from "@/lib/repositories";
 import { useRealtimeNotifications } from "@/lib/realtime/hooks";
 import { routeBase } from "@/app/nav";
 import { RoleSwitcher } from "@/components/ui/RoleSwitcher";
 import { Brand } from "@/components/ui/Brand";
+import { useOutboxFlusher } from "@/lib/useOutbox";
 
 /**
  * One shell component, but each role gets its own nav set and its own routes — this
@@ -24,20 +29,24 @@ import { Brand } from "@/components/ui/Brand";
  */
 export function AppShell() {
   const { role, signOut } = useRole();
+  useOutboxFlusher();
   const me = useQuery({ queryKey: ["me"], queryFn: () => profilesRepository.me(), staleTime: 5 * 60_000 });
   const shownName = me.data?.displayName || (role ? ROLE_LABEL[role] : "");
   const navigate = useNavigate();
   const location = useLocation();
   const [palette, setPalette] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
+  const qc = useQueryClient();
+  const { pull, refreshing } = usePullToRefresh(useCallback(() => qc.refetchQueries({ type: "active" }), [qc]));   // swipe down on a phone refreshes what is on screen
 
   const { data: notifications } = useQuery({ queryKey: ["notifications"], queryFn: () => notificationsRepository.list(), enabled: Boolean(role) });
   useRealtimeNotifications();
   const { data: isAdmin } = useQuery({ queryKey: ["is-admin"], queryFn: () => adminRepository.isAdmin(), enabled: Boolean(role) });
   const unread = (notifications ?? []).filter((n) => !n.readAt).length;
+  useEffect(() => { messagesRepository.markDelivered().catch(() => { /* ticks are a courtesy */ }); }, [unread]);   // this app has received what was sent to me: the sender gets a second tick
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -51,18 +60,13 @@ export function AppShell() {
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
   }, []);
-  // Close overlays and reset scroll/focus when the route changes (screen-reader + keyboard friendly).
-  useEffect(() => { setMoreOpen(false); setMenuOpen(false); window.scrollTo(0, 0); mainRef.current?.focus({ preventScroll: true }); }, [location.pathname]);
+  // On a new screen: close menus and move focus to the content (screen readers and keyboards). Scroll is handled by the router: a new screen starts at the top, and Back returns to where you were.
+  useEffect(() => { setMenuOpen(false); mainRef.current?.focus({ preventScroll: true }); }, [location.pathname]);
 
   if (!role) return <Navigate to={"/sign-in"} replace />;
   const navItems = NAV_BY_ROLE[role];
-  const mobileItems = navItems.filter((i) => i.mobilePrimary).slice(0, 4);
-  const overflowItems = navItems.filter((i) => !mobileItems.includes(i));
-  const quickActions =
-    role === "buyer" ? [{ label: "New order", href: "/buyer/orders/new" }, { label: "Propose a deal", href: "/buyer/deals/new" }, { label: "Request a Sourcer", href: "/buyer/sourcing/new" }]
-    : role === "seller" ? [{ label: "Propose a deal", href: "/seller/deals/new" }, { label: "Request a Sourcer", href: "/seller/sourcing/new" }]
-    : role === "agent" ? [{ label: "Propose a deal", href: "/transporter/deals/new" }, { label: "Request a Sourcer", href: "/transporter/sourcing/new" }]
-    : [];
+  const tabs = mobileTabs(role);
+  const quickActions = createActions(role);
 
   const handleSignOut = async () => { await signOut(); navigate("/sign-in"); };
   const inboxHref = `/${routeBase(role)}/inbox`;
@@ -84,10 +88,10 @@ export function AppShell() {
                 {g.items.map((item) => (
                   <NavLink key={item.href} to={item.href}
                     className={({ isActive }) => clsx("flex items-center gap-2.5 rounded-control px-3 py-2 text-[13.5px] font-medium transition-colors duration-local",
-                      isActive ? "bg-navigation-active text-navigation-foreground shadow-[inset_2px_0_0_0_#4c90f0]" : "text-navigation-muted hover:bg-navigation-active hover:text-navigation-foreground")}>
+                      isActive ? "bg-navigation-active text-navigation-foreground shadow-[inset_2px_0_0_0_var(--color-accent-on-dark)]" : "text-navigation-muted hover:bg-navigation-active hover:text-navigation-foreground")}>
                     <item.icon className="h-[18px] w-[18px]" aria-hidden />
                     <span className="flex-1">{item.label}</span>
-                    {item.label === "Inbox" && unread > 0 && <span className="rounded-full bg-[#4c90f0] px-1.5 text-[11px] font-semibold text-[#111418]" aria-label={`${unread} unread`}>{unread}</span>}
+                    {item.label === "Inbox" && unread > 0 && <span className="rounded-full bg-accent-on-dark px-1.5 text-[11px] font-semibold text-navigation" aria-label={`${unread} unread`}>{unread}</span>}
                   </NavLink>
                 ))}
               </div>
@@ -127,7 +131,6 @@ export function AppShell() {
                 <RoleSwitcher onDone={() => setMenuOpen(false)} />
                 <Link role="menuitem" to={`/${routeBase(role)}/settings`} className="flex min-h-10 items-center rounded-control px-3 text-[13.5px] hover:bg-canvas">Settings</Link>
                 {isAdmin && <Link role="menuitem" to="/admin" className="flex min-h-10 items-center rounded-control px-3 text-[13.5px] hover:bg-canvas">Admin console</Link>}
-                {!<button role="menuitem" onClick={handleSignOut} className="flex min-h-10 w-full items-center rounded-control px-3 text-left text-[13.5px] hover:bg-canvas">Switch person</button>}
                 <button role="menuitem" onClick={handleSignOut} className="flex min-h-10 w-full items-center gap-2 rounded-control px-3 text-left text-[13.5px] text-danger hover:bg-danger-subtle"><LogOut className="h-4 w-4" aria-hidden />Sign out</button>
               </div>
             )}
@@ -137,33 +140,9 @@ export function AppShell() {
         <main id="main" ref={mainRef} tabIndex={-1} className="flex-1 px-4 pb-24 pt-5 outline-none lg:px-8 lg:pb-8 lg:pt-6"><Outlet /></main>
       </div>
 
-      <nav aria-label="Primary" className="fixed inset-x-0 bottom-0 z-10 flex border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom,0px)] backdrop-blur lg:hidden">
-        {mobileItems.map((item) => (
-          <NavLink key={item.href} to={item.href}
-            className={({ isActive }) => clsx("relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium", isActive ? "text-primary" : "text-body")}>
-            <item.icon className="h-5 w-5" />{item.label}
-          </NavLink>
-        ))}
-        <button onClick={() => setMoreOpen(true)} className="relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-body" aria-haspopup="dialog">
-          <MoreHorizontal className="h-5 w-5" />More
-          {unread > 0 && overflowItems.some((i) => i.label === "Inbox") && <span className="absolute right-[28%] top-2 h-2 w-2 rounded-full bg-danger" aria-hidden />}
-        </button>
-      </nav>
-
-      {moreOpen && (
-        <div className="fixed inset-0 z-30 flex items-end bg-navigation/60 lg:hidden" onMouseDown={() => setMoreOpen(false)} role="presentation">
-          <div role="dialog" aria-modal="true" aria-label="More" onMouseDown={(e) => e.stopPropagation()} className="w-full rounded-t-2xl bg-surface p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]">
-            <div className="mb-1 flex items-center justify-between px-2"><span className="text-[13px] font-semibold">More</span>
-              <button onClick={() => setMoreOpen(false)} aria-label="Close" className="rounded-control p-2 hover:bg-canvas"><X className="h-4 w-4" /></button></div>
-            {[...overflowItems.map((i) => ({ label: i.label, href: i.href, Icon: i.icon })), ...quickActions.map((a) => ({ ...a, Icon: null }))].map((i) => (
-              <Link key={i.href} to={i.href} className="flex min-h-12 items-center gap-3 rounded-control px-3 text-[14px] hover:bg-canvas">
-                {i.Icon && <i.Icon className="h-5 w-5 text-body" />}{i.label}
-              </Link>
-            ))}
-            <button onClick={handleSignOut} className="flex min-h-12 w-full items-center gap-3 rounded-control px-3 text-[14px] text-danger hover:bg-danger-subtle"><LogOut className="h-5 w-5" />Sign out</button>
-          </div>
-        </div>
-      )}
+      <PullIndicator pull={pull} refreshing={refreshing} />
+      <MobileTabBar tabs={tabs} unread={unread} onCreate={() => setCreateOpen(true)} />
+      <CreateSheet open={createOpen} onClose={() => setCreateOpen(false)} actions={quickActions} />
 
       <CommandPalette open={palette} onClose={() => setPalette(false)} items={navItems} extra={isAdmin ? [...quickActions, { label: "Admin console", href: "/admin" }] : quickActions} />
       <ToastHost />
