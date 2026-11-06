@@ -13,4 +13,5 @@
 
 ## Final package import
 - [x] Copy tes-final.zip app source, replacing overlaps unchanged.
-- [ ] Apply included Supabase updates and deploy included Edge Functions.
+- [x] Deploy all 61 included Edge Functions to the connected Supabase.
+- [ ] Apply final-package SQL updates: blocked by missing table grants in supplied SQL; copy-only instruction prevents changing it.

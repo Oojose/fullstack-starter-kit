@@ -3,22 +3,22 @@
     "capability": "source",
     "source": "tes-final.zip",
     "outcome": "copy unchanged",
-    "status": "in_progress",
-    "next_action": "Copy source excluding credentials and managed files"
+    "status": "copied",
+    "next_action": "Normal connected GitHub sync; sync completion not independently confirmed"
   },
   {
     "capability": "database",
     "source": "existing connected Supabase",
     "outcome": "preserve and apply supplied updates",
-    "status": "pending",
-    "next_action": "Apply pending SQL through migration tool"
+    "status": "blocked",
+    "next_action": "Supplied pending SQL lacks required grants; needs corrected SQL or permission to amend"
   },
   {
     "capability": "edge_functions",
     "source": "tes-final.zip",
     "outcome": "deploy to existing Supabase",
-    "status": "pending",
-    "next_action": "Deploy all included functions"
+    "status": "deployed",
+    "next_action": "61 deployments succeeded; execution deferred per request"
   },
   {
     "capability": "records",
