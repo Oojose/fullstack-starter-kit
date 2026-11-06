@@ -1,5 +1,8 @@
-import { notificationTarget, type NotifLike, type RoleKey } from "@/shared/notificationTarget";
-export { notificationTarget, type NotifLike, type RoleKey };
+import { notificationTarget as targetForRole, type NotifLike, type RoleKey } from "@/shared/notificationTarget";
+export { type NotifLike, type RoleKey };
+export function notificationTarget(notification: NotifLike, role: RoleKey | null): string | null {
+  return role ? targetForRole(notification, role) : null;
+}
 
 /** "Today", "Yesterday", or a date — used to group the list. `now` is injectable for tests. */
 export function dayLabel(iso: string, now = new Date()): string {
