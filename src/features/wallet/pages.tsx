@@ -3,6 +3,7 @@ import { PaymentsHomePage } from "@/features/payments/pages";
 import { WalletExtras } from "@/features/trust/WalletExtras";
 import { ReceiptsPanel } from "@/features/wallet/ReceiptsPanel";
 import { VirtualAccountCard } from "@/features/wallet/VirtualAccountCard";
+import { WithdrawalLevelCard } from "@/features/wallet/WithdrawalLevelCard";
 import { useEffect, useState } from "react";
 import { Link } from "@/lib/router-compat";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -221,6 +222,7 @@ function WalletBody() {
         {accs.some((a) => a.verificationStatus !== "verified") && <p className="text-[12px] text-body">TES operations verify payout accounts — you can't verify your own.</p>}
       </section>
 
+      {accs.length > 0 && <WithdrawalLevelCard />}
       {accs.length > 0 && <WithdrawForm accounts={accs} availableMinor={b.availableMinor} />}
     </div>
   );

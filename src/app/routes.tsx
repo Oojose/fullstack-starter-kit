@@ -16,6 +16,7 @@ import { SellersListPage, SellerProfilePage } from "@/features/sellers/pages";
 import { AnalyticsPage } from "@/features/analytics/pages";
 import { InboxPage } from "@/features/inbox/pages";
 import { ProfileHubPage } from "@/features/profile/ProfileHubPage";
+import { OnboardingPage } from "@/features/onboarding/OnboardingPage";
 import { SettingsPage } from "@/features/settings/pages";
 
 import { SellerHomePage } from "@/features/seller/HomePage";
@@ -129,6 +130,7 @@ export function AppRoutes() {
         <Route path="wallet" element={<WalletPage />} />
         <Route path="analytics" element={<AnalyticsPage />} />
         <Route path="me" element={<ProfileHubPage />} />
+        <Route path="welcome" element={<OnboardingPage />} />
         <Route path="inbox" element={<InboxPage />} />
         <Route path="settings/:section?" element={<SettingsPage role="buyer" />} />
       </Route>
@@ -150,6 +152,7 @@ export function AppRoutes() {
         <Route path="wallet" element={<WalletPage />} />
         <Route path="analytics" element={<AnalyticsPage />} />
         <Route path="me" element={<ProfileHubPage />} />
+        <Route path="welcome" element={<OnboardingPage />} />
         <Route path="inbox" element={<InboxPage />} />
         <Route path="settings/:section?" element={<SettingsPage role="seller" />} />
       </Route>
@@ -173,6 +176,7 @@ export function AppRoutes() {
         <Route path="analytics" element={<AnalyticsPage />} />
         <Route path="notifications" element={<Navigate to="/transporter/settings/notifications" replace />} />
         <Route path="me" element={<ProfileHubPage />} />
+        <Route path="welcome" element={<OnboardingPage />} />
         <Route path="inbox" element={<InboxPage />} />
         <Route path="settings/:section?" element={<SettingsPage role="agent" />} />
       </Route>
@@ -191,6 +195,7 @@ export function AppRoutes() {
         <Route path="wallet" element={<WalletPage />} />
         <Route path="analytics" element={<AnalyticsPage />} />
         <Route path="me" element={<ProfileHubPage />} />
+        <Route path="welcome" element={<OnboardingPage />} />
         <Route path="inbox" element={<InboxPage />} />
         <Route path="settings/:section?" element={<SettingsPage role="sourcer" />} />
       </Route>

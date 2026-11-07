@@ -29,7 +29,7 @@ export async function enablePush(): Promise<void> {
   if ((await Notification.requestPermission()) !== "granted") throw new RepositoryError("Notifications are blocked for this site. Allow them in your browser settings, then try again.", "authorization");
   const reg = await registration();
   if (!reg) throw new RepositoryError("The app isn't ready for alerts yet. Reload the page and try again.", "validation");
-  const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: new Uint8Array(urlBase64ToBytes(VAPID_PUBLIC_KEY)).buffer }));
+  const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToBytes(VAPID_PUBLIC_KEY) }));
   const json = sub.toJSON();
   if (!json.endpoint || !json.keys?.p256dh || !json.keys.auth) throw new RepositoryError("This browser gave an incomplete alert address. Try again.", "network");
   const { error } = await supabase.rpc("save_push_subscription", { p_endpoint: json.endpoint, p_p256dh: json.keys.p256dh, p_auth: json.keys.auth, p_user_agent: navigator.userAgent });

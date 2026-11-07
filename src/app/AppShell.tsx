@@ -17,6 +17,7 @@ import { routeBase } from "@/app/nav";
 import { RoleSwitcher } from "@/components/ui/RoleSwitcher";
 import { Brand } from "@/components/ui/Brand";
 import { useOutboxFlusher } from "@/lib/useOutbox";
+import { useOnboardingAutoOpen } from "@/features/onboarding/useOnboarding";
 
 /**
  * One shell component, but each role gets its own nav set and its own routes — this
@@ -30,6 +31,7 @@ import { useOutboxFlusher } from "@/lib/useOutbox";
 export function AppShell() {
   const { role, signOut } = useRole();
   useOutboxFlusher();
+  useOnboardingAutoOpen();
   const me = useQuery({ queryKey: ["me"], queryFn: () => profilesRepository.me(), staleTime: 5 * 60_000 });
   const shownName = me.data?.displayName || (role ? ROLE_LABEL[role] : "");
   const navigate = useNavigate();
@@ -144,7 +146,7 @@ export function AppShell() {
       <MobileTabBar tabs={tabs} unread={unread} onCreate={() => setCreateOpen(true)} />
       <CreateSheet open={createOpen} onClose={() => setCreateOpen(false)} actions={quickActions} />
 
-      <CommandPalette open={palette} onClose={() => setPalette(false)} items={navItems} extra={isAdmin ? [...quickActions, { label: "Admin console", href: "/admin" }] : quickActions} />
+      <CommandPalette open={palette} onClose={() => setPalette(false)} items={navItems} extra={[...quickActions, { label: "Set-up guide", href: `/${routeBase(role)}/welcome` }, ...(isAdmin ? [{ label: "Admin console", href: "/admin" }] : [])]} />
       <ToastHost />
     </div>
   );
