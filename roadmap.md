@@ -1,12 +1,13 @@
 # TES improvement roadmap
 
 ## November 7 branch update
-- [ ] Copy uploaded source and Edge Functions, replacing overlaps; GitHub sync cannot be inspected here.
-- [ ] Apply all supplied SQL with required grants to a Supabase branch; blocked until branch-targeted access is available.
+- [x] Copy uploaded source, replacing overlaps; preserve all 63 Edge Functions in reference/branch-functions because direct import was blocked. GitHub sync cannot be inspected here.
+- [ ] Apply all supplied SQL with required grants to a Supabase branch; 83 originals and grant-adjusted copies are staged in reference/branch-migrations and reference/branch-ready-migrations. Blocked until branch-targeted access is available; historical grants still need branch validation.
 - [ ] Deploy all supplied Edge Functions to that branch; blocked until branch-targeted access is available.
-- [ ] Run cross-user RLS integration tests with populated branch-only accounts; blocked by branch access and test accounts.
+- [ ] Run cross-user RLS integration tests with populated branch-only accounts; attempted run skipped all 8 tests because settings are absent. Supplied orders/messages checks also need known private fixtures to prove isolation.
 - [ ] Enable PITR and complete an isolated test restore; blocked by Supabase management access and paid add-on approval.
 - [ ] Enable Sentry; blocked because the connection was skipped.
+- [ ] Resolve copied-source compatibility errors; current preview reports type errors, so the copied app is not verified running.
 
 - [ ] Refresh shared design, logo, navigation and account interfaces.
 - [ ] Separate and secure administrator access with database-validated permissions.

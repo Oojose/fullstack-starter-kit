@@ -11,3 +11,4 @@
 
 - The app's screens use `@/lib/router-compat` (react-router-style API on top of TanStack Router) rendered client-only from `src/routes/index.tsx` and `src/routes/$.tsx`; keeps the imported route table intact without react-router-dom.
 - Pure business rules shared with the original edge functions live in `src/shared/`; the original edge functions, migrations and docs are kept under `reference/` for reference only.
+- Keep branch-only import SQL and Edge Function snapshots under `reference/branch-*` until branch-targeted tooling is available; never apply a requested branch deployment to the connected production project as a substitute.
