@@ -1,11 +1,11 @@
 import { Link, useNavigate } from "@/lib/router-compat";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, LogOut } from "lucide-react";
+import { ChevronRight, LogOut, Sparkles } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { RoleSwitcher } from "@/components/ui/RoleSwitcher";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useRole } from "@/app/RoleContext";
-import { NAV_BY_ROLE, ROLE_LABEL, groupedNav, mobileTabs } from "@/app/nav";
+import { NAV_BY_ROLE, ROLE_LABEL, groupedNav, mobileTabs, routeBase } from "@/app/nav";
 import { profilesRepository } from "@/lib/repositories";
 
 /**
@@ -31,6 +31,9 @@ export function ProfileHubPage() {
         </div>
       </Card>
       <Card className="p-1.5"><RoleSwitcher /></Card>
+      <Link to={`/${routeBase(role)}/welcome`} className="flex min-h-12 items-center gap-3 rounded-card border border-border bg-surface px-4 text-[14.5px] hover:bg-canvas">
+        <Sparkles className="h-5 w-5 text-primary" aria-hidden /><span className="flex-1">Set-up guide<span className="block text-[12.5px] text-body">Alerts, payouts and security, one question at a time</span></span><ChevronRight className="h-4 w-4 text-body" aria-hidden />
+      </Link>
       {groups.map((g) => (
         <section key={g.group} aria-labelledby={`pf-${g.group}`}>
           <h2 id={`pf-${g.group}`} className="px-1 pb-1 text-[12px] font-semibold uppercase tracking-wide text-body">{g.label}</h2>

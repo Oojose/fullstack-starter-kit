@@ -22,6 +22,11 @@ export interface AdminOrderRow { id: string; status: string; itemSummary: string
 export interface AdminSourcingRow { id: string; status: string; productType: string; category: string; currency: string; budgetMinor: number | null; clientId: string; clientName: string; sourcerId: string | null; sourcerName: string | null; createdAt: string; updatedAt: string }
 export interface AdminWithdrawalRow { id: string; userId: string; userName: string; amountMinor: number; currency: string; status: string; providerRef: string | null; failureReason: string | null; requestedAt: string; processedAt: string | null; completedAt: string | null; stuck: boolean }
 export interface AdminActiveRow { userId: string; name: string; role: string; actions: number; lastActive: string | null; isNew: boolean }
+export interface ReconciliationRun {
+  id: string; runAt: string; currency: string; severity: "ok" | "warning" | "critical";
+  heldMinor: number; providerMinor: number | null; driftMinor: number | null;
+  findings: { code: string; severity: "warning" | "critical"; message: string }[];
+}
 export type { AdminUserRow, AccountRequestRec, AdminOverview, LeaderRow, LeaderRole, SeriesPoint, SeriesMetric, Bucket };
 export type ReviewStatus = "verified" | "pending" | "rejected" | "suspended";
 
@@ -70,6 +75,16 @@ export const backofficeRepository = {
   async listWithdrawals(f: { status?: string; limit?: number; offset?: number } = {}): Promise<Page<AdminWithdrawalRow>> {
     const rows = await rpc<any[]>("admin_list_withdrawals", { p_status: f.status ?? null, p_limit: f.limit ?? 50, p_offset: f.offset ?? 0 });
     return { total: Number(rows?.[0]?.total_count ?? 0), rows: (rows ?? []).map((x) => ({ id: x.id, userId: x.user_id, userName: x.user_name, amountMinor: Number(x.amount_minor), currency: x.currency, status: x.status, providerRef: x.provider_ref, failureReason: x.failure_reason, requestedAt: x.requested_at, processedAt: x.processed_at, completedAt: x.completed_at, stuck: Boolean(x.stuck) })) };
+  },
+
+  /** The daily money check, newest first. */
+  async reconciliationRuns(limit = 30): Promise<ReconciliationRun[]> {
+    const rows = await rpc<any[]>("admin_reconciliation_runs", { p_limit: limit });
+    return (rows ?? []).map((x) => ({
+      id: x.id, runAt: x.run_at, currency: x.currency, severity: x.severity, heldMinor: Number(x.held_minor),
+      providerMinor: x.provider_minor == null ? null : Number(x.provider_minor), driftMinor: x.drift_minor == null ? null : Number(x.drift_minor),
+      findings: Array.isArray(x.findings) ? x.findings : [],
+    }));
   },
 
   async listAccountRequests(status?: string): Promise<AccountRequestRec[]> {

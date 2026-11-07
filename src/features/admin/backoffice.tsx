@@ -13,6 +13,7 @@ import {
   periodRange, previousRange, defaultBucket, changePct, PERIOD_LABEL, type PeriodKey, type Range, type LeaderRole, type SeriesMetric, type Bucket, type AdminOverview, type MoneyByCurrency,
 } from "@/lib/adminMetrics";
 import { pushToast } from "@/lib/toast-store";
+import { MoneyCheck } from "./MoneyCheck";
 import { ROLE_LABEL } from "@/app/nav";
 import type { Role } from "@/types/domain";
 
@@ -397,6 +398,7 @@ export function AdminFinancePage() {
           {Object.entries(o.money.earningsByRoleMinor).map(([k, v]) => { const [role, c] = k.split(":") as [string, string]; return <div key={k} className="rounded-control border border-border bg-surface p-3"><p className="text-[12.5px] text-body">{role === "delivery_agent" ? "Transporter" : role === "deal_agent" ? "Deal broker" : roleName(role)} earnings</p><p className="mt-0.5 text-[20px] font-semibold leading-tight text-ink">{money(Number(v), c)}</p></div>; })}
         </div>
       )}
+      <MoneyCheck />
       <section className="space-y-2">
         <div className="flex flex-wrap items-end justify-between gap-2"><h2 className="text-[15px]">Withdrawals</h2>
           <div><label htmlFor="wstatus" className="mb-1 block text-[12.5px] font-medium">Status</label><select id="wstatus" className={inputCls} value={status} onChange={(e) => { setStatus(e.target.value); setOffset(0); }}><option value="">All</option>{["requested", "processing", "completed", "failed", "rejected"].map((s) => <option key={s}>{s}</option>)}</select></div></div>

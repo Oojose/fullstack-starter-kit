@@ -2,10 +2,10 @@
  * Security alerts: which events we record, when a message to the operators is worth sending, and what it says.
  * Pure. The recording and the sending live in supabase/functions/_shared/securityEvents.ts. A message never carries secrets, request bodies or personal data.
  */
-export type SecurityEventType = "webhook_signature_failed" | "large_withdrawal" | "payout_volume_spike" | "repeated_failed_sign_ins";
+export type SecurityEventType = "webhook_signature_failed" | "large_withdrawal" | "payout_volume_spike" | "repeated_failed_sign_ins" | "ledger_mismatch" | "ledger_attention";
 export type Severity = "warning" | "critical";
 
-export const SEVERITY: Record<SecurityEventType, Severity> = { webhook_signature_failed: "warning", large_withdrawal: "warning", payout_volume_spike: "critical", repeated_failed_sign_ins: "warning" };
+export const SEVERITY: Record<SecurityEventType, Severity> = { webhook_signature_failed: "warning", large_withdrawal: "warning", payout_volume_spike: "critical", repeated_failed_sign_ins: "warning", ledger_mismatch: "critical", ledger_attention: "warning" };
 
 export const DEFAULT_LARGE_WITHDRAWAL_MINOR = 200_000_000;     // ₦2,000,000 in one withdrawal
 export const DEFAULT_HOURLY_PAYOUT_MINOR = 5_000_000_000;      // ₦50,000,000 across the platform in one hour
@@ -48,6 +48,8 @@ const TITLES: Record<SecurityEventType, string> = {
   large_withdrawal: "Large withdrawal requested",
   payout_volume_spike: "Payout volume is unusually high",
   repeated_failed_sign_ins: "Repeated failed sign-ins on one account",
+  ledger_mismatch: "The money ledger does not add up",
+  ledger_attention: "The daily money check needs a look",
 };
 /** Keys that are safe to show in a chat message. Anything else in `detail` stays in the database only. */
 const SAFE_KEYS = ["source", "reason", "amountMajor", "currency", "hourTotalMajor", "count"] as const;

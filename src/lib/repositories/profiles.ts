@@ -15,6 +15,14 @@ export const profilesRepository = {
     return { id: data.id, role: data.role, displayName: data.display_name, verificationStatus: data.verification_status };
   },
 
+  /** When this account was created (ms since 1970), or null if unknown. Used to tell a brand-new account from an old one. */
+  async createdAtMs(): Promise<number | null> {
+    if (!supabase) throw notConfiguredError("Supabase");
+    const { data } = await supabase.auth.getUser();
+    const t = data.user?.created_at ? Date.parse(data.user.created_at) : Number.NaN;
+    return Number.isFinite(t) ? t : null;
+  },
+
   /** The roles this account holds (it acts as one at a time; see switchRole). */
   async roles(): Promise<Role[]> {
     if (!supabase) throw notConfiguredError("Supabase");

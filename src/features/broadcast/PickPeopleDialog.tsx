@@ -3,8 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { BadgeCheck, Handshake } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { PartyFinder } from "@/components/ui/PartyFinder";
-import { type PartyMatch } from "@/lib/repositories";
-import { broadcastsRepository } from "@/lib/repositories/broadcasts";
+import { broadcastsRepository, type PartyMatch } from "@/lib/repositories";
 
 type Row = { id: string; name: string; detail: string; verified: boolean; tradedWith: number };
 

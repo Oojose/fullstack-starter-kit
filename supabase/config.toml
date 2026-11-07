@@ -26,6 +26,8 @@ verify_jwt = false
 verify_jwt = false
 [functions.check-failed-sign-ins]
 verify_jwt = false
+[functions.reconcile-ledger]
+verify_jwt = false
 
 # --- scheduled / internal (service-role bearer, checked in code) ---
 [functions.deliver-notifications]

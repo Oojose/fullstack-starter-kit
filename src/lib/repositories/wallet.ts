@@ -1,6 +1,7 @@
 import { supabase } from "@/lib/supabase";
 import { RepositoryError, notConfiguredError } from "./errors";
 import { maskAccount, type PayoutProfileInput, type PayoutVerification } from "@/lib/withdrawal";
+import type { WithdrawalTier } from "@/shared/withdrawalTiers";
 
 /** Minor units (kobo/cents) everywhere — formatting to major units happens only at the edge, in the UI. */
 export interface WalletBalancesView { availableMinor: number; reservedMinor: number; pendingMinor: number; withdrawnMinor: number }
@@ -15,6 +16,14 @@ export type WithdrawalStatus = "requested" | "processing" | "completed" | "faile
 export type WithdrawalResult = { ok: true; id?: string; status?: WithdrawalStatus; note?: string } | { ok: false; code: string; message: string };
 
 function client() { if (!supabase) throw notConfiguredError("Supabase"); return supabase; }
+
+export interface WithdrawalLevelView {
+  currency: string;
+  tier: WithdrawalTier;
+  dailyLimitMinor: number;
+  remainingMinor: number;
+  next: { tier: WithdrawalTier; needs: string[] } | null;
+}
 
 export const walletRepository = {
   async get(currency = "NGN"): Promise<{ balances: WalletBalancesView; activity: WalletActivityItem[] }> {
@@ -86,6 +95,13 @@ export const walletRepository = {
       try { const body = await (error as unknown as { context: Response }).context.json(); return { ok: false, code: body.code ?? "error", message: body.error ?? error.message }; } catch { return { ok: false, code: "error", message: error.message }; }
     }
     return data?.ok ? { ok: true, id: data.id, status: data.status, note: data.note } : { ok: false, code: data?.code ?? "error", message: data?.error ?? "The withdrawal could not be requested." };
+  },
+
+  /** Where I stand today: my withdrawal level, the daily limit that goes with it, what is left of it, and what would raise it. Worked out by the server. */
+  async withdrawalLevel(): Promise<WithdrawalLevelView> {
+    const { data, error } = await client().functions.invoke("my-withdrawal-level", { body: {} });
+    if (error || !data?.ok) throw new RepositoryError(error?.message ?? "Couldn't load your withdrawal level.", "network");
+    return { currency: data.currency, tier: data.tier, dailyLimitMinor: Number(data.dailyLimitMinor), remainingMinor: Number(data.remainingMinor), next: data.next ?? null };
   },
 
   /** Production: ask the server for the REAL status of one of my withdrawals (it asks the payment provider; the browser can't set it). */
