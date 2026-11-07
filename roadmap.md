@@ -1,5 +1,13 @@
 # TES improvement roadmap
 
+## November 7 branch update
+- [ ] Copy uploaded source and Edge Functions, replacing overlaps; GitHub sync cannot be inspected here.
+- [ ] Apply all supplied SQL with required grants to a Supabase branch; blocked until branch-targeted access is available.
+- [ ] Deploy all supplied Edge Functions to that branch; blocked until branch-targeted access is available.
+- [ ] Run cross-user RLS integration tests with populated branch-only accounts; blocked by branch access and test accounts.
+- [ ] Enable PITR and complete an isolated test restore; blocked by Supabase management access and paid add-on approval.
+- [ ] Enable Sentry; blocked because the connection was skipped.
+
 - [ ] Refresh shared design, logo, navigation and account interfaces.
 - [ ] Separate and secure administrator access with database-validated permissions.
 - [ ] Verify installed schema and deploy safe existing backend functions.
