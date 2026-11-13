@@ -46,6 +46,8 @@ jobs:
           ref: ${{ github.event.pull_request.head.ref }}
           token: ${{ secrets.GITHUB_TOKEN }}
       - uses: oven-sh/setup-bun@v2
+      - name: Regenerate the lockfile for the reviewed manifest changes
+        run: bun install --ignore-scripts
       - name: Patch vulnerable dependencies without running package scripts
         run: bun audit fix --ignore-scripts
         continue-on-error: true
