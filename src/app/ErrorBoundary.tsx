@@ -7,14 +7,14 @@ interface State { error: Error | null }
  * so it can be traced through Edge Functions and audit records.
  */
 export class AppErrorBoundary extends React.Component<React.PropsWithChildren, State> {
-  state: State = { error: null };
-  static getDerivedStateFromError(error: Error): State { return { error }; }
-  componentDidCatch(error: Error, info: React.ErrorInfo) {
+  override state: State = { error: null };
+  static override getDerivedStateFromError(error: Error): State { return { error }; }
+  override componentDidCatch(error: Error, info: React.ErrorInfo) {
     const correlationId = crypto.randomUUID();
     // eslint-disable-next-line no-console
     console.error(`[${correlationId}]`, error, info.componentStack);
   }
-  render() {
+  override render() {
     if (this.state.error) {
       return (
         <div className="flex min-h-screen items-center justify-center p-6">
