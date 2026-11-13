@@ -66,7 +66,7 @@ function ProductionRoleProvider({ children }: PropsWithChildren) {
       if (cancelled.current || sequence !== loadSequence.current) return;
       // Keep any previously loaded identity and role. A temporary API failure must never
       // be interpreted as a sign-out or send a signed-in person to the login screen.
-      setProfileError("We couldn't load your account and role details. Your sign-in session is still active. Check your connection and try again.");
+      setProfileError("We couldn't load your account and role details. We haven't signed you out. Check your connection and try again.");
     } finally {
       if (!cancelled.current && sequence === loadSequence.current) setLoading(false);
     }
