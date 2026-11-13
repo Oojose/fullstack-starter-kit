@@ -9,6 +9,8 @@ import { CreateSheet } from "@/app/CreateSheet";
 import { PullIndicator } from "@/components/ui/PullIndicator";
 import { usePullToRefresh } from "@/lib/pullToRefresh";
 import { useRole } from "@/app/RoleContext";
+import { ErrorState } from "@/components/ui/ErrorState";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { ToastHost } from "@/app/ToastHost";
 import { CommandPalette } from "@/app/CommandPalette";
 import { notificationsRepository, adminRepository, profilesRepository, messagesRepository } from "@/lib/repositories";
@@ -29,7 +31,7 @@ import { useOnboardingAutoOpen } from "@/features/onboarding/useOnboarding";
  * and a mobile "More" sheet so no destination is unreachable on a phone.
  */
 export function AppShell() {
-  const { role, signOut } = useRole();
+  const { role, signOut, loading, profileError, retryProfile } = useRole();
   useOutboxFlusher();
   useOnboardingAutoOpen();
   const me = useQuery({ queryKey: ["me"], queryFn: () => profilesRepository.me(), staleTime: 5 * 60_000 });
@@ -65,6 +67,8 @@ export function AppShell() {
   // On a new screen: close menus and move focus to the content (screen readers and keyboards). Scroll is handled by the router: a new screen starts at the top, and Back returns to where you were.
   useEffect(() => { setMenuOpen(false); mainRef.current?.focus({ preventScroll: true }); }, [location.pathname]);
 
+  if (!role && loading) return <div className="flex min-h-screen items-center justify-center bg-canvas p-6"><Skeleton className="h-8 w-40" /></div>;
+  if (!role && profileError) return <div className="flex min-h-screen items-center justify-center bg-canvas p-6"><div className="w-full max-w-md"><ErrorState message={profileError} onRetry={() => void retryProfile()} /></div></div>;
   if (!role) return <Navigate to={"/sign-in"} replace />;
   const navItems = NAV_BY_ROLE[role];
   const tabs = mobileTabs(role);
