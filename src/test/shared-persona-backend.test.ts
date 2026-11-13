@@ -30,10 +30,18 @@ describe("shared persona backend wiring", () => {
     expect(migrations).toMatch(/revoke all on function public\.mark_messages_delivered\(\), public\.mark_conversation_read\(uuid\) from public, anon/i);
   });
 
+  it("restores transporter address-book flows without enabling automatic payouts", () => {
+    expect(migrations).toMatch(/create table if not exists public\\.known_transporters/i);
+    expect(migrations).toMatch(/create or replace function public\\.my_transporters\\(\\)/i);
+    expect(migrations).toMatch(/create or replace function public\\.find_transporter\\(p_phone text\\)/i);
+    expect(migrations).toMatch(/create or replace function public\\.order_transporter_payout\\(p_order uuid\\)/i);
+    expect(migrations).toMatch(/'autoPayout', false/i);
+  });
+
   it("does not restore the broad seller directory policy", () => {
     expect(migrations).toMatch(/create policy seller_profiles_select_related/i);
     expect(migrations).toMatch(/drop policy if exists seller_profiles_select_all on seller_profiles/i);
-    expect(migrations).toMatch(/revoke all on function public\\.profiles_hold_role\\(\\) from public, anon, authenticated/i);
-    expect(migrations).toMatch(/alter function public\\.profiles_hold_role\\(\\) set search_path = public, pg_temp/i);
+    expect(migrations).toMatch(/revoke all on function public\.profiles_hold_role\(\) from public, anon, authenticated/i);
+    expect(migrations).toMatch(/alter function public\.profiles_hold_role\(\) set search_path = public, pg_temp/i);
   });
 });
