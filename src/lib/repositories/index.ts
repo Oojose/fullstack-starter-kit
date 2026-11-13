@@ -26,3 +26,4 @@ export { backofficeRepository, type Page, type AdminOrderRow, type AdminSourcing
 export { accountRepository, passwordProblem, MIN_PASSWORD_LENGTH, type MyAccount } from "./account";
 export { supportRepository, disputeRepository, juryRepository, verificationRepository, moneyRepository, logisticsRepository, staffRepository } from "./trust";
 export { mfaRepository, type MfaStatus, type MfaEnrolment } from "./mfa";
+export { broadcastsRepository, type TradingPartner, type NewBroadcast, type FeedItem, type MyBroadcast } from "./broadcasts";

@@ -28,11 +28,11 @@ const CHANNEL_NAME: Record<Exclude<AlertChoice, "push">, string> = { whatsapp: "
 
 /** The "Get set up" guide: one question at a time, tap to answer, an editable summary, then a first thing to do. Scripted, not AI: it only asks what sign-up did not. */
 export function OnboardingPage() {
-  const { role, roles, addRole } = useRole();
+  const { role, roles, addRole, userId } = useRole();
   const navigate = useNavigate();
   const { progress, update } = useOnboardingProgress();
   const { facts, refetch } = useOnboardingFacts();
-  const me = useQuery({ queryKey: ["me"], queryFn: () => profilesRepository.me(), staleTime: 5 * 60_000 });
+  const me = useQuery({ queryKey: ["me", userId], queryFn: () => profilesRepository.me(), staleTime: 5 * 60_000, enabled: Boolean(userId) });
   const [log, setLog] = useState<Bubble[]>([]);
   const [busy, setBusy] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);

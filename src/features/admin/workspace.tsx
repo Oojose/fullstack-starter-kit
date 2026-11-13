@@ -202,11 +202,33 @@ export function AdminLogisticsPage() {
 }
 
 /* ------------------------------------------------------------------------------------------------------------------ Countries, payment methods, held deposits */
+function HeldDepositsPanel() {
+  const qc = useQueryClient();
+  const [note, setNote] = useState("");
+  const held = useQuery({ queryKey: ["held-deposits"], queryFn: () => moneyRepository.heldDeposits(), retry: false });
+  const run = (p: Promise<void>, ok: string) => p.then(() => { pushToast("success", ok); qc.invalidateQueries(); }).catch((e) => pushToast("error", errMsg(e)));
+  return (
+    <Card className="space-y-2">
+      <h2 className="text-[15px]">Deposits held for review</h2>
+      <Field id="deposit-note" label="Reason for the decision (required)"><input id="deposit-note" value={note} onChange={(e) => setNote(e.target.value)} className={inputCls} placeholder="Explain the release or rejection" /></Field>
+      {held.isError ? <ErrorState message="Only finance operators can see held deposits." onRetry={() => held.refetch()} /> : !held.data?.length ? <p className="text-[13px] text-body">None.</p> : held.data.map((h: { id: string; user_id: string; amount_minor: number; currency: string; hold_reason?: string; reason?: string }) => <div key={h.id} className="flex flex-wrap items-center justify-between gap-2 text-[13.5px]"><span>{money(h.amount_minor / 100, h.currency)} · {label(h.hold_reason ?? h.reason ?? "held")}</span><span className="flex gap-2"><Button disabled={note.trim().length < 5} onClick={() => run(moneyRepository.decideDeposit(h.id, true, note), "Released to the wallet.")}>Release</Button><Button variant="destructive" disabled={note.trim().length < 5} onClick={() => run(moneyRepository.decideDeposit(h.id, false, note), "Rejected.")}>Reject</Button></span></div>)}
+    </Card>
+  );
+}
+
+export function AdminDepositReviewPage() {
+  return (
+    <div className="space-y-4">
+      <PageHeader title="Deposit review" sub="Review deposits held for risk checks. Each release or rejection requires a reason and is recorded in the audit trail." />
+      <HeldDepositsPanel />
+    </div>
+  );
+}
+
 export function AdminCountriesPage() {
   const qc = useQueryClient(); const [note, setNote] = useState("");
   const countries = useQuery({ queryKey: ["countries"], queryFn: () => moneyRepository.countries() });
   const methods = useQuery({ queryKey: ["all-methods"], queryFn: () => moneyRepository.allMethods() });
-  const held = useQuery({ queryKey: ["held-deposits"], queryFn: () => moneyRepository.heldDeposits(), retry: false });
   const run = (p: Promise<void>, ok: string) => p.then(() => { pushToast("success", ok); qc.invalidateQueries(); }).catch((e) => pushToast("error", errMsg(e)));
   return (
     <div className="space-y-5">
@@ -214,8 +236,7 @@ export function AdminCountriesPage() {
       <Field id="cn" label="Note for the next change (required)"><input id="cn" value={note} onChange={(e) => setNote(e.target.value)} className={inputCls} placeholder="e.g. Provider sandbox test passed on 12 Nov" /></Field>
       <Card className="space-y-2"><h2 className="text-[15px]">Countries</h2>{countries.data?.map((c) => <div key={c.iso2} className="flex flex-wrap items-center justify-between gap-2 text-[13.5px]"><span>{c.name} · {c.default_currency}</span><Button variant={c.enabled ? "secondary" : "primary"} disabled={note.trim().length < 5} onClick={() => run(moneyRepository.setCountry(c.iso2, !c.enabled, note), c.enabled ? "Country switched off." : "Country switched on.")}>{c.enabled ? "Switch off" : "Switch on"}</Button></div>)}</Card>
       <Card className="space-y-2"><h2 className="text-[15px]">Payment methods</h2>{methods.data?.map((m) => <div key={`${m.country}-${m.method}-${m.provider}`} className="flex flex-wrap items-center justify-between gap-2 text-[13.5px]"><span>{m.country} · {label(m.method)} · {m.provider} <Status value={m.enabled ? "verified" : "draft"} /></span><Button variant={m.enabled ? "secondary" : "primary"} disabled={note.trim().length < 5 || m.provider === "none"} onClick={() => run(moneyRepository.setMethod(m.country, m.method, m.provider, !m.enabled, note), "Updated.")}>{m.enabled ? "Switch off" : "Switch on"}</Button></div>)}<p className="text-[12px] text-body">Methods with no provider can't be switched on.</p></Card>
-      <Card className="space-y-2"><h2 className="text-[15px]">Deposits held for review</h2>
-        {held.isError ? <p className="text-[13px] text-body">Only finance operators can see held deposits.</p> : !held.data?.length ? <p className="text-[13px] text-body">None.</p> : held.data.map((h: { id: string; user_id: string; amount_minor: number; currency: string; hold_reason?: string; reason?: string }) => <div key={h.id} className="flex flex-wrap items-center justify-between gap-2 text-[13.5px]"><span>{money(h.amount_minor / 100, h.currency)} · {label(h.hold_reason ?? h.reason ?? "held")}</span><span className="flex gap-2"><Button disabled={note.trim().length < 5} onClick={() => run(moneyRepository.decideDeposit(h.id, true, note), "Released to the wallet.")}>Release</Button><Button variant="destructive" disabled={note.trim().length < 5} onClick={() => run(moneyRepository.decideDeposit(h.id, false, note), "Rejected.")}>Reject</Button></span></div>)}</Card>
+      <HeldDepositsPanel />
     </div>
   );
 }

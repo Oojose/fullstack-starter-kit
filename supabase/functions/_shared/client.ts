@@ -1,5 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { CORS_HEADERS } from "./cors.ts";
+import { isServiceRoleBearer, timingSafeEqual } from "./requireServiceRole.ts";
+export { timingSafeEqual };
 
 /**
  * Two clients, two trust levels:
@@ -32,19 +34,10 @@ export async function getCallerId(req: Request): Promise<string> {
   return data.user.id;
 }
 
-/** Constant-time string comparison: how long it takes must not reveal how many leading characters were right. */
-export function timingSafeEqual(a: string, b: string): boolean {
-  const x = new TextEncoder().encode(a), y = new TextEncoder().encode(b);
-  let diff = x.length ^ y.length;
-  for (let i = 0; i < x.length; i++) diff |= x[i] ^ (y[i] ?? 0);
-  return diff === 0;
-}
-
-/** For internal/scheduled functions: only a caller holding the service-role key may run them. Without this check a function that has no
- *  other guard is reachable by ANYONE who knows the public anon key (platform JWT verification accepts it). Constant-time compare. */
+/** For internal/scheduled functions: only a caller holding the service-role key may run them. */
 export function requireServiceRole(req: Request, what = "This job") {
   const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if (!key || !timingSafeEqual(`Bearer ${key}`, req.headers.get("Authorization") ?? "")) throw new HttpError(401, `${what} can only be run by the platform.`);
+  if (!isServiceRoleBearer(req, key)) throw new HttpError(401, `${what} can only be run by the platform.`);
 }
 
 /** For cron-driven functions that authenticate with the shared CRON_SECRET (header `x-cron-secret`). Fails closed when the secret is not set. */

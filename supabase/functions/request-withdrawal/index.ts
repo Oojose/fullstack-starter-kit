@@ -3,11 +3,13 @@ import { CORS_HEADERS } from "../_shared/cors.ts";
 import { evaluateWithdrawal, holderMatchesUser, PROVIDER_NOT_CONNECTED_MESSAGE } from "../_shared/withdrawal.ts";
 import { payoutsEnabled, payoutReference } from "../_shared/payout.ts";
 import { enforceRateLimit } from "../_shared/rateLimit.ts";
-import { checkSafeguards, parseLimits } from "../_shared/withdrawalSafeguards.ts";
+import { checkSafeguards } from "../_shared/withdrawalSafeguards.ts";
 import { parseThresholds, payoutAlerts } from "../_shared/securityAlerts.ts";
 import { reportSecurityEvent } from "../_shared/securityEvents.ts";
 import { requireMfa } from "../_shared/mfaGuard.ts";
 import { parseWithdrawalRequirement } from "../_shared/mfa.ts";
+import { loadWithdrawalLevel } from "../_shared/withdrawalLevel.ts";
+import { tierHint } from "../_shared/withdrawalTiers.ts";
 import { applyOutcome, holdTransfer, toRpc } from "../_shared/payoutEngine.ts";
 import { settleQuickly } from "../_shared/withdrawalSettle.ts";
 import { providerConfig, resolveAccount, createRecipient, initiateTransfer, ProviderError } from "../_shared/paymentProvider.ts";
@@ -56,13 +58,17 @@ Deno.serve(async (req) => {
     if (!profile.bank_code) return jsonResponse({ ok: false, code: "bank_code_missing", error: "Choose your bank from the list on this payout account first." }, 409);
 
     // Safeguards: a cooling-off period after the payout account changed, and a rolling 24-hour limit on money sent out.
-    const since = new Date(Date.now() - 86_400_000).toISOString();
-    const { data: recent } = await db.from("withdrawal_requests").select("amount_minor").eq("user_id", userId).eq("currency", currency).gte("requested_at", since).in("status", ["requested", "processing", "completed"]);
+    const level = await loadWithdrawalLevel(db, userId, currency);
     const refused = checkSafeguards({
-      amountMinor, nowMs: Date.now(), detailsChangedAtMs: new Date(profile.details_changed_at ?? profile.created_at).getTime(),
-      sentLast24hMinor: (recent ?? []).reduce((sum, r) => sum + Number(r.amount_minor), 0), limits: parseLimits((k) => Deno.env.get(k)),
+      amountMinor,
+      nowMs: Date.now(),
+      detailsChangedAtMs: new Date(profile.details_changed_at ?? profile.created_at).getTime(),
+      sentLast24hMinor: level.sentLast24hMinor,
+      limits: level.limits,
     });
-    if (refused) return jsonResponse({ ok: false, ...refused, error: refused.message }, 409);
+    if (refused) {
+      return jsonResponse({ ok: false, ...refused, error: `${refused.message} ${tierHint(level.tier)}` }, 409);
+    }
 
     const { data: w, error: insErr } = await db.from("withdrawal_requests").insert({ user_id: userId, payout_profile_id: profile.id, amount_minor: amountMinor, currency, idempotency_key: idempotencyKey, status: "requested" }).select("id, user_id, amount_minor, currency, status").single();
     if (insErr || !w) throw new HttpError(500, "Couldn't record the withdrawal. Nothing was changed.");

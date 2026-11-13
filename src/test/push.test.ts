@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
+import { readFixture } from "./readFixture";
 import { urlBase64ToBytes } from "../lib/base64url";
-import { readFileSync } from "node:fs";
 
 describe("push helpers", () => {
   it("decodes a URL-safe base64 key, with or without padding", () => {
@@ -11,7 +11,7 @@ describe("push helpers", () => {
 });
 
 describe("service worker", () => {
-  const sw = readFileSync(new URL("../../public/sw.js", import.meta.url), "utf8");
+  const sw = readFixture("../../public/sw.js");
   it("shows every push and opens only paths inside the app", () => {
     expect(sw).toContain('addEventListener("push"');
     expect(sw).toContain('m.url.startsWith("/")');

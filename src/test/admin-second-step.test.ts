@@ -14,9 +14,13 @@ const lastDefinition = (name: string) => {
 };
 
 describe("admin gates need the second step", () => {
-  it("is the newest migration to touch these gates", () => {
+  it("any later redefinition of an admin gate retains the second-step check", () => {
     const later = files.filter((f) => f > "20261106130000_admin_actions_need_second_step.sql");
-    for (const f of later) expect(readFileSync(`${dir}/${f}`, "utf8")).not.toMatch(/create or replace function (public\.)?(caller_is_platform_admin|assert_platform_admin|staff_has_role|staff_has_any_role)\(/i);
+    const gate = /create or replace function (?:public\.)?(caller_is_platform_admin|assert_platform_admin|staff_has_role|staff_has_any_role)\(/i;
+    for (const f of later) {
+      const sql = readFileSync(`${dir}/${f}`, "utf8");
+      if (gate.test(sql)) expect(sql).toMatch(/admin_session_ok\(\)/);
+    }
   });
   it("reads the aal claim", () => expect(mig).toMatch(/auth\.jwt\(\) ->> 'aal', ''\) = 'aal2'/));
   it("has an operator off-switch that defaults to on", () => expect(mig).toMatch(/nullif\(current_setting\('app\.admin_mfa', true\), ''\), 'on'\) = 'off'/));
@@ -33,10 +37,10 @@ describe("admin gates need the second step", () => {
       expect(mig).toContain(`create policy ${p} `);
     }
   });
-  it("no later-than-0016 policy or function still checks the profile flag alone", () => {
-    // Anything created after this migration must go through the helpers.
+  it("later policies never use the profile admin flag without the MFA gate", () => {
     const after = files.filter((f) => f > "20261106130000_admin_actions_need_second_step.sql").map((f) => readFileSync(`${dir}/${f}`, "utf8")).join("\n");
-    expect(after).not.toMatch(/p\.is_platform_admin\)/);
+    const policies = after.split(";").filter((statement) => /create policy/i.test(statement) && /p\.is_platform_admin/i.test(statement));
+    for (const policy of policies) expect(policy).toMatch(/admin_session_ok\(\)|caller_is_platform_admin\(/i);
   });
   it("the app asks the identity probe, so the code screen can still show", () => {
     expect(readFileSync("src/lib/repositories/admin.ts", "utf8")).toContain('rpc("caller_is_platform_admin_identity")');

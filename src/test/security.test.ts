@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFixture } from "./readFixture";
 import { applySecurityHeaders, CSP, ENFORCE_CSP, SECURITY_HEADERS } from "../lib/security-headers";
 import { safeExternalUrl, safeImageDataUrl } from "../lib/safe-url";
+import { createCorsHeaders } from "../../supabase/functions/_shared/cors";
 
 describe("security headers", () => {
   const res = applySecurityHeaders(new Response("<html>ok</html>", { status: 201, headers: { "content-type": "text/html", "x-powered-by": "x", server: "y" } }));
@@ -40,20 +41,17 @@ describe("safe URLs", () => {
 });
 
 describe("CORS", () => {
-  const load = async (origin?: string) => {
-    (globalThis as unknown as { Deno?: unknown }).Deno = { env: { get: (k: string) => (k === "ALLOWED_ORIGIN" ? origin : undefined) } };
-    return (await import(`../../supabase/functions/_shared/cors.ts?o=${origin ?? "none"}`)).CORS_HEADERS as Record<string, string>;
-  };
-  it("defaults to * for development and previews", async () => { const h = await load(undefined); expect(h["Access-Control-Allow-Origin"]).toBe("*"); expect(h["Vary"]).toBeUndefined(); });
-  it("pins the origin when ALLOWED_ORIGIN is set", async () => { const h = await load("https://app.example.com"); expect(h["Access-Control-Allow-Origin"]).toBe("https://app.example.com"); expect(h["Vary"]).toBe("Origin"); });
-  it("never allows credentials", async () => { expect((await load("https://a.example"))["Access-Control-Allow-Credentials"]).toBeUndefined(); });
+  const load = (origin?: string) => createCorsHeaders((key) => (key === "ALLOWED_ORIGIN" ? origin : undefined));
+  it("defaults to * for development and previews", () => { const h = load(undefined); expect(h["Access-Control-Allow-Origin"]).toBe("*"); expect(h["Vary"]).toBeUndefined(); });
+  it("pins the origin when ALLOWED_ORIGIN is set", () => { const h = load("https://app.example.com"); expect(h["Access-Control-Allow-Origin"]).toBe("https://app.example.com"); expect(h["Vary"]).toBe("Origin"); });
+  it("never allows credentials", () => { expect(load("https://a.example")["Access-Control-Allow-Credentials"]).toBeUndefined(); });
 });
 
 describe("seller pickup coordinates stay private", () => {
-  const src = readFileSync(new URL("../lib/repositories/sellers.ts", import.meta.url), "utf8");
+  const src = readFixture("../lib/repositories/sellers.ts");
   it("the storefront read goes through seller_card, which never returns the exact coordinates", () => {
     expect(src).toContain('rpc("seller_card"');
-    const sql = readFileSync(new URL("../../supabase/migrations/20261104100000_close_seller_directory.sql", import.meta.url), "utf8");
+    const sql = readFixture("../../supabase/migrations/20261104100000_close_seller_directory.sql");
     const card = sql.slice(sql.indexOf("function public.seller_card"), sql.indexOf("function public.my_trading_partners"));
     expect(card.length).toBeGreaterThan(100);
     expect(card).not.toMatch(/pickup_latitude|pickup_longitude/);

@@ -35,14 +35,23 @@ function client() { if (!supabase) throw notConfiguredError("Supabase"); return 
 function fail(error: { message: string } | null) { if (error) throw new RepositoryError(error.message, "network"); }
 
 export const adminRepository = {
-  /** UI gating only: identifies an administrator even before the two-step code is entered, so the code screen can show. The database re-checks admin status AND the code on every write. */
-  async isAdmin(): Promise<boolean> {
+  /** UI-only access probe. Staff can discover their own roles before MFA so the code screen can render; protected operations still enforce role and AAL2 in SQL or Edge Functions. */
+  async access(): Promise<{ isPlatformAdmin: boolean; staffRoles: string[] }> {
     const db = client();
     const { data: auth, error: authError } = await db.auth.getUser();
-    if (authError || !auth.user) return false;
-    const { data, error } = await db.rpc("caller_is_platform_admin_identity");
-    if (error) throw new RepositoryError("Couldn't verify administrator access.", "auth");
-    return data === true;
+    if (authError) throw new RepositoryError("Couldn't verify your signed-in account.", "auth");
+    if (!auth.user) return { isPlatformAdmin: false, staffRoles: [] };
+    const [{ data: admin, error: adminError }, { data: roles, error: rolesError }] = await Promise.all([
+      db.rpc("caller_is_platform_admin_identity"),
+      db.rpc("my_staff_roles"),
+    ]);
+    if (adminError || rolesError) throw new RepositoryError("Couldn't verify back-office access.", "auth");
+    return { isPlatformAdmin: admin === true, staffRoles: Array.isArray(roles) ? roles : [] };
+  },
+
+  async isAdmin(): Promise<boolean> {
+    const access = await this.access();
+    return access.isPlatformAdmin || access.staffRoles.length > 0;
   },
 
   async listDisputes(): Promise<Order[]> {

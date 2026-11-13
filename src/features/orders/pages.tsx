@@ -76,6 +76,7 @@ export function OrdersListPage({ embedded = false }: { embedded?: boolean } = {}
   const more = !!hasNextPage && !isFetchingNextPage;
   useEffect(() => { if (filtering && more) fetchNextPage(); }, [filtering, more, fetchNextPage, data?.length]);
   const sentinelRef = useEndOfList(() => fetchNextPage(), more && !filtering);
+  if (!role) return null;
 
   return (
     <div className="space-y-4">
@@ -232,6 +233,7 @@ export function OrderDetailPage() {
 
   if (isLoading) return <Skeleton className="h-64" />;
   if (!data) return <ErrorState message={`Order ${orderId} was not found. It may have been cancelled or the link is out of date.`} />;
+  if (!role) return null;
 
   const buyerCanAct = role === "buyer" && data.status === "DELIVERED_PENDING_REVIEW";
   const feeUnpaid = feeShareStatus({ feeMinor: toMinor(data.deliveryFee ?? 0), payer: data.feePayer ?? "seller_pays", paidAt: data.feeSharePaidAt ?? null }).status === "unpaid";

@@ -6,8 +6,8 @@ Built from what the code reads (`Deno.env.get(...)` in `supabase/functions`, `im
 ## A. Already provided — don't add
 | Name | What |
 |---|---|
-| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Injected into every Edge Function by Supabase |
-| `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_SUPABASE_PROJECT_ID` | Already in `.env` (browser-safe) |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Injected into Edge Functions by Supabase; server-only, never copy into the browser or GitHub |
+| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_SUPABASE_PROJECT_ID` | The URL and publishable key are already in `.env` (browser-safe; the publishable key is public by design) |
 
 ## B. Required to launch (app works, money does not move yet)
 | Name | Where | Why / how to get it |
@@ -50,7 +50,7 @@ Paystack **account** requirements (not keys): business approved for wallets/escr
 ## F. Not keys, but production will not work without them
 * The new migration `20261028130000_paystack_virtual_accounts.sql` applied (see DEPLOY_AND_UNBLOCK.md).
 * Extensions `pg_cron` and `pg_net` enabled (Database → Extensions) for the schedules.
-* An admin account: set `profiles.is_platform_admin = true` for your own user in the SQL editor (one-time; there is deliberately no sign-up path to it).
+* A platform-admin identity: the project owner must provision the trusted `platform_admin` assignment in `public.user_roles` (there is deliberately no public sign-up path). Do not use `profiles.is_platform_admin` or user-editable metadata as an authorization grant. The back office requires a current AAL2/TOTP session; see `docs/ADMIN_ACCESS.md`.
 * A domain with HTTPS, and a monitoring owner for `select payment_ops_overview();`.
 
 ## G. Sign-in providers (Supabase dashboard, not env vars)

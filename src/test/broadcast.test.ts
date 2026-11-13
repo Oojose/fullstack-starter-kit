@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFixture } from "./readFixture";
 import { secondsLeft, countdownLabel, isTaken, friendlyClaimError, priceProblem, composerProblems, sentMessage } from "../features/broadcast/helpers";
 import { notificationTarget } from "../features/inbox/target";
 
@@ -47,7 +47,7 @@ describe("broadcast helpers", () => {
 
 // The SQL could not be executed where this was written, so these pin the properties that matter by reading the migration.
 describe("roles and broadcasts migration (static checks)", () => {
-  const sql = readFileSync(new URL("../../supabase/migrations/20261030110000_roles_and_broadcasts.sql", import.meta.url), "utf8");
+  const sql = readFixture("../../supabase/migrations/20261030110000_roles_and_broadcasts.sql");
   const fn = (name: string) => { const i = sql.indexOf(`function ${name}(`); return sql.slice(i, sql.indexOf("end $$;", i)); };
   it("claiming is one conditional UPDATE, so only one caller can win", () => {
     const c = fn("claim_broadcast");
@@ -85,21 +85,21 @@ describe("roles and broadcasts migration (static checks)", () => {
 });
 
 describe("fixes found in review", () => {
-  const fix = readFileSync(new URL("../../supabase/migrations/20261030130000_item2_fixes_notification_defaults.sql", import.meta.url), "utf8");
-  const first = readFileSync(new URL("../../supabase/migrations/20261030110000_roles_and_broadcasts.sql", import.meta.url), "utf8");
+  const fix = readFixture("../../supabase/migrations/20261030130000_item2_fixes_notification_defaults.sql");
+  const first = readFixture("../../supabase/migrations/20261030110000_roles_and_broadcasts.sql");
   // The newest definition of the defaults (it replaced the one in `fix` when push alerts were added).
-  const latest = readFileSync(new URL("../../supabase/migrations/20261104110100_push_sms_email_delivery.sql", import.meta.url), "utf8");
+  const latest = readFixture("../../supabase/migrations/20261104110100_push_sms_email_delivery.sql");
   it("the profile guard only applies to direct writes by signed-in users, so server functions can still record verification decisions", () => {
     for (const sql of [fix, first]) expect(sql).toMatch(/auth\.uid\(\) is not null and current_user in \('authenticated', 'anon'\) and not caller_is_platform_admin\(\)/);
   });
   it("broadcast alerts reach WhatsApp and Telegram by default, in the database and on the settings screen alike", () => {
     expect(latest).toMatch(/when 'broadcast_new' then array\['whatsapp', 'telegram', 'push'\]/);
-    const prefs = readFileSync(new URL("../lib/notification-prefs.ts", import.meta.url), "utf8");
+    const prefs = readFixture("../lib/notification-prefs.ts");
     expect(prefs).toMatch(/broadcast_new: \["in_app", "push", "whatsapp", "telegram"\]/);
-    expect(readFileSync(new URL("../types/domain.ts", import.meta.url), "utf8")).toContain('"broadcast_new"');
+    expect(readFixture("../types/domain.ts")).toContain('"broadcast_new"');
   });
   it("the database defaults match the screen's defaults for every event type", () => {
-    const prefs = readFileSync(new URL("../lib/notification-prefs.ts", import.meta.url), "utf8");
+    const prefs = readFixture("../lib/notification-prefs.ts");
     const screen: Record<string, string[]> = {};
     for (const m of prefs.matchAll(/^\s+(\w+): \[([^\]]*)\]/gm)) screen[m[1]!] = m[2]!.split(",").map((x) => x.trim().replace(/"/g, "")).filter((c) => c && c !== "in_app");
     const db: Record<string, string[]> = {};
@@ -109,8 +109,8 @@ describe("fixes found in review", () => {
 });
 
 describe("audit fixes (static checks)", () => {
-  const priv = readFileSync(new URL("../../supabase/migrations/20261031090000_function_privileges.sql", import.meta.url), "utf8");
-  const reads = readFileSync(new URL("../../supabase/migrations/20261031100000_broadcast_reads_without_writes.sql", import.meta.url), "utf8");
+  const priv = readFixture("../../supabase/migrations/20261031090000_function_privileges.sql");
+  const reads = readFixture("../../supabase/migrations/20261031100000_broadcast_reads_without_writes.sql");
   it("signed-out visitors lose access to every server function, except a short list", () => {
     expect(priv).toMatch(/revoke execute on function %s from public, anon/);
     expect(priv).toMatch(/has_function_privilege\('authenticated', r\.oid, 'EXECUTE'\)/);   // never grants signed-in users anything they didn't already have

@@ -32,6 +32,7 @@ export function InboxPage() {
 
   if (isLoading) return <SkeletonRows />;
   if (isError) return <ErrorState message="Inbox couldn't load." onRetry={() => refetch()} />;
+  if (!role) return null;
 
   const unread = (data ?? []).filter((n) => !n.readAt);
   const shown = unreadOnly ? unread : data ?? [];

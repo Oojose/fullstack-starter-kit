@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFixture } from "./readFixture";
 import { NAV_BY_ROLE, groupedNav, mobileTabs, createActions, type NavItem } from "../app/nav";
 
-const routesSrc = readFileSync(new URL("../app/routes.tsx", import.meta.url), "utf8");
+const routesSrc = readFixture("../app/routes.tsx");
 const BASE: Record<string, string> = { buyer: "buyer", seller: "seller", agent: "transporter", sourcer: "sourcer" };
 
 /** The path="…" values declared inside one role's route block, plus the shared trust routes. */

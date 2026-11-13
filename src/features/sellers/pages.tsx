@@ -14,6 +14,7 @@ import { routeBase } from "@/app/nav";
 export function SellersListPage() {
   const { role } = useRole();
   const [found, setFound] = useState<PartyMatch | null>(null);
+  if (!role) return null;
   return (
     <div className="max-w-xl space-y-4">
       <h1>Find a seller</h1>
@@ -37,6 +38,7 @@ export function SellerProfilePage() {
 
   if (isLoading) return <Skeleton className="h-56" />;
   if (!data) return <ErrorState message="Seller not found." />;
+  if (!role) return null;
 
   return (
     <div className="max-w-2xl space-y-4">

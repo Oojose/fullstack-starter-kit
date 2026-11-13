@@ -1,11 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFixture } from "./readFixture";
 import { normalizePhone, maskPhone, whatsappInviteLink } from "../shared/phone";
 import { decideAutoPayout, autopayKey, isAutopayKey } from "../shared/autoPayoutRules";
 import { planSelection, SELECTION_MODES } from "../shared/deliverySelection";
 import { transporterBadge, payoutStatusText, validAccountNumber } from "../features/transporters/helpers";
 
-const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8");
+const read = (rel: string) => readFixture(rel);
 
 describe("phone numbers", () => {
   it("normalises Nigerian and international formats to E.164", () => {
@@ -97,13 +97,11 @@ describe("transporter and payout rules (static checks)", () => {
   it("a generated account cannot withdraw until it is claimed", () => {
     expect(fn("request-withdrawal/index.ts")).toMatch(/gen\?\.managed && !gen\.claimed_at\) return jsonResponse\(\{ ok: false, code: "claim_required"/);
   });
-  it("the payout account must be confirmed by the bank AND match the transporter's name", () => {
-    const f = fn("set-transporter-payout/index.ts");
-    expect(f).toMatch(/resolveAccount\(/);
-    expect(f).toMatch(/holderMatchesUser\(accountName, ap\.display_name\)/);
-    expect(f).toMatch(/!ap\?\.managed \|\| ap\.claimed_at/);                      // only for transporters who don't manage their own account
-    expect(f).toMatch(/\[order\.buyer_id, order\.seller_id\]\.includes\(callerId\)/);   // only the buyer or seller of that order
-    expect(f).toMatch(/enforceRateLimit/);
+  it("off-platform payout entry remains disabled until separately approved", () => {
+    const source = fn("set-transporter-payout/index.ts");
+    expect(source).toContain("await getCallerId(req)");
+    expect(source).toMatch(/return jsonResponse\(\{ error: .*payouts are disabled.*\}, 409\)/i);
+    expect(source).not.toMatch(/resolveAccount\(|initiateTransfer\(|ledger_post_batch/);
   });
   it("settlement starts the payout but can never be broken by it", () => {
     const s = fn("_shared/settleOrder.ts");
@@ -128,11 +126,11 @@ describe("transporter and payout rules (static checks)", () => {
     expect(m).toMatch(/seller_attested_off_app_transporter/);
     expect(m).not.toMatch(/settleOrder/);
   });
-  it("generated accounts are created by the service role only, rate-limited, and only for sellers and Sourcers", () => {
-    const f = fn("add-transporter/index.ts");
-    expect(f).toMatch(/\["seller", "sourcer"\]\.includes\(me\.role\)/);
-    expect(f).toMatch(/enforceRateLimit/);
-    expect(f).toMatch(/auth\.admin\.createUser/);
+  it("off-platform transporter account creation remains disabled and authenticated", () => {
+    const source = fn("add-transporter/index.ts");
+    expect(source).toContain("await getCallerId(req)");
+    expect(source).toMatch(/return jsonResponse\(\{ error: .*account creation is disabled.*\}, 409\)/i);
+    expect(source).not.toMatch(/auth\.admin\.createUser|ledger_post_batch|initiateTransfer/);
   });
   it("the address book and generated accounts can't be written by signed-in users directly", () => {
     const sql = read("../../supabase/migrations/20261030120000_transporters_and_auto_payout.sql");

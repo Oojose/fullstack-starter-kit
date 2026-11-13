@@ -10,9 +10,7 @@ create table if not exists public.security_events (
 create index if not exists security_events_type_idx on public.security_events(type,created_at desc);
 alter table public.security_events enable row level security;
 drop policy if exists security_events_admin_read on public.security_events;
-create policy security_events_admin_read on public.security_events for select using (
- exists(select 1 from public.profiles p where p.id=auth.uid() and p.is_platform_admin)
-);
+create policy security_events_admin_read on public.security_events for select using (caller_is_platform_admin());
 drop trigger if exists security_events_append_only on public.security_events;
 create trigger security_events_append_only before update or delete on public.security_events for each row execute function public.block_ledger_mutation();
 drop trigger if exists security_events_no_truncate on public.security_events;
