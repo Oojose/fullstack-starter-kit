@@ -1,6 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 
+const transporterRepository = readFileSync(new URL("../lib/repositories/transporters.ts", import.meta.url), "utf8");
+const transporterPage = readFileSync(new URL("../features/transporters/MyTransportersPage.tsx", import.meta.url), "utf8");
+
 const migrations = readdirSync("supabase/migrations")
   .filter((name) => name.endsWith(".sql"))
   .sort()
@@ -46,6 +49,10 @@ describe("shared persona backend wiring", () => {
     expect(migrations).toMatch(/create or replace function public\.find_transporter\(p_phone text\)/i);
     expect(migrations).toMatch(/create or replace function public\.order_transporter_payout\(p_order uuid\)/i);
     expect(migrations).toMatch(/'autoPayout', false/i);
+    expect(transporterRepository).not.toContain("add-transporter");
+    expect(transporterRepository).not.toContain("set-transporter-payout");
+    expect(transporterPage).toContain("Find an existing TES transporter first.");
+    expect(transporterPage).toContain("They manage their own payouts.");
   });
 
   it("does not restore the broad seller directory policy", () => {
