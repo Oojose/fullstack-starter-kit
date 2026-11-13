@@ -7,7 +7,7 @@ const NEUTRAL_TEXT = "TES charges no fee to buyers. The seller's service charge 
 
 /**
  * States the TES service charge in plain words wherever a deal or order is agreed, so it is never hidden.
- * "seller": the signed-in person's own rate and whether their first deal is still free (renders nothing until known).
+ * "seller": the signed-in person's current rate (renders nothing until known).
  * "neutral": for screens where either side could be the seller, so nothing is said about the viewer's own status.
  */
 export function ServiceChargeNotice({ perspective = "neutral", className = BOX }: { perspective?: "seller" | "neutral"; className?: string }) {
