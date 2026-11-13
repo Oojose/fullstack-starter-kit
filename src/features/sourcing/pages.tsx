@@ -42,6 +42,7 @@ export function SourcingListPage() {
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["sourcing"], queryFn: () => sourcingRepository.list() });
   if (isLoading) return <SkeletonRows />;
   if (isError) return <ErrorState message="Sourcing requests couldn't load." onRetry={() => refetch()} />;
+  if (!role) return null;
   const isSourcer = role === "sourcer";
   const waiting = (data?.requests ?? []).filter((r) => data!.offeredToMe.includes(r.id));
   const rest = (data?.requests ?? []).filter((r) => !data!.offeredToMe.includes(r.id));
@@ -98,7 +99,7 @@ export function NewSourcingPage() {
   const key = useIdempotencyKey();
   const create = useMutation({
     mutationFn: () => sourcingRepository.create({ category: schema.id, productType, quantity, unit: unit || undefined, attributes: attrs, marketId: marketId || null, location: place?.latitude != null && place.longitude != null ? { text: place.label, lat: place.latitude, lng: place.longitude } : null, currency: CCY, maxBudget: Number(budget), requiredBy: requiredBy || null, bargainingMode: bargaining, instructions, preferredSourcerId: params.get("sourcer") || undefined }, key.current()),
-    onSuccess: (r) => { key.renew(); clearDraft(); qc.invalidateQueries({ queryKey: ["sourcing"] }); qc.invalidateQueries({ queryKey: ["wallet"] }); pushToast("success", r.sourcersMatched ? "Request sent to a Sourcer. Your budget is held until you approve a quote." : "Request created."); navigate(`/${routeBase(role)}/sourcing/${r.requestId}`); },
+    onSuccess: (r) => { if (!role) return; key.renew(); clearDraft(); qc.invalidateQueries({ queryKey: ["sourcing"] }); qc.invalidateQueries({ queryKey: ["wallet"] }); pushToast("success", r.sourcersMatched ? "Request sent to a Sourcer. Your budget is held until you approve a quote." : "Request created."); navigate(`/${routeBase(role)}/sourcing/${r.requestId}`); },
     onError: (e: Error) => pushToast("error", e.message),
   });
   const submit = () => {
@@ -110,6 +111,7 @@ export function NewSourcingPage() {
     setErrors({}); create.mutate();
   };
   const err = (k: string) => errors[k] && <p role="alert" className="mt-0.5 text-[12px] text-danger">{errors[k]}</p>;
+  if (!role) return null;
 
   return (
     <div className="max-w-2xl space-y-4">
@@ -285,6 +287,7 @@ export function SourcingDetailPage() {
   if (isLoading) return <Skeleton className="h-48" />;
   if (isError) return <ErrorState message="This request couldn't load." onRetry={() => refetch()} />;
   if (!data) return <EmptyState icon={ShoppingBasket} title="Request not found" description="It may not be available to you." />;
+  if (!role) return null;
   const { request: r, quotes, events, myOffer, verifications } = data;
   const isClient = r.clientId === userId; const isMySourcing = r.sourcerId === userId;
   const latest = quotes[quotes.length - 1];
