@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "zod/v3";
 
 /** Domain types. Individual accounts with a role — not multi-tenant orgs.
  *  A person is a buyer, a seller, or an agent (and can hold more than one role over time,
