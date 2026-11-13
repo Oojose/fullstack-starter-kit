@@ -33,5 +33,7 @@ describe("shared persona backend wiring", () => {
   it("does not restore the broad seller directory policy", () => {
     expect(migrations).toMatch(/create policy seller_profiles_select_related/i);
     expect(migrations).toMatch(/drop policy if exists seller_profiles_select_all on seller_profiles/i);
+    expect(migrations).toMatch(/revoke all on function public\\.profiles_hold_role\\(\\) from public, anon, authenticated/i);
+    expect(migrations).toMatch(/alter function public\\.profiles_hold_role\\(\\) set search_path = public, pg_temp/i);
   });
 });
