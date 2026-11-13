@@ -38,7 +38,7 @@ describe("wiring", () => {
   const fn = readFileSync("supabase/functions/request-withdrawal/index.ts", "utf8");
   it("checks safeguards before recording the request", () => expect(fn.indexOf("checkSafeguards(")).toBeLessThan(fn.indexOf('from("withdrawal_requests").insert(')));
   it("alerts the owner", () => expect(fn).toContain('title: "Withdrawal requested"'));
-  const sql = readFileSync("supabase/migrations/20261105120000_withdrawal_safeguards.sql", "utf8");
+  const sql = readFileSync("supabase/migrations/20261113175732_withdrawal_safeguards.sql", "utf8");
   it("does not start a cooling-off period for existing accounts", () => expect(sql).toMatch(/set details_changed_at = created_at/));
   it("keeps the rule that owners cannot verify their own account", () => expect(sql).toContain("Only TES operations can verify a payout account."));
 });
