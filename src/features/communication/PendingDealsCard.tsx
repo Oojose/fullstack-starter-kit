@@ -20,6 +20,7 @@ export function PendingDealsCard() {
   const accept = useMutation({
     mutationFn: (dealId: string) => dealsRepository.acceptTerms(dealId),
     onSuccess: ({ order }) => {
+      if (!role) return;
       qc.invalidateQueries({ queryKey: ["deals"] });
       qc.invalidateQueries({ queryKey: ["orders"] });
       if (order) { pushToast("success", "Deal agreed — order created."); navigate(`/${routeBase(role)}/orders/${order.id}`); }
@@ -34,7 +35,7 @@ export function PendingDealsCard() {
     if (role === "seller") return !d.sellerAcceptedAt;
     return false;
   });
-  if (pending.length === 0) return null;
+  if (!role || pending.length === 0) return null;
 
   return (
     <Card className="space-y-2.5 border-primary/20">
