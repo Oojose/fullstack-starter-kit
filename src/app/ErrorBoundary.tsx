@@ -8,7 +8,7 @@ interface State { error: Error | null }
  */
 export class AppErrorBoundary extends React.Component<React.PropsWithChildren, State> {
   override state: State = { error: null };
-  static override getDerivedStateFromError(error: Error): State { return { error }; }
+  static getDerivedStateFromError(error: Error): State { return { error }; }
   override componentDidCatch(error: Error, info: React.ErrorInfo) {
     const correlationId = crypto.randomUUID();
     // eslint-disable-next-line no-console
