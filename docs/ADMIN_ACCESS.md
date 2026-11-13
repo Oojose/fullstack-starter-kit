@@ -13,6 +13,18 @@ The back office lives at `/admin` on the application domain. For example: `https
 
 Platform-admin identity is a trusted database authorization assignment, not a profile field or user-editable metadata. The first platform administrator must be provisioned by the project owner through a trusted database/admin process. Do not grant this role to ordinary staff.
 
+### Bootstrap the first platform administrator
+
+Run this once in the Supabase SQL Editor as the project owner, replacing the UUID with the intended person's existing `auth.users.id`:
+
+```sql
+insert into public.user_roles (user_id, role)
+values ('<SUPABASE_AUTH_USER_UUID>'::uuid, 'platform_admin')
+on conflict (user_id, role) do nothing;
+```
+
+The `user_roles_sync_admin` trigger synchronizes the legacy `profiles.is_platform_admin` compatibility flag. Do not update that profile flag directly. The assigned account must still enrol in TOTP and complete AAL2 before using admin actions.
+
 ## Add staff
 
 Only an existing platform administrator can grant staff roles:
