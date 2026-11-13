@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 const roleContext = readFileSync(new URL("../app/RoleContext.tsx", import.meta.url), "utf8");
 const appShell = readFileSync(new URL("../app/AppShell.tsx", import.meta.url), "utf8");
 const routes = readFileSync(new URL("../app/routes.tsx", import.meta.url), "utf8");
+const profileHub = readFileSync(new URL("../features/profile/ProfileHubPage.tsx", import.meta.url), "utf8");
+const onboarding = readFileSync(new URL("../features/onboarding/OnboardingPage.tsx", import.meta.url), "utf8");
 
 describe("session bootstrap recovery", () => {
   it("distinguishes an Auth lookup failure from a genuinely signed-out session", () => {
@@ -24,6 +26,12 @@ describe("session bootstrap recovery", () => {
     expect(appShell).toContain("if (!role && profileError)");
     expect(appShell).toContain("onRetry={() => void retryProfile()}");
     expect(routes).toContain("if (!role && profileError)");
+  });
+
+  it("scopes shared profile caches to the signed-in account", () => {
+    expect(appShell).toContain('queryKey: ["me", userId]');
+    expect(profileHub).toContain('queryKey: ["me", userId]');
+    expect(onboarding).toContain('queryKey: ["me", userId]');
   });
 
   it("redirects to sign-in only after Auth confirms there is no session", () => {
