@@ -7,7 +7,6 @@ export interface KnownTransporter {
   bankName: string | null; accountLast4: string | null; hasPayout: boolean; createdAt: string;
 }
 export interface TransporterLookup { agentId: string; name: string; onApp: boolean; alreadyKnown: boolean }
-export interface AddedTransporter { agentId: string; name: string; onApp: boolean; created: boolean; inviteLink: string | null }
 export interface OrderPayoutInfo {
   hasTransporter: boolean; agentId?: string; name?: string; managed?: boolean; claimed?: boolean; canEnterPayout?: boolean; hasPayout?: boolean;
   bankName?: string | null; accountLast4?: string | null; autoPayout?: boolean; orderStatus?: string; payoutStatus?: string | null; payoutNote?: string | null;
@@ -33,9 +32,9 @@ export const transportersRepository = {
     const r = rows?.[0];
     return r ? { agentId: r.agent_id, name: r.name, onApp: !!r.on_app, alreadyKnown: !!r.already_known } : null;
   },
-  /** Add by name + phone. If they're not on TES, TES generates an account for them. */
-  async add(input: { name: string; phone: string; nickname?: string }): Promise<AddedTransporter> {
-    return invokeFn<AddedTransporter>("add-transporter", { ...input });
+  /** Add an existing, exact-match TES transporter to this person's private address book. */
+  async add(input: { agentId: string; nickname?: string }): Promise<void> {
+    await rpc("add_known_transporter", { p_agent: input.agentId, p_nickname: input.nickname ?? null });
   },
   async remove(agentId: string): Promise<void> { await rpc("remove_known_transporter", { p_agent: agentId }); },
   async setSourcingTransporter(requestId: string, agentId: string | null): Promise<void> { await rpc("set_sourcing_transporter", { p_request: requestId, p_agent: agentId }); },
@@ -45,8 +44,7 @@ export const transportersRepository = {
   async setPayout(orderId: string, bankCode: string, accountNumber: string): Promise<{ bankName: string; accountLast4: string; holder: string }> {
     return invokeFn("set-transporter-payout", { orderId, bankCode, accountNumber });
   },
-  /** The transporter, after signing in with their phone number: take over the generated account. */
-  async managedState(): Promise<{ managed: boolean; claimed: boolean; hasPayout: boolean }> { return rpc("my_managed_state"); },
+  /** Managed off-platform accounts are intentionally disabled; they require a separately approved payout workflow. */
+  async managedState(): Promise<{ managed: boolean; claimed: boolean; hasPayout: boolean }> { return { managed: false, claimed: false, hasPayout: false }; },
   async sourcingTransporter(requestId: string): Promise<{ chosen: boolean; agentId?: string; name?: string; onApp?: boolean }> { return rpc("sourcing_transporter", { p_request: requestId }); },
-  async claim(last4: string): Promise<void> { await rpc("claim_managed_account", { p_last4: last4 }); },
 };
