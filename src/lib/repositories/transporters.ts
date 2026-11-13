@@ -1,6 +1,5 @@
 import { supabase } from "@/lib/supabase";
 import { RepositoryError, notConfiguredError } from "./errors";
-import { invokeFn } from "./invoke";
 
 export interface KnownTransporter {
   agentId: string; name: string; phone: string | null; nickname: string | null; managed: boolean; claimed: boolean; onApp: boolean; autoPayout: boolean;
@@ -20,7 +19,7 @@ async function rpc<T>(name: string, args: Record<string, unknown> = {}): Promise
   return data as T;
 }
 
-/** A seller's or Sourcer's own list of transporters they know — on TES or not — and everything about paying them. */
+/** A seller's or Sourcer's private list of existing TES transporters. */
 export const transportersRepository = {
   async mine(): Promise<KnownTransporter[]> {
     const rows = await rpc<any[]>("my_transporters");
@@ -40,9 +39,5 @@ export const transportersRepository = {
   async setSourcingTransporter(requestId: string, agentId: string | null): Promise<void> { await rpc("set_sourcing_transporter", { p_request: requestId, p_agent: agentId }); },
 
   async payoutInfo(orderId: string): Promise<OrderPayoutInfo> { return rpc<OrderPayoutInfo>("order_transporter_payout", { p_order: orderId }); },
-  /** Buyer or seller enters the transporter's bank account; the bank confirms the holder's name before it is saved. */
-  async setPayout(orderId: string, bankCode: string, accountNumber: string): Promise<{ bankName: string; accountLast4: string; holder: string }> {
-    return invokeFn("set-transporter-payout", { orderId, bankCode, accountNumber });
-  },
   async sourcingTransporter(requestId: string): Promise<{ chosen: boolean; agentId?: string; name?: string; onApp?: boolean }> { return rpc("sourcing_transporter", { p_request: requestId }); },
 };
