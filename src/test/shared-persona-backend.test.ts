@@ -32,9 +32,9 @@ describe("shared persona backend wiring", () => {
 
   it("restores transporter address-book flows without enabling automatic payouts", () => {
     expect(migrations).toMatch(/create table if not exists public\.known_transporters/i);
-    expect(migrations).toMatch(/create or replace function public\.my_transporters\\(\\)/i);
-    expect(migrations).toMatch(/create or replace function public\.find_transporter\\(p_phone text\\)/i);
-    expect(migrations).toMatch(/create or replace function public\.order_transporter_payout\\(p_order uuid\\)/i);
+    expect(migrations).toMatch(/create or replace function public\.my_transporters\(\)/i);
+    expect(migrations).toMatch(/create or replace function public\.find_transporter\(p_phone text\)/i);
+    expect(migrations).toMatch(/create or replace function public\.order_transporter_payout\(p_order uuid\)/i);
     expect(migrations).toMatch(/'autoPayout', false/i);
   });
 
