@@ -6,6 +6,7 @@ import { SignUpPage } from "@/app/auth/SignUpPage";
 import { ForgotPasswordPage, ResetPasswordPage } from "@/app/auth/RecoveryPages";
 import { useRole } from "@/app/RoleContext";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { ErrorState } from "@/components/ui/ErrorState";
 
 import { BuyerHomePage } from "@/features/buyer/HomePage";
 import { OrderDetailPage } from "@/features/orders/pages";
@@ -44,8 +45,9 @@ import { JuryPage, JuryCasePage } from "@/features/trust/JuryPage";
  * signed-in users go straight to their role's Home once the profile has loaded.
  */
 function RootGate() {
-  const { role, loading } = useRole();
+  const { role, loading, profileError, retryProfile } = useRole();
   if (loading) return <div className="flex min-h-screen items-center justify-center"><Skeleton className="h-8 w-40" /></div>;
+  if (!role && profileError) return <div className="flex min-h-screen items-center justify-center bg-canvas p-6"><div className="w-full max-w-md"><ErrorState message={profileError} onRetry={() => void retryProfile()} /></div></div>;
   if (role) return <Navigate to={`/${routeBase(role)}/home`} replace />;
   return <LandingPage />;   // signed-out visitors get the public front door; sign-in is one click away
 }
