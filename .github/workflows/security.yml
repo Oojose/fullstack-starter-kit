@@ -39,3 +39,31 @@ jobs:
           fi
       - run: bun run test
       - run: bun run build
+
+  validate-repair-branch:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    name: Validate repair PR branch
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/shared-persona-data-errors-final
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+      - name: Install the reviewed lockfile without lifecycle scripts
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Secret scan the repair branch history
+        uses: trufflesecurity/trufflehog@v3.82.13
+        with:
+          extra_args: --only-verified
+      - run: bun audit --audit-level=high
+      - run: bunx tsc --noEmit
+      - name: Lint changed source files
+        run: |
+          git fetch origin main --depth=1
+          mapfile -t files < <(git diff --name-only origin/main...HEAD -- '*.ts' '*.tsx' '*.js' '*.jsx' || true)
+          if [ "${#files[@]}" -gt 0 ]; then
+            bunx eslint "${files[@]}" --rule '@typescript-eslint/no-explicit-any: warn'
+          fi
+      - run: bun run test
+      - run: bun run build
