@@ -3,7 +3,7 @@ import { receiptsRepository } from "@/lib/repositories/receipts";
 import { serviceChargeSummary } from "@/shared/fees";
 
 const BOX = "rounded-control bg-primary-subtle px-3 py-2 text-[13px] text-ink";
-const NEUTRAL_TEXT = "TES charges no fee to buyers. The seller's service charge comes out of their payout, only when the deal completes. A seller's first deal is free.";
+const NEUTRAL_TEXT = "TES charges no fee to buyers. The seller's service charge comes out of their payout only when the deal completes.";
 
 /**
  * States the TES service charge in plain words wherever a deal or order is agreed, so it is never hidden.
