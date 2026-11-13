@@ -97,7 +97,7 @@ export function HandoverForm({ order }: { order: Order }) {
 /** The transporter's report, as the buyer (and seller) see it. Flags are information — they never block or settle anything. */
 export function HandoverSummary({ order, viewer }: { order: Order; viewer: "buyer" | "seller" | "agent" | "admin" }) {
   const h = order.handoverReport; if (!h) return null;
-  const flags = handoverFlags({ condition: h.condition, quantityDelivered: h.quantityDelivered, signature: h.signature ?? null, location: h.location }, orderQuantity(order), deliveryPoint(order));
+  const flags = handoverFlags({ condition: h.condition, quantityDelivered: h.quantityDelivered, signature: h.signature ?? null, location: h.location ? { lat: h.location.lat, lng: h.location.lng, accuracyM: h.location.accuracyM ?? null } : null }, orderQuantity(order), deliveryPoint(order));
   return (
     <Card className="space-y-2">
       <h2>Transporter's report</h2>
