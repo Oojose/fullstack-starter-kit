@@ -23,7 +23,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun audit --audit-level=high
   quality:
-    name: Types, lint, tests
+    name: Types, lint, tests, production build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -32,3 +32,4 @@ jobs:
       - run: bunx tsc --noEmit
       - run: bun run lint
       - run: bun run test
+      - run: bun run build
