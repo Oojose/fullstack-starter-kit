@@ -20,6 +20,9 @@ interface RoleContextValue {
   switchRole: (role: Role) => Promise<void>;
   addRole: (role: Role) => Promise<void>;
   loading: boolean;
+  /** A recoverable bootstrap error is not the same as a signed-out session. */
+  profileError: string | null;
+  retryProfile: () => Promise<void>;
   userId: string | null;
   signOut: () => Promise<void>;
 }
@@ -31,17 +34,48 @@ function ProductionRoleProvider({ children }: PropsWithChildren) {
   const [roles, setRoles] = useState<Role[]>([]);
   const [userId, setUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [profileError, setProfileError] = useState<string | null>(null);
   const cancelled = useRef(false);
+  const loadSequence = useRef(0);
 
   const loadProfile = useCallback(async () => {
-    const profile = await profilesRepository.me().catch(() => null);
-    const held = profile ? await profilesRepository.roles().catch(() => [] as Role[]) : [];
-    if (cancelled.current) return;
-    setRoleState(profile?.role ?? null);
-    setUserId(profile?.id ?? null);
-    setRoles(profile ? (held.includes(profile.role) ? held : [...held, profile.role]) : []);
-    setLoading(false);
+    const sequence = ++loadSequence.current;
+    setProfileError(null);
+    try {
+      const { data: auth, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+      if (!auth.user) {
+        if (cancelled.current || sequence !== loadSequence.current) return;
+        setRoleState(null);
+        setRoles([]);
+        setUserId(null);
+        return;
+      }
+
+      if (cancelled.current || sequence !== loadSequence.current) return;
+      setUserId(auth.user.id);
+      const profile = await profilesRepository.me();
+      if (!profile) throw new Error("The signed-in account has no profile.");
+      // Role loading is required: silently replacing a failed role lookup with [] hides
+      // missing backend functions and makes role switching appear broken.
+      const held = await profilesRepository.roles();
+      if (cancelled.current || sequence !== loadSequence.current) return;
+      setRoleState(profile.role);
+      setRoles(held.includes(profile.role) ? held : [...held, profile.role]);
+    } catch {
+      if (cancelled.current || sequence !== loadSequence.current) return;
+      // Keep any previously loaded identity and role. A temporary API failure must never
+      // be interpreted as a sign-out or send a signed-in person to the login screen.
+      setProfileError("We couldn't load your account and role details. Your sign-in session is still active. Check your connection and try again.");
+    } finally {
+      if (!cancelled.current && sequence === loadSequence.current) setLoading(false);
+    }
   }, []);
+
+  const retryProfile = useCallback(async () => {
+    setLoading(true);
+    await loadProfile();
+  }, [loadProfile]);
 
   useEffect(() => {
     cancelled.current = false;
@@ -49,12 +83,12 @@ function ProductionRoleProvider({ children }: PropsWithChildren) {
     void loadProfile();
     const { data: sub } = supabase.auth.onAuthStateChange((event) => {
       if (!["SIGNED_IN", "SIGNED_OUT", "USER_UPDATED"].includes(event)) return;
-      if (event === "SIGNED_OUT") { setRoleState(null); setRoles([]); setUserId(null); setLoading(false); return; }
+      if (event === "SIGNED_OUT") { loadSequence.current += 1; setRoleState(null); setRoles([]); setUserId(null); setProfileError(null); setLoading(false); return; }
       setLoading(true);
       // Leave the Auth callback before issuing another Auth request.
       setTimeout(() => { if (!cancelled.current) void loadProfile(); }, 0);
     });
-    return () => { cancelled.current = true; sub.subscription.unsubscribe(); };
+    return () => { cancelled.current = true; loadSequence.current += 1; sub.subscription.unsubscribe(); };
   }, [loadProfile]);
 
   const setRole = () => {
@@ -69,9 +103,9 @@ function ProductionRoleProvider({ children }: PropsWithChildren) {
     await loadProfile();
   };
   const addRole = async (next: Role) => { await profilesRepository.addRole(next); await loadProfile(); };
-  const signOut = async () => { const leaving = userId; await qc.cancelQueries(); qc.clear(); await supabase?.auth.signOut(); setRoleState(null); setRoles([]); setUserId(null); await clearOfflineCaches(); clearAllDrafts(); if (leaving) { try { clearOutbox(window.localStorage, leaving); } catch { /* storage blocked: nothing was queued */ } } };
+  const signOut = async () => { const leaving = userId; await qc.cancelQueries(); qc.clear(); await supabase?.auth.signOut(); loadSequence.current += 1; setRoleState(null); setRoles([]); setUserId(null); setProfileError(null); setLoading(false); await clearOfflineCaches(); clearAllDrafts(); if (leaving) { try { clearOutbox(window.localStorage, leaving); } catch { /* storage blocked: nothing was queued */ } } };
 
-  return <RoleContext.Provider value={{ role, roles, setRole, switchRole, addRole, loading, userId, signOut }}>{children}</RoleContext.Provider>;
+  return <RoleContext.Provider value={{ role, roles, setRole, switchRole, addRole, loading, profileError, retryProfile, userId, signOut }}>{children}</RoleContext.Provider>;
 }
 
 export const RoleProvider = ProductionRoleProvider;
