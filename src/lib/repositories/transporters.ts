@@ -44,7 +44,5 @@ export const transportersRepository = {
   async setPayout(orderId: string, bankCode: string, accountNumber: string): Promise<{ bankName: string; accountLast4: string; holder: string }> {
     return invokeFn("set-transporter-payout", { orderId, bankCode, accountNumber });
   },
-  /** Managed off-platform accounts are intentionally disabled; they require a separately approved payout workflow. */
-  async managedState(): Promise<{ managed: boolean; claimed: boolean; hasPayout: boolean }> { return { managed: false, claimed: false, hasPayout: false }; },
   async sourcingTransporter(requestId: string): Promise<{ chosen: boolean; agentId?: string; name?: string; onApp?: boolean }> { return rpc("sourcing_transporter", { p_request: requestId }); },
 };
