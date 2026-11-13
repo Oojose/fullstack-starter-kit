@@ -33,11 +33,11 @@ describe("shared persona backend wiring", () => {
 
   it("restores username, push, and private receipt services", () => {
     expect(migrations).toMatch(/add column if not exists username text/i);
-    expect(migrations).toMatch(/create or replace function public\\.find_party/i);
-    expect(migrations).toMatch(/create table if not exists public\\.push_subscriptions/i);
-    expect(migrations).toMatch(/create or replace function public\\.save_push_subscription/i);
-    expect(migrations).toMatch(/create table if not exists public\\.receipts/i);
-    expect(migrations).toMatch(/grant execute on function public\\.next_receipt_no\\(\\) to service_role/i);
+    expect(migrations).toMatch(/create or replace function public\.find_party/i);
+    expect(migrations).toMatch(/create table if not exists public\.push_subscriptions/i);
+    expect(migrations).toMatch(/create or replace function public\.save_push_subscription/i);
+    expect(migrations).toMatch(/create table if not exists public\.receipts/i);
+    expect(migrations).toMatch(/grant execute on function public\.next_receipt_no\(\) to service_role/i);
   });
 
   it("restores transporter address-book flows without enabling automatic payouts", () => {
