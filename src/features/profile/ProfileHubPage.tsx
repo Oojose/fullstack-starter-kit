@@ -13,9 +13,9 @@ import { profilesRepository } from "@/lib/repositories";
  * (The bottom bar is kept for core actions only.)
  */
 export function ProfileHubPage() {
-  const { role, signOut } = useRole();
+  const { role, signOut, userId } = useRole();
   const navigate = useNavigate();
-  const me = useQuery({ queryKey: ["me"], queryFn: () => profilesRepository.me(), staleTime: 5 * 60_000 });
+  const me = useQuery({ queryKey: ["me", userId], queryFn: () => profilesRepository.me(), staleTime: 5 * 60_000, enabled: Boolean(userId) });
   if (!role) return null;
   const onBar = new Set([...mobileTabs(role).left, ...mobileTabs(role).right].map((i) => i.href));
   const groups = groupedNav(NAV_BY_ROLE[role].filter((i) => !onBar.has(i.href)));
