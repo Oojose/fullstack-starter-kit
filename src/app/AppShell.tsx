@@ -31,10 +31,10 @@ import { useOnboardingAutoOpen } from "@/features/onboarding/useOnboarding";
  * and a mobile "More" sheet so no destination is unreachable on a phone.
  */
 export function AppShell() {
-  const { role, signOut, loading, profileError, retryProfile } = useRole();
+  const { role, signOut, loading, profileError, retryProfile, userId } = useRole();
   useOutboxFlusher();
   useOnboardingAutoOpen();
-  const me = useQuery({ queryKey: ["me"], queryFn: () => profilesRepository.me(), staleTime: 5 * 60_000 });
+  const me = useQuery({ queryKey: ["me", userId], queryFn: () => profilesRepository.me(), staleTime: 5 * 60_000, enabled: Boolean(userId) });
   const shownName = me.data?.displayName || (role ? ROLE_LABEL[role] : "");
   const navigate = useNavigate();
   const location = useLocation();
