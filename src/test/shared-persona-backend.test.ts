@@ -19,8 +19,9 @@ describe("shared persona backend wiring", () => {
     expect(migrations).toMatch(/alter table broadcast_recipients enable row level security/i);
     expect(migrations).toMatch(/create policy order_broadcasts_select_buyer/i);
     expect(migrations).toMatch(/create policy broadcast_recipients_select_own/i);
-    expect(migrations).toMatch(/revoke all on function public\.my_broadcasts\(\) from public, anon/i);
-    expect(migrations).toMatch(/grant execute on function public\.my_broadcasts\(\) to authenticated, service_role/i);
+    expect(migrations).toContain("'my_broadcasts()'");
+    expect(migrations).toMatch(/execute format\('revoke all on function public\.%s from public, anon'/i);
+    expect(migrations).toMatch(/execute format\('grant execute on function public\.%s to authenticated, service_role'/i);
   });
 
   it("restores message and evidence read-receipt RPCs without public execution", () => {
@@ -28,6 +29,15 @@ describe("shared persona backend wiring", () => {
       expect(migrations).toContain(`function public.${fn}`);
     }
     expect(migrations).toMatch(/revoke all on function public\.mark_messages_delivered\(\), public\.mark_conversation_read\(uuid\) from public, anon/i);
+  });
+
+  it("restores username, push, and private receipt services", () => {
+    expect(migrations).toMatch(/add column if not exists username text/i);
+    expect(migrations).toMatch(/create or replace function public\\.find_party/i);
+    expect(migrations).toMatch(/create table if not exists public\\.push_subscriptions/i);
+    expect(migrations).toMatch(/create or replace function public\\.save_push_subscription/i);
+    expect(migrations).toMatch(/create table if not exists public\\.receipts/i);
+    expect(migrations).toMatch(/grant execute on function public\\.next_receipt_no\\(\\) to service_role/i);
   });
 
   it("restores transporter address-book flows without enabling automatic payouts", () => {
