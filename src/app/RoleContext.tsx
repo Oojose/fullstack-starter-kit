@@ -100,6 +100,9 @@ function ProductionRoleProvider({ children }: PropsWithChildren) {
     await profilesRepository.switchRole(next);
     await qc.cancelQueries();
     qc.clear();                      // nothing fetched as the old role may be shown as the new one
+    setRoleState(null);              // never keep rendering the previous persona if the refresh fails
+    setRoles([]);
+    setLoading(true);
     await loadProfile();
   };
   const addRole = async (next: Role) => { await profilesRepository.addRole(next); await loadProfile(); };
