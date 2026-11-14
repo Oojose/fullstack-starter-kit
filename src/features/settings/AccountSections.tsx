@@ -93,7 +93,7 @@ export function SecuritySection() {
   });
   return (
     <div className="space-y-4">
-      <TwoStepCard />
+      <TwoStepCard intro="Protect withdrawals and sensitive account actions with a time-based code from your authenticator app. Admin access also requires a verified second step." />
       <Card className="space-y-3">
         <h2>Change password</h2>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -107,7 +107,7 @@ export function SecuritySection() {
         </div>
       </Card>
       <Card className="space-y-2">
-        <h2>Devices</h2>
+        <div><h2>Devices and sessions</h2><p className="mt-1 text-[12.5px] text-body">This ends other active sessions without signing you out on this device. Use it if you lose a phone or notice an unfamiliar sign-in.</p></div>
         <p className="text-[13px] text-body">Signed in somewhere you don't recognise? End every other session. You stay signed in here.</p>
         <Button variant="secondary" loading={others.isPending} onClick={() => others.mutate()}>Sign out other devices</Button>
       </Card>
