@@ -66,9 +66,9 @@ export function CommunicationTimeline(props: Props) {
 
   return (
     <Card className="space-y-3">
-      <h2>Communication</h2>
+      <div className="flex items-center justify-between gap-3"><div><p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-primary">ORDER CONVERSATION</p><h2 className="mt-1 !text-[17px] !tracking-tight">Messages</h2><p className="mt-0.5 text-[12px] text-body">Keep decisions and handover details with this order.</p></div><MessageCircle className="h-5 w-5 text-primary" aria-hidden /></div>
       <InAppNotice compact />
-      <div className="max-h-72 space-y-3 overflow-y-auto pr-1">
+      <div className="max-h-80 space-y-3 overflow-y-auto rounded-[14px] border border-border bg-canvas/60 p-3 pr-2">
         {(messages ?? []).map((m) => {
           const Icon = CHANNEL_ICON[m.channel];
           const isSystem = m.channel === "system";

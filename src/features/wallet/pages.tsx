@@ -1,4 +1,5 @@
 import { Tabs } from "@/components/ui/Tabs";
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { PaymentsHomePage } from "@/features/payments/pages";
 import { WalletExtras } from "@/features/trust/WalletExtras";
 import { ReceiptsPanel } from "@/features/wallet/ReceiptsPanel";
@@ -237,8 +238,8 @@ export function WalletPage() {
   if (role !== "sourcer") tabs.push({ id: "payments", label: "Order payments", panel: <PaymentsHomePage embedded /> });
   tabs.push({ id: "receipts", label: "Receipts", panel: <ReceiptsPanel /> });
   return (
-    <div className="max-w-3xl space-y-4">
-      <h1>Wallet</h1>
+    <div className="w-full max-w-4xl space-y-5">
+      <ScreenHeader eyebrow="MONEY & PAYOUTS" title="Wallet" description="See what is available, understand what is pending and manage verified payout accounts. Money movement always follows the order and verification rules." />
       {tabs.length > 1 ? <Tabs label="Wallet" tabs={tabs} /> : tabs[0]!.panel}
     </div>
   );

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Gavel } from "lucide-react";
 import { Card } from "@/components/ui/Card";
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { Button } from "@/components/ui/Button";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -108,8 +109,8 @@ export function AdminDisputesPage() {
   if (isError) return <ErrorState message="Disputes couldn't load." onRetry={() => refetch()} />;
   const open = data?.find((o) => o.id === openId);
   return (
-    <div className="space-y-4">
-      <h1>Disputes</h1>
+    <div className="space-y-5">
+      <ScreenHeader eyebrow="ADMIN WORKSPACE" title="Dispute resolution" description="Review case evidence and recorded handovers. Any outcome is confirmed and audited before money is moved." />
       {!data?.length && !srcDisputes?.length && <EmptyState icon={Gavel} title="No open disputes" description="When a buyer reports a problem inside the inspection window, it shows up here." />}
       {(srcDisputes ?? []).length > 0 && (
         <section aria-label="Sourcing disputes" className="space-y-2"><h2>Sourcing disputes</h2>
@@ -148,8 +149,8 @@ export function AdminFeesPage() {
   const preview = (km: number) => (valid ? computeDeliveryFee({ distanceKm: km, rule, payer: "seller_pays", orderValue: 100_000, commissionPct: 0 }).deliveryFee : 0);
   const history = (data ?? []).filter((r) => r.vehicle === vehicle).slice(0, 6);
   return (
-    <div className="space-y-4">
-      <h1>Delivery fees</h1>
+    <div className="space-y-5">
+      <ScreenHeader eyebrow="ADMIN WORKSPACE" title="Delivery fees" description="Review fee rules and test example routes before publishing a change. Updates remain auditable." />
       <div className="flex flex-wrap gap-2" role="group" aria-label="Vehicle type">
         {VEHICLES.map((v) => <button key={v} aria-pressed={v === vehicle} onClick={() => setVehicle(v)} className={`min-h-10 rounded-full border px-3.5 text-[13px] font-medium capitalize ${v === vehicle ? "border-primary bg-primary-subtle text-primary" : "border-border bg-surface text-body hover:bg-canvas"}`}>{v}</button>)}
       </div>
@@ -195,8 +196,8 @@ export function AdminCommissionPage() {
   if (isError) return <ErrorState message="Commission settings couldn't load." onRetry={() => refetch()} />;
   const valid = Number.isFinite(pct) && pct >= 0 && pct <= 100;
   return (
-    <div className="space-y-4">
-      <h1>Commission</h1>
+    <div className="space-y-5">
+      <ScreenHeader eyebrow="ADMIN WORKSPACE" title="Commission" description="Review platform commission rules and their effective dates before publishing changes." />
       <Card className="space-y-3">
         <NumberField id="pct" label="Platform commission on deal value" value={pct} step={0.25} onChange={setPct} suffix="%" />
         {!valid && <p role="alert" className="text-[13px] text-danger">Commission must be between 0 and 100%.</p>}
@@ -238,8 +239,8 @@ export function AdminDispatchPage() {
   if (isError) return <ErrorState message="Dispatch weights couldn't load." onRetry={() => refetch()} />;
   const valid = weightsValid(w);
   return (
-    <div className="space-y-4">
-      <h1>Dispatch</h1>
+    <div className="space-y-5">
+      <ScreenHeader eyebrow="ADMIN WORKSPACE" title="Dispatch" description="Understand which eligible transporters are prioritised for each delivery offer." />
       <p className="text-[13.5px] text-body">Decides who gets a delivery offer first. Offers go to the top-ranked transporter; if they decline or time out, the next one is offered.</p>
       <Card className="grid gap-3 sm:grid-cols-3">
         {WEIGHT_FIELDS.map((f) => <div key={f.key}><NumberField id={f.key} label={f.label} value={w[f.key]} onChange={(n) => setW({ ...w, [f.key]: n })} /><p className="mt-0.5 text-[11.5px] text-body">{f.hint}</p></div>)}

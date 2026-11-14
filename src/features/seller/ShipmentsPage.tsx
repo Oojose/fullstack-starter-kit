@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Truck } from "lucide-react";
 import { Card } from "@/components/ui/Card";
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Button } from "@/components/ui/Button";
@@ -29,14 +30,14 @@ export function SellerShipmentsPage({ embedded = false }: { embedded?: boolean }
   const shipping = data.filter((o) => ["SHIPPED", "IN_FULFILLMENT", "AT_RISK"].includes(o.status));
 
   return (
-    <div className="space-y-4">
-      {!embedded && <h1>Shipments</h1>}
+    <div className="space-y-5">
+      {!embedded && <ScreenHeader eyebrow="SELLER WORKSPACE" title="Shipments" description="Track dispatched orders and record the next delivery milestone when it is ready." />}
       {shipping.length === 0 ? (
         <EmptyState icon={Truck} title="Nothing in transit" description="Orders you dispatch will show their shipment status here." />
       ) : (
         <div className="space-y-2">
           {shipping.map((o) => (
-            <Card key={o.id} className="flex items-center justify-between">
+            <Card key={o.id} className="flex flex-wrap items-center justify-between gap-3 transition-[border-color,box-shadow] hover:border-primary/30 hover:shadow-subtle">
               <div><p className="text-[13.5px] font-medium">{o.itemSummary}</p><p className="text-[12.5px] text-body">To {o.buyerName} · due {o.deliveryDeadline}</p></div>
               <div className="flex items-center gap-2">
                 <StatusBadge tone={o.riskState === "at_risk" ? "warning" : "active"}>{o.status.replaceAll("_", " ").toLowerCase()}</StatusBadge>

@@ -21,5 +21,10 @@ export function Tabs<T extends string>({ value, onChange, items }: { value: T; o
   );
 }
 export function PageHeader({ title, sub, action }: { title: string; sub?: string; action?: ReactNode }) {
-  return <div className="flex flex-wrap items-start justify-between gap-3"><div><h1>{title}</h1>{sub && <p className="mt-1 max-w-2xl text-[13.5px] text-body">{sub}</p>}</div>{action}</div>;
+  return (
+    <header className="flex flex-col justify-between gap-4 rounded-[18px] border border-border bg-surface px-4 py-5 shadow-subtle sm:flex-row sm:items-end sm:px-6">
+      <div className="min-w-0"><p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-primary">TRUST &amp; SUPPORT</p><h1 className="mt-1.5 !text-[25px] !font-semibold !leading-tight !tracking-[-0.035em] sm:!text-[29px]">{title}</h1>{sub && <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-body sm:text-[13.5px]">{sub}</p>}</div>
+      {action && <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div>}
+    </header>
+  );
 }

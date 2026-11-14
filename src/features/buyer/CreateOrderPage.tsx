@@ -6,6 +6,7 @@ import { useSearchParams, useNavigate, Link } from "@/lib/router-compat";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Landmark, CreditCard, Smartphone, Link2 } from "lucide-react";
 import { Card } from "@/components/ui/Card";
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { Button } from "@/components/ui/Button";
 import { ordersRepository, sellersRepository, type PartyMatch } from "@/lib/repositories";
 import { PartyFinder } from "@/components/ui/PartyFinder";
@@ -61,12 +62,12 @@ export function CreateOrderPage() {
   });
 
   return (
-    <div className="max-w-xl space-y-4">
-      <div><Link to="/buyer/sellers" className="text-[13px] text-primary hover:underline">← Find a seller</Link></div>
-      <h1>New order</h1>
+    <div className="mx-auto w-full max-w-2xl space-y-5">
+      <div><Link to="/buyer/sellers" className="inline-flex min-h-9 items-center rounded-control px-2 text-[13px] font-medium text-primary hover:bg-primary-subtle">← Find a seller</Link></div>
+      <ScreenHeader eyebrow="BUYER WORKSPACE" title="Create an order" description="Agree the item, seller, quantity and price first. The seller reviews the request before any payment is made." />
       <InAppNotice compact />
 
-      <Card className="space-y-4">
+      <Card className="space-y-5 p-5 sm:p-6">
         <PartyFinder role="seller" label="Seller" selected={chosen} onSelect={(p) => { setFound(p); if (!p && presetSellerId) navigate("/buyer/orders/new", { replace: true }); }} />
 
         <div>
@@ -110,7 +111,7 @@ export function CreateOrderPage() {
           </div>
         </div>
 
-        <div className="rounded-control bg-canvas p-3 text-[13.5px]">
+        <div className="rounded-[14px] border border-primary/15 bg-primary-subtle/50 p-4 text-[13.5px]">
           <div className="flex justify-between"><span className="text-body">Order total</span><span className="font-semibold">{money(total || 0, "NGN")}</span></div>
           {seller && <div className="mt-1 flex justify-between text-[12.5px] text-body"><span>Estimated lead time</span><span>{seller.leadTimeDays} days</span></div>}
         </div>

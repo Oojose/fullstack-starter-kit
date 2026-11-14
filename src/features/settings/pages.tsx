@@ -2,6 +2,7 @@ import { useParams, NavLink } from "@/lib/router-compat";
 import { useState } from "react";
 import { useQueryClient, useMutation, useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/Card";
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { Button } from "@/components/ui/Button";
 import { clsx } from "clsx";
 import { isCryptoEnabled, setCryptoEnabled } from "@/lib/payment-prefs";
@@ -234,8 +235,10 @@ export function SettingsPage({ role }: { role: Role }) {
   const SECTIONS = sectionsFor(role);
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[180px_1fr]">
-      <nav className="flex gap-1 overflow-x-auto lg:flex-col">
+    <div className="space-y-5">
+      <ScreenHeader eyebrow="ACCOUNT PREFERENCES" title="Settings" description="Your settings are organised around the work you do. Changes are saved to your account and affect only the relevant workspace." />
+      <div className="grid gap-4 lg:grid-cols-[190px_minmax(0,1fr)]">
+      <nav aria-label="Settings sections" className="flex gap-1 overflow-x-auto rounded-[14px] border border-border bg-surface p-1.5 lg:flex-col lg:self-start">
         {SECTIONS.map((s) => (
           <NavLink key={s} to={`/${routeBase(role)}/settings/${s}`} className={clsx("whitespace-nowrap rounded-control px-3 py-2 text-[13.5px] capitalize", s === section ? "bg-primary-subtle text-primary" : "text-body hover:bg-canvas")}>{s}</NavLink>
         ))}
@@ -273,6 +276,7 @@ export function SettingsPage({ role }: { role: Role }) {
       {section === "notifications" && <Card><NotificationPreferences withHeading={false} /></Card>}
       {section === "security" && <SecuritySection />}
       {section === "privacy" && <PrivacySection />}
+      </div>
     </div>
   );
 }

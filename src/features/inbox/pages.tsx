@@ -3,6 +3,7 @@ import { useNavigate } from "@/lib/router-compat";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Inbox, CheckCheck } from "lucide-react";
 import { Card } from "@/components/ui/Card";
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { Button } from "@/components/ui/Button";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -46,16 +47,13 @@ export function InboxPage() {
   const groups = ["Today", "Yesterday", "This week", "Earlier"].map((g) => ({ g, items: shown.filter((n) => dayLabel(n.createdAt) === g) })).filter((x) => x.items.length > 0);
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1>Inbox{unread.length > 0 && <span className="ml-2 align-middle text-[13px] font-medium text-primary" aria-live="polite">{unread.length} unread</span>}</h1>
-        <div className="flex gap-2">
-          <Button variant="secondary" aria-pressed={unreadOnly} onClick={() => setUnreadOnly((v) => !v)}>{unreadOnly ? "Show all" : "Unread only"}</Button>
-          <Button variant="secondary" disabled={unread.length === 0} loading={markAll.isPending} onClick={() => markAll.mutate(unread.map((n) => n.id))}>
-            <CheckCheck className="h-4 w-4" aria-hidden />Mark all read
-          </Button>
-        </div>
-      </div>
+    <div className="space-y-5">
+      <ScreenHeader eyebrow="YOUR UPDATES" title={<>Inbox{unread.length > 0 && <span className="ml-2 align-middle text-[12px] font-semibold text-primary" aria-live="polite">{unread.length} unread</span>}</>} description="Approvals, order changes and important account updates—all connected to the work they belong to.">
+        <Button variant="secondary" aria-pressed={unreadOnly} onClick={() => setUnreadOnly((v) => !v)}>{unreadOnly ? "Show all" : "Unread only"}</Button>
+        <Button variant="secondary" disabled={unread.length === 0} loading={markAll.isPending} onClick={() => markAll.mutate(unread.map((n) => n.id))}>
+          <CheckCheck className="h-4 w-4" aria-hidden />Mark all read
+        </Button>
+      </ScreenHeader>
       <InAppNotice compact />
       {shown.length === 0 ? (
         <EmptyState icon={Inbox} title={unreadOnly ? "You're all caught up" : "Inbox is clear"}
