@@ -56,5 +56,5 @@ describe("wiring", () => {
     expect(w).toContain('r.code === "mfa_verify_required"');
     expect(w).toContain("submit.mutate()");
   });
-  it("Settings → Security offers set-up", () => expect(readFileSync("src/features/settings/AccountSections.tsx", "utf8")).toContain("<TwoStepCard />"));
+  it("Settings → Security offers set-up", () => expect(readFileSync("src/features/settings/AccountSections.tsx", "utf8")).toMatch(/<TwoStepCard(?:\s+intro="[^"]*")?\s*\/>/));
 });
