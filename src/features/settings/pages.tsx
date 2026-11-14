@@ -118,7 +118,7 @@ function PickupSection() {
   return (
     <Card className="space-y-4">
       <h2>Pickup location</h2>
-      <p className="text-[12.5px] text-body">Transporters collect from here. TES uses it to match transporters in your city and to work out delivery distance, fee and ETA for buyers.</p>
+      <p className="text-[12.5px] text-body">This is the collection point used for new orders. TES uses the city and map coordinates to match transporters and estimate delivery distance, fees and ETA. Existing orders keep their original pickup details.</p>
       {!saved && <p role="status" className="rounded-control bg-warning-subtle px-3 py-2 text-[13px]">No pickup location yet — orders can't be matched to a transporter until you set one.</p>}
       <LocationPicker id="pickup-place" label="Pickup address" placeholder="Street, area or city" value={shown} onChange={setDraft} hint="Press Enter to look it up." />
       {dirty && <div className="flex gap-2"><Button loading={save.isPending} onClick={() => save.mutate(draft!)}>Save pickup location</Button><Button variant="ghost" onClick={() => setDraft(undefined)}>Cancel</Button></div>}
@@ -140,9 +140,10 @@ function CatalogueSection() {
   const v = draft ?? data;
   return (
     <Card className="space-y-4">
-      <h2>What you sell</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2"><h2>What you sell</h2><span className="text-[12px] text-body">{v.categories.length} categories · {v.offerings.length} custom offerings</span></div>
       <p className="text-[12.5px] text-body">Pick every category that fits — goods, market items or services — and add anything else in your own words. There is no fixed product list.</p>
       <CategoryMultiPicker value={v.categories} onChange={(categories) => setDraft({ ...v, categories })} offerings={v.offerings} onOfferingsChange={(offerings) => setDraft({ ...v, offerings })} error={draft && draft.categories.length === 0 ? "Choose at least one category." : undefined} />
+      <p className="text-[12px] text-body" aria-live="polite">{draft ? "You have unsaved catalogue changes. Save to update how buyers can find you." : "Your saved categories and custom offerings are used to match relevant buyer requests."}</p>
       {draft && <div className="flex gap-2"><Button loading={save.isPending} disabled={draft.categories.length === 0} onClick={() => save.mutate(draft)}>Save</Button><Button variant="ghost" onClick={() => setDraft(null)}>Cancel</Button></div>}
     </Card>
   );
