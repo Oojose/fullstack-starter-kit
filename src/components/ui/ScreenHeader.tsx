@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export function ScreenHeader({ eyebrow, title, description, children }: { eyebrow: string; title: string; description: string; children?: ReactNode }) {
+export function ScreenHeader({ eyebrow, title, description, children }: { eyebrow: string; title: ReactNode; description: string; children?: ReactNode }) {
   return (
     <header className="flex flex-col justify-between gap-4 rounded-[18px] border border-border bg-surface px-4 py-5 shadow-subtle sm:flex-row sm:items-end sm:px-6">
       <div className="min-w-0">
