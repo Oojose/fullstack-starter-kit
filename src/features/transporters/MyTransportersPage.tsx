@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Truck } from "lucide-react";
 import { Card } from "@/components/ui/Card";
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { Button } from "@/components/ui/Button";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -51,8 +52,8 @@ export function MyTransportersPage() {
 
   return (
     <div className="max-w-3xl space-y-5">
-      <h1>My transporters</h1>
-      <p className="text-[13.5px] text-body">Save the TES transporters you already trust and choose them when an order or sourcing request needs delivery. They confirm jobs in TES and manage their own payout details. Adding off-platform accounts and automatic bank payouts are not enabled.</p>
+      <ScreenHeader eyebrow="TRANSPORTER NETWORK" title="My transporters" description="A private address book for the TES transporters you already trust." />
+      <p className="text-[13.5px] text-body">Choose a saved transporter when an order or sourcing request needs delivery. They confirm jobs in TES and manage their own payout details. Adding off-platform accounts and automatic bank payouts are not enabled.</p>
 
       <Card className="space-y-3">
         <h2>Add a transporter</h2>
