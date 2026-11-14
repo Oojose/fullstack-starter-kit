@@ -28,18 +28,18 @@ export function PublicLayout({ children, dark = false }: { children: ReactNode; 
   return (
     <div className="flex min-h-screen flex-col bg-surface pt-[env(safe-area-inset-top,0px)]">
       <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-control focus:bg-primary focus:px-3 focus:py-2 focus:text-primary-foreground">Skip to content</a>
-      <header className={dark ? "border-b border-navigation-border bg-navigation text-navigation-foreground" : "border-b border-border bg-surface"}>
-        <div className="mx-auto flex h-16 w-full max-w-[1240px] items-center justify-between gap-4 px-5 sm:px-8">
+      <header className={dark ? "bg-navigation text-navigation-foreground" : "border-b border-border bg-surface"}>
+        <div className="mx-auto flex h-16 w-full max-w-[1200px] items-center justify-between gap-4 px-5 sm:px-8">
           <Link to="/" aria-label="TES home"><Brand inverse={dark} /></Link>
           <nav aria-label="Account" className="flex items-center gap-2">
             <Link to="/sign-in" className={`inline-flex min-h-10 items-center rounded-control px-3 text-[14px] font-medium ${dark ? "text-navigation-foreground hover:bg-navigation-active" : "text-ink hover:bg-canvas"}`}>Sign in</Link>
-            <Link to="/sign-up" className="inline-flex min-h-10 items-center rounded-control bg-primary px-4 text-[13px] font-semibold text-primary-foreground hover:bg-primary-hover">Get started</Link>
+            <Link to="/sign-up" className="inline-flex min-h-10 items-center rounded-control bg-primary px-3.5 text-[14px] font-medium text-primary-foreground hover:bg-primary-hover">Get started</Link>
           </nav>
         </div>
       </header>
       <main id="content" className="flex-1">{children}</main>
       <footer className="border-t border-border bg-canvas">
-        <div className="mx-auto flex w-full max-w-[1240px] flex-col gap-8 px-5 py-12 sm:px-8 md:flex-row md:items-start md:justify-between">
+        <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-6 px-5 py-10 sm:px-8 md:flex-row md:items-start md:justify-between">
           <div className="max-w-xs"><Brand /><p className="mt-3 text-[13px] text-body">TES holds payment in escrow while buyers and sellers each do their part. It does not sell goods.</p></div>
           <nav aria-label="Legal" className="grid grid-cols-2 gap-x-10 gap-y-2 text-[13.5px]">
             {LEGAL_LINKS.map((l) => <Link key={l.to} to={l.to} className="text-body hover:text-ink hover:underline">{l.label}</Link>)}
