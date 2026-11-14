@@ -6,7 +6,7 @@ import { SkeletonCards } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { dealsRepository, deliveryRepository, ordersRepository } from "@/lib/repositories";
 import { money } from "@/lib/format";
-import { AttentionList, QuickActions, Stat } from "@/features/home/HomeParts";
+import { AttentionList, QuickActions, Stat, WorkspaceIntro } from "@/features/home/HomeParts";
 import { isOpen, needsMyAction, nextStep } from "@/features/home/nextStep";
 
 /**
@@ -29,7 +29,7 @@ export function AgentHomePage() {
 
   return (
     <div className="space-y-6">
-      <h1>Home</h1>
+      <WorkspaceIntro eyebrow="TRANSPORTER WORKSPACE" title="Every delivery, under control." description="See new delivery offers, manage active jobs and keep your work moving from pickup to handover." />
       <QuickActions actions={[{ label: "Deliveries", href: "/transporter/deliveries", primary: true }, { label: "Propose a deal", href: "/transporter/deals/new" }, { label: "Request a Sourcer", href: "/transporter/sourcing/new" }]} />
 
       <AttentionList title="Needs you" empty="No delivery needs you right now. New offers appear here the moment they match you."

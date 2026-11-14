@@ -7,7 +7,7 @@ import { ordersRepository, notificationsRepository } from "@/lib/repositories";
 import { Link, useNavigate } from "@/lib/router-compat";
 import { money } from "@/lib/format";
 import { PendingDealsCard } from "@/features/communication/PendingDealsCard";
-import { AttentionList, QuickActions, Stat } from "@/features/home/HomeParts";
+import { AttentionList, QuickActions, Stat, WorkspaceIntro } from "@/features/home/HomeParts";
 import { isOpen, needsMyAction, nextStep } from "@/features/home/nextStep";
 import { useRealtimeOrders } from "@/lib/realtime/hooks";
 
@@ -31,7 +31,7 @@ export function BuyerHomePage() {
 
   return (
     <div className="space-y-6">
-      <h1>Home</h1>
+      <WorkspaceIntro eyebrow="BUYER WORKSPACE" title="Your next trade starts here." description="See what needs your attention, keep track of committed orders and move your next purchase forward." />
       <QuickActions actions={[{ label: "New order", href: "/buyer/orders/new", primary: true }, { label: "Propose a deal", href: "/buyer/deals/new" }, { label: "Request a Sourcer", href: "/buyer/sourcing/new" }]} />
       <PendingDealsCard />
       <AttentionList title="Needs you" empty="Nothing needs you right now." rows={mine.map((o) => ({ id: o.id, title: o.itemSummary, subtitle: o.sellerName, step: nextStep(o, "buyer"), href: `/buyer/orders/${o.id}` }))} />

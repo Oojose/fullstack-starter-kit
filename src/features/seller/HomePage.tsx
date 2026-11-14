@@ -12,7 +12,7 @@ import { broadcastsRepository } from "@/lib/repositories/broadcasts";
 import { money } from "@/lib/format";
 import { pushToast } from "@/lib/toast-store";
 import { PendingDealsCard } from "@/features/communication/PendingDealsCard";
-import { AttentionList, QuickActions, Stat } from "@/features/home/HomeParts";
+import { AttentionList, QuickActions, Stat, WorkspaceIntro } from "@/features/home/HomeParts";
 import { isOpen, needsMyAction, nextStep } from "@/features/home/nextStep";
 import { useRealtimeOrders } from "@/lib/realtime/hooks";
 
@@ -47,7 +47,7 @@ export function SellerHomePage() {
 
   return (
     <div className="space-y-6">
-      <h1>Home</h1>
+      <WorkspaceIntro eyebrow="SELLER WORKSPACE" title="Keep your business moving." description="Review incoming requests, follow active orders and stay on top of the work that needs you." />
       <QuickActions actions={[{ label: "Propose a deal", href: "/seller/deals/new", primary: true }, { label: "Request a Sourcer", href: "/seller/sourcing/new" }, { label: "What you sell", href: "/seller/settings/catalogue" }]} />
       <PendingDealsCard />
       <ServiceChargeNotice perspective="seller" />
