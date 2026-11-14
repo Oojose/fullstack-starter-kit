@@ -324,7 +324,7 @@ export function AdminUsersPage() {
   const users = useQuery({ queryKey: ["bo-users", role, q, offset], queryFn: () => backofficeRepository.listUsers({ role: role || undefined, search: q || undefined, limit: LIMIT, offset }) });
   return (
     <div className="space-y-4">
-      <div><h1>Users and accounts</h1><p className="text-[13px] text-body">Find anyone, see their role and verification, and review seller and transporter accounts. Every decision needs a reason and is recorded in the audit log.</p></div>
+      <ScreenHeader eyebrow="ADMIN WORKSPACE" title="Users and accounts" description="Find people, review their role and verification, and manage account decisions with an auditable reason." />
       <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); setOffset(0); setQ(search.trim()); }}>
         <div className="min-w-56 flex-1"><label htmlFor="usearch" className="mb-1 block text-[12.5px] font-medium">Search by name, email or ID</label><input id="usearch" className={inputCls} value={search} onChange={(e) => setSearch(e.target.value)} /></div>
         <div><label htmlFor="urole" className="mb-1 block text-[12.5px] font-medium">Role</label><select id="urole" className={inputCls} value={role} onChange={(e) => { setRole(e.target.value); setOffset(0); }}><option value="">All roles</option>{(["buyer", "seller", "agent", "sourcer"] as const).map((r) => <option key={r} value={r}>{roleName(r)}</option>)}</select></div>
@@ -348,7 +348,7 @@ export function AdminTransactionsPage() {
   const switchKind = (k: "orders" | "sourcing") => { setKind(k); setStatus(""); setOffset(0); };
   return (
     <div className="space-y-4">
-      <div><h1>Orders and requests</h1><p className="text-[13px] text-body">Every order and sourcing request across the platform, with who is involved. Records here are read-only: completed transactions cannot be edited from the back office.</p></div>
+      <ScreenHeader eyebrow="ADMIN WORKSPACE" title="Orders and requests" description="Review platform orders and sourcing requests by reference, status and participant. Transaction records remain read-only in the back office." />
       <div role="tablist" aria-label="Kind" className="flex gap-1">{(["orders", "sourcing"] as const).map((k) => <button key={k} role="tab" aria-selected={kind === k} onClick={() => switchKind(k)} className={`min-h-10 rounded-control px-3 text-[13.5px] font-medium ${kind === k ? "bg-primary-subtle text-primary" : "text-body hover:bg-canvas"}`}>{k === "orders" ? "Orders" : "Sourcing requests"}</button>)}</div>
       <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); setOffset(0); setQ(search.trim()); }}>
         <div className="min-w-56 flex-1"><label htmlFor="tsearch" className="mb-1 block text-[12.5px] font-medium">Search by reference, item or person</label><input id="tsearch" className={inputCls} value={search} onChange={(e) => setSearch(e.target.value)} /></div>
@@ -383,7 +383,7 @@ export function AdminFinancePage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div><h1>Finance</h1><p className="text-[13px] text-body">Where the money is: revenue, what participants earned, refunds, escrow and payouts. Figures come from the ledger and settlements.</p></div>
+        <ScreenHeader eyebrow="ADMIN WORKSPACE" title="Finance" description="A ledger-backed view of revenue, participant earnings, refunds, escrow and payouts." />
         <PeriodPicker value={p} onChange={setP} />
       </div>
       {error && <p role="alert" className="rounded-control bg-warning-subtle px-3 py-2 text-[13px]">{error}</p>}
