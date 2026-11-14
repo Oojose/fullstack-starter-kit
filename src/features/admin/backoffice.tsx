@@ -3,6 +3,7 @@ import { Link } from "@/lib/router-compat";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Users, ShoppingCart, Wallet, Inbox, Trophy, ArrowUpRight, ArrowDownRight } from "lucide-react";
 import { Card } from "@/components/ui/Card";
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { Button } from "@/components/ui/Button";
 import { StatusBadge, type StatusTone } from "@/components/ui/StatusBadge";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -146,13 +147,12 @@ export function AdminOverviewPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div><h1>Overview</h1><p className="text-[13px] text-body">Live figures from orders, the ledger, settlements and activity. Money is shown per currency and never added across currencies.</p></div>
+      <ScreenHeader eyebrow="ADMIN WORKSPACE" title="Overview" description="Live figures from orders, the ledger, settlements and activity. Money is shown per currency and never added across currencies.">
         <div className="flex flex-wrap items-end gap-3">
           <PeriodPicker value={p} onChange={setP} />
           <label className="flex min-h-10 items-center gap-2 text-[13px]"><input type="checkbox" checked={compare} onChange={(e) => setCompare(e.target.checked)} />Compare with the previous period</label>
         </div>
-      </div>
+      </ScreenHeader>
       {error && <p role="alert" className="rounded-control bg-warning-subtle px-3 py-2 text-[13px]">{error}</p>}
       {cur.isLoading && <Loading />}
       {cur.isError && <ErrorState message={errMsg(cur.error)} onRetry={() => cur.refetch()} />}

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ShieldCheck, ScrollText, Plus, Trash2, ArrowUp, ArrowDown } from "lucide-react";
 import { Card } from "@/components/ui/Card";
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { Button } from "@/components/ui/Button";
 import { StatusBadge, type StatusTone } from "@/components/ui/StatusBadge";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -65,9 +66,8 @@ export function AdminSourcersPage() {
   if (isError) return <ErrorState message="Sourcers couldn't load." onRetry={() => refetch()} />;
   const rows = (data ?? []).filter((s) => filter === "all" || (filter === "review" && s.verification === "pending") || (filter === "verified" && s.verification === "verified") || (filter === "blocked" && (s.verification === "rejected" || s.verification === "suspended")));
   return (
-    <div className="space-y-4">
-      <h1>Sourcers</h1>
-      <p className="text-[13.5px] text-body">Sourcers apply from their profile; only operations can approve, reject or suspend. Rejected and suspended Sourcers are never offered requests. Every decision is kept in the audit log.</p>
+    <div className="space-y-5">
+      <ScreenHeader eyebrow="ADMIN WORKSPACE" title="Sourcers" description="Review applications and verification status. Only operations can approve, reject or suspend; every decision is recorded in the audit log." />
       <div className="flex flex-wrap gap-2" role="group" aria-label="Filter">
         {([["review", `Needs review${counts.review ? ` (${counts.review})` : ""}`], ["verified", "Verified"], ["blocked", "Rejected / suspended"], ["all", "Everyone"]] as const).map(([k, l]) => (
           <button key={k} onClick={() => setFilter(k)} aria-pressed={filter === k} className={`min-h-10 rounded-full border px-3.5 text-[13px] font-medium ${filter === k ? "border-primary bg-primary-subtle text-primary" : "border-border bg-surface text-body"}`}>{l}</button>
@@ -119,8 +119,8 @@ export function AdminSourcerDispatchPage() {
   if (isLoading || !w) return <Skeleton className="h-64" />;
   if (isError) return <ErrorState message="Sourcer weights couldn't load." onRetry={() => refetch()} />;
   return (
-    <div className="space-y-4">
-      <h1>Sourcer dispatch</h1>
+    <div className="space-y-5">
+      <ScreenHeader eyebrow="ADMIN WORKSPACE" title="Sourcer dispatch" description="Tune and review the factors that rank eligible Sourcers for new requests." />
       <p className="text-[13.5px] text-body">Decides which Sourcer is offered a request first. Offers go to one Sourcer at a time; if they decline or time out, the next is offered. Only Sourcers who serve the market and category are ranked at all.</p>
       <Card className="grid gap-3 sm:grid-cols-3">
         {W_FIELDS.map((f) => <div key={f.key}><NumberField id={`sw-${f.key}`} label={f.label} value={w[f.key]} suffix={f.suffix} onChange={(n) => setW({ ...w, [f.key]: n })} /><p className="mt-0.5 text-[11.5px] text-body">{f.hint}</p></div>)}
@@ -188,9 +188,8 @@ export function AdminCategoriesPage() {
   const move = (i: number, dlt: -1 | 1) => setDraft((d) => { if (!d) return d; const a = [...d.fields]; const j = i + dlt; if (j < 0 || j >= a.length) return d; [a[i], a[j]] = [a[j]!, a[i]!]; return { ...d, fields: a }; });
   const history = (data ?? []).filter((c) => c.categoryId === draft?.id).slice(0, 6);
   return (
-    <div className="space-y-4">
-      <h1>Request forms</h1>
-      <p className="text-[13.5px] text-body">The form a client fills in when they request a Sourcer is built from these categories. Changes apply to new requests; requests already made keep the answers they were made with.</p>
+    <div className="space-y-5">
+      <ScreenHeader eyebrow="ADMIN WORKSPACE" title="Request forms" description="Build the category forms clients use when they request a Sourcer. Published changes apply to new requests; existing requests keep their original answers." />
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Category">
         {active.map((c) => <button key={c.id} onClick={() => pick(c.id)} aria-pressed={!isNew && sel === c.id} className={`min-h-10 rounded-full border px-3.5 text-[13px] font-medium ${!isNew && sel === c.id ? "border-primary bg-primary-subtle text-primary" : "border-border bg-surface text-body"}`}>{c.label}</button>)}
         <button onClick={() => { setIsNew(true); setSel(""); setDraft({ id: "", label: "", allowCustomAttributes: true, fields: [] }); }} aria-pressed={isNew} className="inline-flex min-h-10 items-center gap-1 rounded-full border border-dashed border-border px-3.5 text-[13px] font-medium text-primary"><Plus className="h-4 w-4" aria-hidden />New category</button>
@@ -243,9 +242,8 @@ export function AdminAuditPage() {
   const [type, setType] = useState(""); const [q, setQ] = useState("");
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["admin-audit", type, q], queryFn: () => adminRepository.listAudit({ entityType: type || undefined, query: q || undefined }) });
   return (
-    <div className="space-y-4">
-      <h1>Audit log</h1>
-      <p className="text-[13.5px] text-body">A read-only record of who did what — decisions, published settings and resolutions. It can't be edited from here.</p>
+    <div className="space-y-5">
+      <ScreenHeader eyebrow="ADMIN WORKSPACE" title="Audit log" description="A read-only record of decisions, published settings and resolutions. Entries cannot be edited from this screen." />
       <div className="flex flex-wrap gap-2">
         <label className="sr-only" htmlFor="audit-type">Type</label>
         <select id="audit-type" className="min-h-10 rounded-control border border-border px-3 text-[13.5px]" value={type} onChange={(e) => setType(e.target.value)}>{TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BadgeCheck, Clock, ShieldAlert, Trash2 } from "lucide-react";
 import { Card } from "@/components/ui/Card";
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { Button } from "@/components/ui/Button";
 import { StatusBadge, type StatusTone } from "@/components/ui/StatusBadge";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -69,9 +70,8 @@ export function SourcerProfilePage() {
   const status = p?.verification;
 
   return (
-    <div className="max-w-2xl space-y-4">
-      <h1>{p ? "Your Sourcer profile" : "Set up your Sourcer profile"}</h1>
-      {!p && <p className="text-[13.5px] text-body">Tell TES what you can buy and where. Clients are matched to Sourcers who serve their market and category — you'll only be offered requests that fit.</p>}
+    <div className="mx-auto w-full max-w-3xl space-y-5">
+      <ScreenHeader eyebrow="SOURCER WORKSPACE" title={p ? "Your Sourcer profile" : "Set up your Sourcer profile"} description="Show clients what you can source, which markets you serve and how you handle different kinds of goods. Operations reviews verification applications here." />
 
       {p && status && (
         <Card className="space-y-2">
