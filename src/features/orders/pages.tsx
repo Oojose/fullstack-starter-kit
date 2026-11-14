@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient, useInfiniteQuery } from "@tanstack/react-query";
 import { ShoppingCart } from "lucide-react";
 import { Card } from "@/components/ui/Card";
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { StatusBadge, type StatusTone } from "@/components/ui/StatusBadge";
 import { Skeleton, SkeletonRows } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/ErrorState";
@@ -80,10 +81,11 @@ export function OrdersListPage({ embedded = false }: { embedded?: boolean } = {}
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        {embedded ? <span /> : <h1>Orders</h1>}
-        {role === "buyer" && <Link to="/buyer/orders/new"><Button>+ New order</Button></Link>}
-      </div>
+      {embedded ? <div className="flex justify-end">{role === "buyer" && <Link to="/buyer/orders/new"><Button>+ New order</Button></Link>}</div> : (
+        <ScreenHeader eyebrow="TRADE WORKSPACE" title="Orders" description="Follow every agreement, payment and handover. Your queue makes the next action clear.">
+          {role === "buyer" && <Link to="/buyer/orders/new"><Button>+ New order</Button></Link>}
+        </ScreenHeader>
+      )}
       {isLoading && <SkeletonRows />}
       {isError && <ErrorState message="Orders couldn't load. Nothing has changed on any order." onRetry={() => refetch()} />}
       {data && data.length === 0 && (
@@ -244,9 +246,9 @@ export function OrderDetailPage() {
   const awaitingTerms = role === "buyer" && data.status === "SUBMITTED" && !data.termsAcceptedAt;
 
   return (
-    <div className="max-w-2xl space-y-4">
-      <div><Link to={role === "agent" ? "/transporter/deliveries" : `/${routeBase(role)}/orders`} className="text-[13px] text-primary hover:underline">← {role === "agent" ? "Deliveries" : "Orders"}</Link></div>
-      <h1>{data.itemSummary}</h1>
+    <div className="max-w-3xl space-y-4">
+      <div><Link to={role === "agent" ? "/transporter/deliveries" : `/${routeBase(role)}/orders`} className="inline-flex min-h-9 items-center rounded-control px-2 text-[13px] font-medium text-primary hover:bg-primary-subtle">← {role === "agent" ? "Deliveries" : "Orders"}</Link></div>
+      <header className="rounded-[18px] border border-border bg-surface px-4 py-5 shadow-subtle sm:px-6"><p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-primary">ORDER DETAILS</p><h1 className="mt-1.5 !text-[25px] !font-semibold !tracking-[-0.035em] sm:!text-[30px]">{data.itemSummary}</h1><p className="mt-2 text-[13px] text-body">A shared record of terms, payment, delivery and confirmation.</p></header>
       <InAppNotice compact />
       <Card className="space-y-3">
         <div className="flex items-center justify-between"><span className="text-body">Status</span><StatusBadge tone={STATUS_TONE[data.status]}>{data.status.replaceAll("_", " ").toLowerCase()}</StatusBadge></div>

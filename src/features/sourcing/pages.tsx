@@ -7,6 +7,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "@/lib/router-comp
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ShoppingBasket } from "lucide-react";
 import { Card } from "@/components/ui/Card";
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { Button } from "@/components/ui/Button";
 import { StatusBadge, type StatusTone } from "@/components/ui/StatusBadge";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -53,12 +54,10 @@ export function SourcingListPage() {
     </Card></Link></li>
   );
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1>{isSourcer ? "Sourcing requests" : "Sourcing"}</h1>
-        {!isSourcer && <Link to={`/${routeBase(role)}/sourcing/new`} className="inline-flex min-h-10 items-center rounded-control bg-primary px-3.5 text-[13.5px] font-medium text-primary-foreground hover:bg-primary-hover">Request a Sourcer</Link>}
-      </div>
-      {!isSourcer && <p className="text-[13px] text-body">A Sourcer buys goods in a market for you. Your budget is held (not spent) while you wait; you approve the final price before any money moves to escrow.</p>}
+    <div className="space-y-5">
+      <ScreenHeader eyebrow="SOURCING WORKSPACE" title={isSourcer ? "Sourcing requests" : "Sourcing"} description={isSourcer ? "Review matched requests, respond with clear quotes and record each purchase milestone." : "Ask a trusted Sourcer to find goods in a market. Your budget is held while you wait, and you approve the final price before funds move to escrow."}>
+        {!isSourcer && <Link to={`/${routeBase(role)}/sourcing/new`} className="inline-flex min-h-11 items-center rounded-control bg-primary px-4 text-[13px] font-semibold text-primary-foreground transition-colors hover:bg-primary-hover">Request a Sourcer</Link>}
+      </ScreenHeader>
       {waiting.length > 0 && <section aria-label="Waiting for your reply" className="space-y-2"><h2>Waiting for your reply</h2><ul className="space-y-2">{waiting.map(row)}</ul></section>}
       {rest.length === 0 && waiting.length === 0
         ? <EmptyState icon={ShoppingBasket} title={isSourcer ? "No requests yet" : "No sourcing requests yet"} description={isSourcer ? "Requests matched to you appear here and in your inbox." : "Ask a Sourcer to find and buy something in a market for you."} actionLabel={isSourcer ? undefined : "Request a Sourcer"} onAction={isSourcer ? undefined : () => navigate(`/${routeBase(role)}/sourcing/new`)} />

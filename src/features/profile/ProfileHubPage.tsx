@@ -2,6 +2,7 @@ import { Link, useNavigate } from "@/lib/router-compat";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, LogOut, Sparkles } from "lucide-react";
 import { Card } from "@/components/ui/Card";
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { RoleSwitcher } from "@/components/ui/RoleSwitcher";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useRole } from "@/app/RoleContext";
@@ -22,8 +23,9 @@ export function ProfileHubPage() {
   const name = me.data?.displayName;
 
   return (
-    <div className="mx-auto max-w-xl space-y-4">
-      <Card className="flex items-center gap-3 p-4">
+    <div className="mx-auto w-full max-w-2xl space-y-5">
+      <ScreenHeader eyebrow="YOUR ACCOUNT" title="Profile & settings" description="Manage your workspace, account preferences, trust and safety, and the tools you use every day." />
+      <Card className="flex items-center gap-3 border-primary/15 bg-gradient-to-r from-surface to-primary-subtle/40 p-4">
         <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary-subtle text-[18px] font-semibold text-primary" aria-hidden>{(name || ROLE_LABEL[role])[0]}</span>
         <div className="min-w-0">
           {me.isLoading ? <Skeleton className="h-5 w-32" /> : <h1 className="truncate text-[17px]">{name || ROLE_LABEL[role]}</h1>}
