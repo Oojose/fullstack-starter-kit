@@ -115,9 +115,9 @@ export function DisputeDetailPage() {
   const d = c.dispute; const paused = c.restrictions.some((r) => !r.lifted_at); const open = !["resolved", "closed", "withdrawn"].includes(d.status);
   const names = new Map(c.participants.map((p) => [p.user_id, p.user_id === c.my.user_id ? "You" : label(p.party_role)]));
   return (
-    <div className="space-y-5">
-      <Link to={`/${base}/disputes`} className="text-[13px] text-primary hover:underline">← Disputes</Link>
-      <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-[20px]">{d.ref} · {label(d.category)}</h1><Status value={d.status} /></div>
+    <div className="mx-auto w-full max-w-3xl space-y-5">
+      <Link to={`/${base}/disputes`} className="inline-flex min-h-9 items-center rounded-control px-2 text-[13px] font-medium text-primary hover:bg-primary-subtle">← Disputes</Link>
+      <PageHeader title={`${d.ref} · ${label(d.category)}`} sub="Follow the mediator's requests, add evidence and review any proposed outcome. All participants share this case record." action={<Status value={d.status} />} />
       <ProgressBar status={d.status} />
       {d.hold_applied && <p className="rounded-control bg-warning-subtle px-3 py-2 text-[13px]">The funds for this transaction are on hold until the case is resolved.</p>}
       {paused && <p role="status" className="flex items-start gap-2 rounded-control bg-warning-subtle px-3 py-2 text-[13px]"><ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />Direct chat between the parties is paused on this case. The mediator has given a reason and can lift the pause. You can still write in the case thread below and add evidence.</p>}

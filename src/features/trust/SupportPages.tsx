@@ -60,11 +60,10 @@ export function SupportTicketPage() {
   if (isError || !data) return <ErrorState message="Couldn't open this request." onRetry={() => refetch()} />;
   const closed = ["resolved", "closed"].includes(data.ticket.status);
   return (
-    <div className="space-y-4">
-      <Link to={`/${base}/support`} className="text-[13px] text-primary hover:underline">← Help & support</Link>
-      <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-[20px]">{data.ticket.subject}</h1><Status value={data.ticket.status} /></div>
-      <p className="text-[12.5px] text-body">{data.ticket.ref} · {label(data.ticket.category)} · opened {fmtDate(data.ticket.created_at)}</p>
-      <div className="space-y-2" aria-live="polite">{data.messages.map((m) => (
+    <div className="mx-auto w-full max-w-2xl space-y-5">
+      <Link to={`/${base}/support`} className="inline-flex min-h-9 items-center rounded-control px-2 text-[13px] font-medium text-primary hover:bg-primary-subtle">← Help & support</Link>
+      <PageHeader title={data.ticket.subject} sub={`${data.ticket.ref} · ${label(data.ticket.category)} · opened ${fmtDate(data.ticket.created_at)}`} action={<Status value={data.ticket.status} />} />
+      <div className="space-y-3 rounded-[18px] border border-border bg-canvas/60 p-3 sm:p-4" aria-live="polite">{data.messages.map((m) => (
         <div key={m.id} className={`max-w-[85%] rounded-card border p-3 text-[13.5px] ${m.author_kind === "staff" ? "border-border bg-surface" : "ml-auto border-primary/20 bg-primary-subtle"}`}>
           <p className="mb-1 text-[12px] font-medium text-body">{m.author_kind === "staff" ? "TES Support" : "You"} · {fmtDate(m.created_at)}</p><p className="whitespace-pre-wrap text-ink">{m.body}</p>
         </div>))}</div>
