@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { PackageSearch } from "lucide-react";
 import { Card } from "@/components/ui/Card";
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Button } from "@/components/ui/Button";
 import { ordersRepository } from "@/lib/repositories";
@@ -50,14 +51,14 @@ export function SellerRequestsPage({ embedded = false }: { embedded?: boolean } 
   });
 
   return (
-    <div className="space-y-4">
-      {!embedded && <h1>Requests</h1>}
+    <div className="space-y-5">
+      {!embedded && <ScreenHeader eyebrow="SELLER WORKSPACE" title="Buyer requests" description="Review new orders, check the agreed details and accept or decline each request." />}
       {isLoading && <p className="text-[13.5px] text-body">Loading…</p>}
       {data && data.length === 0 && <EmptyState icon={PackageSearch} title="No open requests" description="New buyer requests will appear here." />}
       {data && data.length > 0 && (
         <div className="space-y-2">
           {data.map((r) => (
-            <Card key={r.id}>
+            <Card key={r.id} className="space-y-2 transition-[border-color,box-shadow] hover:border-primary/30 hover:shadow-subtle">
               <div className="mb-2 flex items-center justify-between">
                 <p className="font-medium">{r.itemSummary}</p>
                 <p className="font-medium">{money(r.total, r.currency)}</p>

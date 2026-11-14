@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { BarChart3 } from "lucide-react";
 import { Card } from "@/components/ui/Card";
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/ErrorState";
@@ -37,8 +38,8 @@ export function AnalyticsPage() {
   const seg = [["Settled", stats.settled, "bg-success"], ["In progress", stats.open, "bg-primary"], ["Disputed", stats.disputed, "bg-danger"], ["Refunded", stats.refunded, "bg-warning"], ["Cancelled", stats.cancelled, "bg-border"]] as const;
 
   return (
-    <div className="max-w-4xl space-y-5">
-      <h1>Analytics</h1>
+    <div className="mx-auto w-full max-w-5xl space-y-5">
+      <ScreenHeader eyebrow="YOUR PERFORMANCE" title="Analytics" description="Understand your completed orders, activity and counterparties using your own recorded TES history. No estimated trends or invented figures." />
       {!hasAnything ? <EmptyState icon={BarChart3} title="Nothing to analyse yet" description="Once you have orders, your spend or sales, trends and counterparties are worked out here from your real activity." /> : (
         <>
           {stats.total > 0 && (

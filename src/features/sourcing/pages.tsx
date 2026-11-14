@@ -113,9 +113,9 @@ export function NewSourcingPage() {
   if (!role) return null;
 
   return (
-    <div className="max-w-2xl space-y-4">
-      <Link to={`/${routeBase(role)}/sourcing`} className="text-[13px] text-primary hover:underline">← Sourcing</Link>
-      <h1>Request a Sourcer</h1>
+    <div className="mx-auto w-full max-w-3xl space-y-5">
+      <Link to={`/${routeBase(role)}/sourcing`} className="inline-flex min-h-9 items-center rounded-control px-2 text-[13px] font-medium text-primary hover:bg-primary-subtle">← Sourcing</Link>
+      <ScreenHeader eyebrow="BUYER WORKSPACE" title="Request a Sourcer" description="Describe what you need, set the maximum budget and let TES match you with someone who knows the market." />
       <InAppNotice compact />
       <Card className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
@@ -298,9 +298,11 @@ export function SourcingDetailPage() {
   const schema = getCategorySchema(r.category, schemasQ.data ?? DEFAULT_CATEGORY_SCHEMAS);
 
   return (
-    <div className="max-w-2xl space-y-4">
-      <Link to={`/${routeBase(role)}/sourcing`} className="text-[13px] text-primary hover:underline">← {role === "sourcer" ? "Requests" : "Sourcing"}</Link>
-      <div className="flex flex-wrap items-start justify-between gap-2"><h1>{r.productType}</h1><StatusBadge tone={toneFor(r.status)}>{SOURCING_LABEL[r.status]}</StatusBadge></div>
+    <div className="mx-auto w-full max-w-3xl space-y-5">
+      <Link to={`/${routeBase(role)}/sourcing`} className="inline-flex min-h-9 items-center rounded-control px-2 text-[13px] font-medium text-primary hover:bg-primary-subtle">← {role === "sourcer" ? "Requests" : "Sourcing"}</Link>
+      <ScreenHeader eyebrow="SOURCING REQUEST" title={r.productType} description={`${r.quantity}${r.unit ? ` ${r.unit}` : ""} · ${r.marketName ?? "Any market"} · Shared quote, purchase and delivery record`}>
+        <StatusBadge tone={toneFor(r.status)}>{SOURCING_LABEL[r.status]}</StatusBadge>
+      </ScreenHeader>
 
       <Card className="space-y-2 text-[13.5px]">
         <div className="flex justify-between"><span className="text-body">Quantity</span><span>{r.quantity}{r.unit ? ` ${r.unit}` : ""}</span></div>

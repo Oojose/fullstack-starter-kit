@@ -2,6 +2,7 @@ import { useParams, Link } from "@/lib/router-compat";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Handshake } from "lucide-react";
 import { Card } from "@/components/ui/Card";
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Skeleton, SkeletonRows } from "@/components/ui/Skeleton";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -27,11 +28,10 @@ export function AgentDealsPage() {
   useRealtimeDeals();
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1>Deals</h1>
+    <div className="space-y-5">
+      <ScreenHeader eyebrow="TRANSPORTER WORKSPACE" title="Deals" description="Keep buyer and seller discussions moving, record the agreed terms and link the deal to an order when ready.">
         <Link to="/transporter/deals/new"><Button>+ New deal</Button></Link>
-      </div>
+      </ScreenHeader>
       {isLoading && <SkeletonRows />}
       {data && data.length === 0 && <EmptyState icon={Handshake} title="No deals yet" description="Deals you broker between a buyer and a seller will show up here." />}
       {data && data.length > 0 && (
@@ -78,9 +78,9 @@ export function AgentDealDetailPage() {
   const nextStage = idx >= 0 && idx < STAGE_ORDER.length - 1 ? STAGE_ORDER[idx + 1] : null;
 
   return (
-    <div className="max-w-2xl space-y-4">
-      <div><Link to="/transporter/deals" className="text-[13px] text-primary hover:underline">← Deals</Link></div>
-      <h1>{data.buyerName} × {data.sellerName}</h1>
+    <div className="mx-auto w-full max-w-3xl space-y-5">
+      <div><Link to="/transporter/deals" className="inline-flex min-h-9 items-center rounded-control px-2 text-[13px] font-medium text-primary hover:bg-primary-subtle">← Deals</Link></div>
+      <ScreenHeader eyebrow="DEAL DETAILS" title={`${data.buyerName} × ${data.sellerName}`} description="Track the introduction, negotiation and linked order in one shared deal record." />
       <Card className="space-y-3">
         <div className="flex items-center justify-between"><span className="text-body">Status</span><StatusBadge tone="active">{data.status.replace("_", " ")}</StatusBadge></div>
         <div className="flex items-center justify-between"><span className="text-body">Estimated value</span><span className="font-medium">{money(data.estValue, data.currency)}</span></div>
