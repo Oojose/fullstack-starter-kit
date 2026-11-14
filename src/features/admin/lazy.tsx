@@ -7,13 +7,17 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/ErrorState";
 
 /**
- * The back office is NOT part of the public application bundle. Every admin screen is a separate chunk that is only downloaded after
- * the server has confirmed (profiles.is_platform_admin, via adminRepository.isAdmin) that this signed-in account is an administrator.
- * Anyone else — signed out, or signed in as a buyer/seller/transporter/sourcer — gets the same "page not found" as a URL that doesn't exist,
- * and never receives back-office code. This is a UX/privacy layer; the real protection is that every admin read/write is re-checked in the database.
+ * The back office is split into lazy chunks and loads only for a platform administrator or an active staff member.
+ * Staff navigation is limited to assigned duties; database RPCs and Edge Functions remain the authorization boundary
+ * and independently require the correct staff role and second-step authentication for privileged operations.
  */
-const page = <T extends Record<string, ComponentType>>(load: () => Promise<T>, name: keyof T & string) =>
-  lazy(() => load().then((m) => ({ default: m[name] })));
+const page = <T extends object, K extends keyof T>(load: () => Promise<T>, name: K) =>
+  lazy(async () => {
+    const module = await load();
+    const component = module[name];
+    if (typeof component !== "function") throw new Error("The requested admin page is not a component.");
+    return { default: component as ComponentType };
+  });
 
 export const LazyAdminLayout = page(() => import("./AdminLayout"), "AdminLayout");
 export const AdminOverviewPage = page(() => import("./backoffice"), "AdminOverviewPage");
@@ -21,6 +25,7 @@ export const AdminLeaderboardsPage = page(() => import("./backoffice"), "AdminLe
 export const AdminUsersPage = page(() => import("./backoffice"), "AdminUsersPage");
 export const AdminTransactionsPage = page(() => import("./backoffice"), "AdminTransactionsPage");
 export const AdminFinancePage = page(() => import("./backoffice"), "AdminFinancePage");
+export const AdminDepositReviewPage = page(() => import("./workspace"), "AdminDepositReviewPage");
 export const AdminRequestsPage = page(() => import("./backoffice"), "AdminRequestsPage");
 export const AdminDisputesPage = page(() => import("./pages"), "AdminDisputesPage");
 export const AdminFeesPage = page(() => import("./pages"), "AdminFeesPage");
@@ -53,13 +58,13 @@ function NotFound() {
 
 const Loading = () => <div className="p-8"><Skeleton className="h-10 w-64" /></div>;
 
-/** Route element for /admin. Public bundle, tiny. Renders the lazy back office only for a confirmed administrator. */
+/** Route element for /admin. Renders the back office only for a platform administrator or active staff member. */
 export function AdminGate() {
   const { role, loading } = useRole();
-  const { data: isAdmin, isLoading, isError, refetch } = useQuery({ queryKey: ["is-admin"], queryFn: () => adminRepository.isAdmin(), enabled: Boolean(role), retry: 1 });
+  const { data: access, isLoading, isError, refetch } = useQuery({ queryKey: ["admin-access"], queryFn: () => adminRepository.access(), enabled: Boolean(role), retry: 1 });
   if (loading || (role && isLoading)) return <Loading />;
   if (!role) return <Navigate to="/sign-in" replace />;
   if (isError) return <div className="p-8"><ErrorState message="Couldn't verify your access. Check your connection and try again." onRetry={() => refetch()} /></div>;
-  if (!isAdmin) return <NotFound />;
+  if (!access || (!access.isPlatformAdmin && access.staffRoles.length === 0)) return <NotFound />;
   return <Suspense fallback={<Loading />}><LazyAdminLayout /></Suspense>;
 }

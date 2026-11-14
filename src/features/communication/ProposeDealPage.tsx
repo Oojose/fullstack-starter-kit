@@ -34,6 +34,7 @@ export function ProposeDealPage() {
   const submit = useMutation({
     mutationFn: () => dealsRepository.propose({ buyerId: buyer?.id, sellerId: seller?.id, itemSummary, estimatedValue: estValue, currency: "NGN" }, key.current()),
     onSuccess: (deal) => {
+      if (!role) return;
       key.renew(); clearDraft();
       qc.invalidateQueries({ queryKey: ["deals"] });
       pushToast("success", "Deal proposed — waiting on the other side to accept.");
@@ -45,6 +46,8 @@ export function ProposeDealPage() {
   const needsBuyerPick = role === "seller" || role === "agent";
   const needsSellerPick = role === "buyer" || role === "agent";
   const canSubmit = itemSummary.trim() && estValue > 0 && (!needsBuyerPick || buyer) && (!needsSellerPick || seller);
+
+  if (!role) return null;
 
   return (
     <div className="max-w-xl space-y-4">

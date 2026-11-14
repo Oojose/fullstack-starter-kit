@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { readFixture } from "./readFixture";
 import { vapidConfig, pushPayload, classifyPushStatus } from "../../supabase/functions/_shared/pushMessage";
 import { smsConfig, smsText, buildTwilioRequest, classifyTwilio } from "../../supabase/functions/_shared/smsProvider";
 import { notificationEmail } from "../../supabase/functions/_shared/notificationEmail";
@@ -64,8 +65,7 @@ describe("alert email", () => {
 
 describe("the migration queues each channel only when it can be delivered", () => {
   it("checks a device, a verified phone, a verified email", async () => {
-    const { readFileSync } = await import("node:fs");
-    const sql = readFileSync(new URL("../../supabase/migrations/20261104110100_push_sms_email_delivery.sql", import.meta.url), "utf8");
+    const sql = readFixture("../../supabase/migrations/20261104110100_push_sms_email_delivery.sql");
     expect(sql).toContain("from push_subscriptions s where s.user_id = new.user_id");
     expect(sql).toContain("u.phone_confirmed_at is not null");
     expect(sql).toContain("u.email_confirmed_at is not null");

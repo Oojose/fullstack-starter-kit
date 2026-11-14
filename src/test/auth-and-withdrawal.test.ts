@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { passwordStrength, isEmail } from "../app/auth/passwordStrength";
-import { requireServiceRole } from "../../supabase/functions/_shared/client";
+import { isServiceRoleBearer } from "../../supabase/functions/_shared/requireServiceRole";
 import { settleWithProvider } from "../../supabase/functions/_shared/withdrawalSettle";
 
 describe("password strength meter", () => {
@@ -10,16 +10,20 @@ describe("password strength meter", () => {
   it("email check", () => { expect(isEmail("a@b.co")).toBe(true); expect(isEmail(" a@b.co ")).toBe(true); expect(isEmail("a@b")).toBe(false); expect(isEmail("a b@c.de")).toBe(false); });
 });
 
-const g = globalThis as unknown as { Deno?: unknown; fetch: typeof fetch };
-describe("requireServiceRole — internal functions are not callable with just the public anon key", () => {
-  const setKey = (k: string | undefined) => { g.Deno = { env: { get: (n: string) => (n === "SUPABASE_SERVICE_ROLE_KEY" ? k : undefined) } }; };
+const g = globalThis as unknown as { fetch: typeof fetch };
+describe("service-role bearer guard — internal functions are not callable with the public anon key", () => {
   const req = (auth?: string) => new Request("https://x/f", { headers: auth ? { Authorization: auth } : {} });
-  it("accepts the service-role bearer", () => { setKey("srv-key"); expect(() => requireServiceRole(req("Bearer srv-key"))).not.toThrow(); });
-  it("rejects a missing, wrong or anon-key bearer", () => {
-    setKey("srv-key");
-    expect(() => requireServiceRole(req())).toThrow(); expect(() => requireServiceRole(req("Bearer anon-key"))).toThrow(); expect(() => requireServiceRole(req("Bearer srv-key2"))).toThrow(); expect(() => requireServiceRole(req("srv-key"))).toThrow();
+  it("accepts only the configured service-role bearer", () => {
+    expect(isServiceRoleBearer(req("Bearer srv-key"), "srv-key")).toBe(true);
+    expect(isServiceRoleBearer(req(), "srv-key")).toBe(false);
+    expect(isServiceRoleBearer(req("Bearer anon-key"), "srv-key")).toBe(false);
+    expect(isServiceRoleBearer(req("Bearer srv-key2"), "srv-key")).toBe(false);
+    expect(isServiceRoleBearer(req("srv-key"), "srv-key")).toBe(false);
   });
-  it("rejects everything when the key isn't configured (never fails open)", () => { setKey(undefined); expect(() => requireServiceRole(req("Bearer "))).toThrow(); expect(() => requireServiceRole(req())).toThrow(); });
+  it("fails closed when the service-role key is not configured", () => {
+    expect(isServiceRoleBearer(req("Bearer "), undefined)).toBe(false);
+    expect(isServiceRoleBearer(req(), undefined)).toBe(false);
+  });
 });
 
 /** Fake supabase client that records what settling a withdrawal does to the ledger and the row. */

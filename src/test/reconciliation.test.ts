@@ -68,7 +68,7 @@ describe("thresholds from settings", () => {
 });
 
 import { readFileSync } from "node:fs";
-describe("the daily money check is wired", () => {
+describe("the daily money check is implemented and its deployment prerequisites are explicit", () => {
   const read = (p: string) => readFileSync(p, "utf8");
   const sql = read("supabase/migrations/20261106150000_ledger_reconciliation.sql");
   const job = read("supabase/functions/reconcile-ledger/index.ts");
@@ -87,7 +87,10 @@ describe("the daily money check is wired", () => {
   it("the job is cron-secret protected, scheduled, and configured without a platform JWT", () => {
     expect(job).toContain("requireCronSecret(req");
     expect(read("supabase/config.toml")).toMatch(/\[functions\.reconcile-ledger\]\s*verify_jwt = false/);
-    expect(read("supabase/DEPLOY_AND_UNBLOCK.md")).toContain("functions/v1/reconcile-ledger");
+    const ops = read("supabase/DEPLOY_AND_UNBLOCK.md");
+    expect(ops).toContain("`reconcile-ledger`");
+    expect(ops).toContain("Only `sweep-broadcasts` is currently scheduled");
+    expect(ops).toContain("Vault is currently empty");
   });
   it("the job writes a run for every currency and never moves money", () => {
     expect(job).toContain('from("reconciliation_runs").insert');

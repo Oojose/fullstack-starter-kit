@@ -147,3 +147,12 @@ select:focus-visible,
 textarea:focus-visible {
   border-color: var(--color-primary);
 }
+
+
+/* Small interaction details that make the workspace feel consistent without changing its information architecture. */
+@layer base {
+  a { text-underline-offset: 0.18em; }
+  summary { -webkit-tap-highlight-color: transparent; }
+  summary:focus-visible { border-radius: var(--radius-control); }
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 180ms; }
+}

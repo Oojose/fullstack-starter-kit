@@ -9,6 +9,8 @@ import { CreateSheet } from "@/app/CreateSheet";
 import { PullIndicator } from "@/components/ui/PullIndicator";
 import { usePullToRefresh } from "@/lib/pullToRefresh";
 import { useRole } from "@/app/RoleContext";
+import { ErrorState } from "@/components/ui/ErrorState";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { ToastHost } from "@/app/ToastHost";
 import { CommandPalette } from "@/app/CommandPalette";
 import { notificationsRepository, adminRepository, profilesRepository, messagesRepository } from "@/lib/repositories";
@@ -29,10 +31,10 @@ import { useOnboardingAutoOpen } from "@/features/onboarding/useOnboarding";
  * and a mobile "More" sheet so no destination is unreachable on a phone.
  */
 export function AppShell() {
-  const { role, signOut } = useRole();
+  const { role, signOut, loading, profileError, retryProfile, userId } = useRole();
   useOutboxFlusher();
   useOnboardingAutoOpen();
-  const me = useQuery({ queryKey: ["me"], queryFn: () => profilesRepository.me(), staleTime: 5 * 60_000 });
+  const me = useQuery({ queryKey: ["me", userId], queryFn: () => profilesRepository.me(), staleTime: 5 * 60_000, enabled: Boolean(userId) });
   const shownName = me.data?.displayName || (role ? ROLE_LABEL[role] : "");
   const navigate = useNavigate();
   const location = useLocation();
@@ -65,6 +67,8 @@ export function AppShell() {
   // On a new screen: close menus and move focus to the content (screen readers and keyboards). Scroll is handled by the router: a new screen starts at the top, and Back returns to where you were.
   useEffect(() => { setMenuOpen(false); mainRef.current?.focus({ preventScroll: true }); }, [location.pathname]);
 
+  if (!role && loading) return <div className="flex min-h-screen items-center justify-center bg-canvas p-6"><Skeleton className="h-8 w-40" /></div>;
+  if (!role && profileError) return <div className="flex min-h-screen items-center justify-center bg-canvas p-6"><div className="w-full max-w-md"><ErrorState message={profileError} onRetry={() => void retryProfile()} /></div></div>;
   if (!role) return <Navigate to={"/sign-in"} replace />;
   const navItems = NAV_BY_ROLE[role];
   const tabs = mobileTabs(role);
@@ -77,19 +81,19 @@ export function AppShell() {
     <div className="min-h-screen bg-canvas pt-[env(safe-area-inset-top,0px)] lg:flex">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-control focus:bg-primary focus:px-3 focus:py-2 focus:text-primary-foreground">Skip to content</a>
 
-      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 bg-navigation text-navigation-foreground lg:flex lg:flex-col">
-        <div className="flex h-14 items-center gap-2 px-4">
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 border-r border-navigation-border bg-navigation text-navigation-foreground lg:flex lg:flex-col">
+        <div className="flex h-16 items-center gap-2 border-b border-navigation-border px-5">
           <Brand inverse />
           <span className="ml-auto rounded-full bg-navigation-active px-2 py-0.5 text-[11px] font-medium text-navigation-muted">{ROLE_LABEL[role]}</span>
         </div>
-        <nav className="flex-1 overflow-y-auto px-2 py-2" aria-label="Primary">
+        <nav className="flex-1 overflow-y-auto px-3 py-4" aria-label="Primary">
           {groupedNav(navItems).map((g, gi) => (
-            <div key={g.group} role="group" aria-labelledby={`nav-g-${g.group}`} className={gi > 0 ? "mt-3" : ""}>
-              <p id={`nav-g-${g.group}`} className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-navigation-muted">{g.label}</p>
+            <div key={g.group} role="group" aria-labelledby={`nav-g-${g.group}`} className={gi > 0 ? "mt-5" : ""}>
+              <p id={`nav-g-${g.group}`} className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.15em] text-navigation-muted">{g.label}</p>
               <div className="space-y-0.5">
                 {g.items.map((item) => (
                   <NavLink key={item.href} to={item.href}
-                    className={({ isActive }) => clsx("flex items-center gap-2.5 rounded-control px-3 py-2 text-[13.5px] font-medium transition-colors duration-local",
+                    className={({ isActive }) => clsx("flex min-h-10 items-center gap-3 rounded-control px-3 py-2 text-[13px] font-medium transition-colors duration-local",
                       isActive ? "bg-navigation-active text-navigation-foreground shadow-[inset_2px_0_0_0_var(--color-accent-on-dark)]" : "text-navigation-muted hover:bg-navigation-active hover:text-navigation-foreground")}>
                     <item.icon className="h-[18px] w-[18px]" aria-hidden />
                     <span className="flex-1">{item.label}</span>
@@ -108,7 +112,7 @@ export function AppShell() {
       </aside>
 
       <div className="flex min-h-screen min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-10 flex h-12 items-center gap-3 border-b border-border bg-surface/95 px-4 backdrop-blur lg:px-6">
+        <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-border bg-surface/95 px-4 shadow-[0_1px_0_rgb(0_0_0_/_0.02)] backdrop-blur-xl lg:px-8">
           <span className="flex items-center gap-2 lg:hidden"><Brand compact /><span className="max-w-[40vw] truncate text-[13px] font-semibold text-ink">{shownName}</span></span>
           <button onClick={() => setPalette(true)} aria-label="Jump to a page (Ctrl+K)"
             className="hidden min-h-10 items-center gap-2 rounded-control border border-border bg-canvas px-3 text-[13px] text-body hover:border-primary/40 md:flex md:w-72">
@@ -139,7 +143,7 @@ export function AppShell() {
           </div>
         </header>
 
-        <main id="main" ref={mainRef} tabIndex={-1} className="flex-1 px-4 pb-24 pt-5 outline-none lg:px-8 lg:pb-8 lg:pt-6"><Outlet /></main>
+        <main id="main" ref={mainRef} tabIndex={-1} className="mx-auto w-full max-w-[1600px] flex-1 px-4 pb-28 pt-6 outline-none sm:px-6 lg:px-10 lg:pb-10 lg:pt-8"><Outlet /></main>
       </div>
 
       <PullIndicator pull={pull} refreshing={refreshing} />

@@ -6,6 +6,7 @@ import { SignUpPage } from "@/app/auth/SignUpPage";
 import { ForgotPasswordPage, ResetPasswordPage } from "@/app/auth/RecoveryPages";
 import { useRole } from "@/app/RoleContext";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { ErrorState } from "@/components/ui/ErrorState";
 
 import { BuyerHomePage } from "@/features/buyer/HomePage";
 import { OrderDetailPage } from "@/features/orders/pages";
@@ -32,7 +33,7 @@ import { SourcerProfilePage } from "@/features/sourcing/ProfilePage";
 import { routeBase } from "@/app/nav";
 import { LandingPage } from "@/features/public/LandingPage";
 import { PrivacyPage, TermsPage, CookiesPage, FundsPolicyPage } from "@/features/legal/pages";
-import { AdminGate, AdminDisputesPage, AdminFeesPage, AdminCommissionPage, AdminDispatchPage, AdminOverviewPage, AdminLeaderboardsPage, AdminUsersPage, AdminTransactionsPage, AdminFinancePage, AdminRequestsPage, AdminSourcersPage, AdminSourcerDispatchPage, AdminCategoriesPage, AdminAuditPage, AdminSupportPage, AdminDisputeWorkspacePage, AdminVerificationPage, AdminLogisticsPage, AdminCountriesPage, AdminStaffPage, AdminJuryPage } from "@/features/admin/lazy";
+import { AdminGate, AdminDisputesPage, AdminFeesPage, AdminCommissionPage, AdminDispatchPage, AdminOverviewPage, AdminLeaderboardsPage, AdminUsersPage, AdminTransactionsPage, AdminFinancePage, AdminDepositReviewPage, AdminRequestsPage, AdminSourcersPage, AdminSourcerDispatchPage, AdminCategoriesPage, AdminAuditPage, AdminSupportPage, AdminDisputeWorkspacePage, AdminVerificationPage, AdminLogisticsPage, AdminCountriesPage, AdminStaffPage, AdminJuryPage } from "@/features/admin/lazy";
 import { SupportListPage, SupportTicketPage } from "@/features/trust/SupportPages";
 import { DisputesListPage, DisputeDetailPage, OpenDisputePage } from "@/features/trust/DisputePages";
 import { VerificationPage } from "@/features/trust/VerificationPage";
@@ -44,8 +45,9 @@ import { JuryPage, JuryCasePage } from "@/features/trust/JuryPage";
  * signed-in users go straight to their role's Home once the profile has loaded.
  */
 function RootGate() {
-  const { role, loading } = useRole();
+  const { role, loading, profileError, retryProfile } = useRole();
   if (loading) return <div className="flex min-h-screen items-center justify-center"><Skeleton className="h-8 w-40" /></div>;
+  if (!role && profileError) return <div className="flex min-h-screen items-center justify-center bg-canvas p-6"><div className="w-full max-w-md"><ErrorState message={profileError} onRetry={() => void retryProfile()} /></div></div>;
   if (role) return <Navigate to={`/${routeBase(role)}/home`} replace />;
   return <LandingPage />;   // signed-out visitors get the public front door; sign-in is one click away
 }
@@ -79,6 +81,7 @@ export const adminRoutes = (
         <Route path="users" element={<Suspense fallback={null}><AdminUsersPage /></Suspense>} />
         <Route path="transactions" element={<Suspense fallback={null}><AdminTransactionsPage /></Suspense>} />
         <Route path="finance" element={<Suspense fallback={null}><AdminFinancePage /></Suspense>} />
+        <Route path="deposits" element={<Suspense fallback={null}><AdminDepositReviewPage /></Suspense>} />
         <Route path="requests" element={<Suspense fallback={null}><AdminRequestsPage /></Suspense>} />
         <Route path="support" element={<Suspense fallback={null}><AdminSupportPage /></Suspense>} />
         <Route path="cases" element={<Suspense fallback={null}><AdminDisputeWorkspacePage /></Suspense>} />

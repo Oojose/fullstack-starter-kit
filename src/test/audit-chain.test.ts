@@ -1,33 +1,34 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 
-const sql = readFileSync("supabase/migrations/20261105110000_tamper_evident_audit_log.sql", "utf8");
+const sql = readFileSync("supabase/migrations/20261113181028_audit_log_chain_bootstrap.sql", "utf8");
 
-describe("tamper-evident audit log migration", () => {
-  it("chains rows under one lock and numbers them itself", () => {
+describe("audit hash-chain bootstrap migration", () => {
+  it("chains rows under one transaction lock and assigns sequence numbers itself", () => {
     expect(sql).toMatch(/pg_advisory_xact_lock\(hashtext\('audit_log_chain'\)\)/);
     expect(sql).toMatch(/new\.seq := coalesce\(v_seq, 0\) \+ 1/);
-    expect(sql).toMatch(/new\.row_hash := audit_log_row_hash\(new\)/);
+    expect(sql).toMatch(/new\.row_hash := public\.audit_log_row_hash\(new\)/);
   });
-  it("blocks update, delete and truncate on the audit log", () => {
-    expect(sql).toMatch(/before update or delete on audit_log[^;]*block_ledger_mutation/);
-    expect(sql).toMatch(/before truncate on %I for each statement/);
-    expect(sql).toMatch(/revoke update, delete, truncate on %I from anon, authenticated, service_role/);
+
+  it("makes the audit log append-only", () => {
+    expect(sql).toMatch(/before update or delete on public\.audit_log[^;]*public\.block_ledger_mutation/);
+    expect(sql).toMatch(/before truncate on public\.audit_log[^;]*public\.block_ledger_truncate/);
+    expect(sql).toMatch(/revoke update, delete, truncate on public\.audit_log from anon, authenticated, service_role/);
   });
-  it("covers the dispute, jury and settlement record tables too", () => {
-    for (const t of ["dispute_events", "dispute_entries", "dispute_evidence", "jury_votes", "jury_decisions", "settlements", "settlement_lines"]) expect(sql).toContain(`'${t}'`);
+
+  it("back-fills existing rows before installing the insert trigger", () => {
+    expect(sql.indexOf("update public.audit_log set seq")).toBeGreaterThan(-1);
+    expect(sql.indexOf("update public.audit_log set seq")).toBeLessThan(sql.indexOf("create trigger audit_log_chain_trg"));
+    expect(sql).toMatch(/where row_hash is null/);
   });
-  it("back-fills before the append-only trigger exists", () => {
-    expect(sql.indexOf("one-time back-fill".replace("one-time", "One-time")) ).toBeGreaterThan(-1);
-    expect(sql.indexOf("update audit_log set seq")).toBeLessThan(sql.indexOf("create trigger audit_log_append_only"));
-  });
-  it("fingerprints the time without depending on the session time zone", () => {
+
+  it("fingerprints timestamps independently of the session time zone", () => {
     expect(sql).toMatch(/extract\(epoch from r\.created_at\)/);
     expect(sql).not.toMatch(/r\.created_at::text/);
   });
-  it("verification is admin-only and names the first broken row", () => {
-    expect(sql).toMatch(/is_platform_admin/);
-    expect(sql).toMatch(/revoke all on function verify_audit_chain\(\) from public, anon/);
-    expect(sql).toMatch(/broken_seq/);
+
+  it("preserves the separately deployed MFA-gated audit verification RPC", () => {
+    expect(sql).toMatch(/Do not replace verify_audit_chain/);
+    expect(sql).not.toMatch(/create or replace function public\.verify_audit_chain/);
   });
 });

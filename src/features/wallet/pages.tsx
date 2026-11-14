@@ -176,6 +176,7 @@ function WalletBody() {
 
   if (wallet.isLoading || accounts.isLoading) return <div className="space-y-3"><Skeleton className="h-24" /><Skeleton className="h-40" /></div>;
   if (wallet.isError || accounts.isError) return <ErrorState message="Your wallet couldn't load." onRetry={() => { wallet.refetch(); accounts.refetch(); }} />;
+  if (!role) return null;
   const b = wallet.data!.balances; const act = wallet.data!.activity; const accs = accounts.data!;
 
   return (
@@ -231,6 +232,7 @@ function WalletBody() {
 /** Money in one place: the wallet (balance, deposits, payouts) and the payment history for orders. (Was two menu items, Wallet and Payments.) */
 export function WalletPage() {
   const { role } = useRole();
+  if (!role) return null;
   const tabs = [{ id: "balance", label: "Balance & payouts", panel: <WalletBody /> }];
   if (role !== "sourcer") tabs.push({ id: "payments", label: "Order payments", panel: <PaymentsHomePage embedded /> });
   tabs.push({ id: "receipts", label: "Receipts", panel: <ReceiptsPanel /> });

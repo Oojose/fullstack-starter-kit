@@ -1,0 +1,1 @@
+grant select on table public.sourcer_dispatch_weight_configs to authenticated;

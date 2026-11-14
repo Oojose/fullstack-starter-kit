@@ -1,0 +1,1 @@
+revoke all on function public.payout_profile_guard() from public, anon, authenticated;
