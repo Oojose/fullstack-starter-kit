@@ -1,5 +1,11 @@
 # TES improvement roadmap
 
+## Production-readiness request
+- [ ] Stabilize the preview and resolve real frontend/backend compatibility errors without weakening type or security checks.
+- [ ] Review and verify the core user and administrator journeys, responsive layout, and safe withdrawal status handling.
+- [ ] Run focused tests and confirm what can be verified in this environment.
+- [ ] Identify remaining production-only blockers (Supabase branch access, populated RLS test users, payment credentials, backups/PITR, and Sentry) without applying branch-only changes to production.
+
 ## November 7 branch update
 - [x] Copy uploaded source, replacing overlaps; preserve all 63 Edge Functions in reference/branch-functions because direct import was blocked. GitHub sync cannot be inspected here.
 - [ ] Apply all supplied SQL with required grants to a Supabase branch; 83 originals and grant-adjusted copies are staged in reference/branch-migrations and reference/branch-ready-migrations. Blocked until branch-targeted access is available; historical grants still need branch validation.
