@@ -295,6 +295,9 @@ export type Database = {
           entity_type: string
           id: string
           metadata: Json
+          prev_hash: string | null
+          row_hash: string | null
+          seq: number | null
         }
         Insert: {
           action: string
@@ -306,6 +309,9 @@ export type Database = {
           entity_type: string
           id?: string
           metadata?: Json
+          prev_hash?: string | null
+          row_hash?: string | null
+          seq?: number | null
         }
         Update: {
           action?: string
@@ -317,11 +323,53 @@ export type Database = {
           entity_type?: string
           id?: string
           metadata?: Json
+          prev_hash?: string | null
+          row_hash?: string | null
+          seq?: number | null
         }
         Relationships: [
           {
             foreignKeyName: "audit_log_actor_user_id_fkey"
             columns: ["actor_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      broadcast_recipients: {
+        Row: {
+          broadcast_id: string
+          notified_at: string
+          outcome: string
+          role: string
+          user_id: string
+        }
+        Insert: {
+          broadcast_id: string
+          notified_at?: string
+          outcome?: string
+          role: string
+          user_id: string
+        }
+        Update: {
+          broadcast_id?: string
+          notified_at?: string
+          outcome?: string
+          role?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "broadcast_recipients_broadcast_id_fkey"
+            columns: ["broadcast_id"]
+            isOneToOne: false
+            referencedRelation: "order_broadcasts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "broadcast_recipients_user_id_fkey"
+            columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
@@ -1868,6 +1916,39 @@ export type Database = {
             columns: ["sourcing_request_id"]
             isOneToOne: false
             referencedRelation: "sourcing_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      dispute_entry_reads: {
+        Row: {
+          entry_id: string
+          read_at: string
+          user_id: string
+        }
+        Insert: {
+          entry_id: string
+          read_at?: string
+          user_id: string
+        }
+        Update: {
+          entry_id?: string
+          read_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dispute_entry_reads_entry_id_fkey"
+            columns: ["entry_id"]
+            isOneToOne: false
+            referencedRelation: "dispute_entries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "dispute_entry_reads_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -3438,6 +3519,42 @@ export type Database = {
           },
         ]
       }
+      known_transporters: {
+        Row: {
+          agent_id: string
+          created_at: string
+          nickname: string | null
+          owner_id: string
+        }
+        Insert: {
+          agent_id: string
+          created_at?: string
+          nickname?: string | null
+          owner_id: string
+        }
+        Update: {
+          agent_id?: string
+          created_at?: string
+          nickname?: string | null
+          owner_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "known_transporters_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "known_transporters_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       logistics_config: {
         Row: {
           consecutive_points: number
@@ -3666,6 +3783,8 @@ export type Database = {
           email: boolean
           event_type: string
           in_app: boolean
+          push: boolean
+          sms: boolean
           telegram: boolean
           updated_at: string
           user_id: string
@@ -3675,6 +3794,8 @@ export type Database = {
           email?: boolean
           event_type: string
           in_app?: boolean
+          push?: boolean
+          sms?: boolean
           telegram?: boolean
           updated_at?: string
           user_id: string
@@ -3684,6 +3805,8 @@ export type Database = {
           email?: boolean
           event_type?: string
           in_app?: boolean
+          push?: boolean
+          sms?: boolean
           telegram?: boolean
           updated_at?: string
           user_id?: string
@@ -3784,6 +3907,129 @@ export type Database = {
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      order_broadcasts: {
+        Row: {
+          audience: string
+          buyer_id: string
+          category: string
+          city: string
+          claimed_at: string | null
+          claimed_by: string | null
+          claimed_role: string | null
+          claimed_unit_price: number | null
+          country: string
+          created_at: string
+          currency: string
+          delivery_latitude: number | null
+          delivery_longitude: number | null
+          details: string | null
+          expires_at: string
+          id: string
+          invited_only: boolean
+          item_summary: string
+          max_unit_price: number
+          order_id: string | null
+          quantity: number
+          radius_km: number
+          rail: string
+          state: string | null
+          status: string
+          unit: string | null
+        }
+        Insert: {
+          audience?: string
+          buyer_id: string
+          category?: string
+          city: string
+          claimed_at?: string | null
+          claimed_by?: string | null
+          claimed_role?: string | null
+          claimed_unit_price?: number | null
+          country?: string
+          created_at?: string
+          currency?: string
+          delivery_latitude?: number | null
+          delivery_longitude?: number | null
+          details?: string | null
+          expires_at: string
+          id?: string
+          invited_only?: boolean
+          item_summary: string
+          max_unit_price: number
+          order_id?: string | null
+          quantity: number
+          radius_km?: number
+          rail?: string
+          state?: string | null
+          status?: string
+          unit?: string | null
+        }
+        Update: {
+          audience?: string
+          buyer_id?: string
+          category?: string
+          city?: string
+          claimed_at?: string | null
+          claimed_by?: string | null
+          claimed_role?: string | null
+          claimed_unit_price?: number | null
+          country?: string
+          created_at?: string
+          currency?: string
+          delivery_latitude?: number | null
+          delivery_longitude?: number | null
+          details?: string | null
+          expires_at?: string
+          id?: string
+          invited_only?: boolean
+          item_summary?: string
+          max_unit_price?: number
+          order_id?: string | null
+          quantity?: number
+          radius_km?: number
+          rail?: string
+          state?: string | null
+          status?: string
+          unit?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_broadcasts_buyer_id_fkey"
+            columns: ["buyer_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_broadcasts_claimed_by_fkey"
+            columns: ["claimed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_broadcasts_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "order_extras"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "order_broadcasts_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "order_summaries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_broadcasts_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
             referencedColumns: ["id"]
           },
         ]
@@ -4235,6 +4481,7 @@ export type Database = {
           country: string
           created_at: string
           currency: string
+          details_changed_at: string
           id: string
           is_default: boolean
           recipient_code: string | null
@@ -4250,6 +4497,7 @@ export type Database = {
           country: string
           created_at?: string
           currency: string
+          details_changed_at?: string
           id?: string
           is_default?: boolean
           recipient_code?: string | null
@@ -4265,6 +4513,7 @@ export type Database = {
           country?: string
           created_at?: string
           currency?: string
+          details_changed_at?: string
           id?: string
           is_default?: boolean
           recipient_code?: string | null
@@ -4317,6 +4566,32 @@ export type Database = {
           },
         ]
       }
+      profile_roles: {
+        Row: {
+          created_at: string
+          role: Database["public"]["Enums"]["user_role"]
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          role: Database["public"]["Enums"]["user_role"]
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          role?: Database["public"]["Enums"]["user_role"]
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "profile_roles_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           avatar_url: string | null
@@ -4329,6 +4604,7 @@ export type Database = {
           phone: string | null
           role: Database["public"]["Enums"]["user_role"]
           updated_at: string
+          username: string | null
           verification_status: Database["public"]["Enums"]["verification_status"]
         }
         Insert: {
@@ -4342,6 +4618,7 @@ export type Database = {
           phone?: string | null
           role: Database["public"]["Enums"]["user_role"]
           updated_at?: string
+          username?: string | null
           verification_status?: Database["public"]["Enums"]["verification_status"]
         }
         Update: {
@@ -4355,9 +4632,54 @@ export type Database = {
           phone?: string | null
           role?: Database["public"]["Enums"]["user_role"]
           updated_at?: string
+          username?: string | null
           verification_status?: Database["public"]["Enums"]["verification_status"]
         }
         Relationships: []
+      }
+      push_subscriptions: {
+        Row: {
+          auth: string
+          created_at: string
+          endpoint: string
+          failure_count: number
+          id: string
+          last_success_at: string | null
+          p256dh: string
+          user_agent: string | null
+          user_id: string
+        }
+        Insert: {
+          auth: string
+          created_at?: string
+          endpoint: string
+          failure_count?: number
+          id?: string
+          last_success_at?: string | null
+          p256dh: string
+          user_agent?: string | null
+          user_id: string
+        }
+        Update: {
+          auth?: string
+          created_at?: string
+          endpoint?: string
+          failure_count?: number
+          id?: string
+          last_success_at?: string | null
+          p256dh?: string
+          user_agent?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "push_subscriptions_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       rate_limit_events: {
         Row: {
@@ -4377,6 +4699,129 @@ export type Database = {
           bucket?: string
           id?: never
           user_id?: string
+        }
+        Relationships: []
+      }
+      receipts: {
+        Row: {
+          currency: string
+          email_attempts: number
+          emailed_at: string | null
+          fee_waiver: string | null
+          id: string
+          issued_at: string
+          last_email_error: string | null
+          lines: Json
+          order_id: string | null
+          receipt_no: string
+          role: string
+          sourcing_request_id: string | null
+          total_minor: number
+          user_id: string
+        }
+        Insert: {
+          currency: string
+          email_attempts?: number
+          emailed_at?: string | null
+          fee_waiver?: string | null
+          id?: string
+          issued_at?: string
+          last_email_error?: string | null
+          lines: Json
+          order_id?: string | null
+          receipt_no: string
+          role: string
+          sourcing_request_id?: string | null
+          total_minor: number
+          user_id: string
+        }
+        Update: {
+          currency?: string
+          email_attempts?: number
+          emailed_at?: string | null
+          fee_waiver?: string | null
+          id?: string
+          issued_at?: string
+          last_email_error?: string | null
+          lines?: Json
+          order_id?: string | null
+          receipt_no?: string
+          role?: string
+          sourcing_request_id?: string | null
+          total_minor?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "receipts_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "order_extras"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "receipts_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "order_summaries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "receipts_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "receipts_sourcing_request_id_fkey"
+            columns: ["sourcing_request_id"]
+            isOneToOne: false
+            referencedRelation: "sourcing_requests"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "receipts_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      reconciliation_runs: {
+        Row: {
+          currency: string
+          drift_minor: number | null
+          findings: Json
+          held_minor: number
+          id: string
+          provider_minor: number | null
+          run_at: string
+          severity: string
+          snapshot: Json
+        }
+        Insert: {
+          currency: string
+          drift_minor?: number | null
+          findings?: Json
+          held_minor: number
+          id?: string
+          provider_minor?: number | null
+          run_at?: string
+          severity: string
+          snapshot: Json
+        }
+        Update: {
+          currency?: string
+          drift_minor?: number | null
+          findings?: Json
+          held_minor?: number
+          id?: string
+          provider_minor?: number | null
+          run_at?: string
+          severity?: string
+          snapshot?: Json
         }
         Relationships: []
       }
@@ -4464,6 +4909,33 @@ export type Database = {
           payload?: Json
           run_at?: string
           status?: string
+        }
+        Relationships: []
+      }
+      security_events: {
+        Row: {
+          created_at: string
+          detail: Json
+          id: string
+          notified_at: string | null
+          severity: string
+          type: string
+        }
+        Insert: {
+          created_at?: string
+          detail?: Json
+          id?: string
+          notified_at?: string | null
+          severity: string
+          type: string
+        }
+        Update: {
+          created_at?: string
+          detail?: Json
+          id?: string
+          notified_at?: string | null
+          severity?: string
+          type?: string
         }
         Relationships: []
       }
@@ -5018,6 +5490,39 @@ export type Database = {
           },
         ]
       }
+      sourcing_message_reads: {
+        Row: {
+          message_id: string
+          read_at: string
+          user_id: string
+        }
+        Insert: {
+          message_id: string
+          read_at?: string
+          user_id: string
+        }
+        Update: {
+          message_id?: string
+          read_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sourcing_message_reads_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "sourcing_messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sourcing_message_reads_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       sourcing_messages: {
         Row: {
           body: string
@@ -5287,6 +5792,7 @@ export type Database = {
           sourcer_id: string | null
           state: string | null
           status: string
+          transporter_id: string | null
           unit: string | null
           updated_at: string
           verification_requirements: string[]
@@ -5336,6 +5842,7 @@ export type Database = {
           sourcer_id?: string | null
           state?: string | null
           status?: string
+          transporter_id?: string | null
           unit?: string | null
           updated_at?: string
           verification_requirements?: string[]
@@ -5385,6 +5892,7 @@ export type Database = {
           sourcer_id?: string | null
           state?: string | null
           status?: string
+          transporter_id?: string | null
           unit?: string | null
           updated_at?: string
           verification_requirements?: string[]
@@ -5435,6 +5943,13 @@ export type Database = {
           {
             foreignKeyName: "sourcing_requests_sourcer_id_fkey"
             columns: ["sourcer_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sourcing_requests_transporter_id_fkey"
+            columns: ["transporter_id"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
@@ -6940,7 +7455,17 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      _category_covers: {
+        Args: {
+          cat: string
+          item: string
+          offered: string[]
+          offerings: string[]
+        }
+        Returns: boolean
+      }
       _clean_offerings: { Args: { p: Json }; Returns: string[] }
+      _default_channels: { Args: { p_event: string }; Returns: string[] }
       _dispute_create: {
         Args: {
           p_amount: number
@@ -7028,6 +7553,11 @@ export type Database = {
         }
         Returns: number
       }
+      _km: {
+        Args: { lat1: number; lat2: number; lon1: number; lon2: number }
+        Returns: number
+      }
+      _norm_phone: { Args: { p: string }; Returns: string }
       _notify: {
         Args: {
           p_body: string
@@ -7037,6 +7567,8 @@ export type Database = {
         }
         Returns: undefined
       }
+      _sweep_broadcasts: { Args: never; Returns: undefined }
+      _username_ok: { Args: { p: string }; Returns: boolean }
       _vcase_event: {
         Args: { p_case: string; p_detail?: Json; p_kind: string }
         Returns: undefined
@@ -7045,6 +7577,11 @@ export type Database = {
         Args: { p_context?: string; p_version: number }
         Returns: undefined
       }
+      add_known_transporter: {
+        Args: { p_agent: string; p_nickname?: string }
+        Returns: undefined
+      }
+      add_my_role: { Args: { p_role: string }; Returns: undefined }
       admin_audit_actions: {
         Args: never
         Returns: {
@@ -7251,6 +7788,26 @@ export type Database = {
         Args: { p: Json; p_note: string }
         Returns: string
       }
+      admin_reconciliation_runs: {
+        Args: { p_limit?: number }
+        Returns: {
+          currency: string
+          drift_minor: number | null
+          findings: Json
+          held_minor: number
+          id: string
+          provider_minor: number | null
+          run_at: string
+          severity: string
+          snapshot: Json
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "reconciliation_runs"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       admin_record_fx_rate: {
         Args: {
           p_as_of: string
@@ -7278,6 +7835,7 @@ export type Database = {
         Args: { p_action: string; p_note: string; p_user: string }
         Returns: string
       }
+      admin_session_ok: { Args: never; Returns: boolean }
       admin_set_country: {
         Args: {
           p_enabled: boolean
@@ -7326,9 +7884,19 @@ export type Database = {
       }
       assert_platform_admin: { Args: never; Returns: undefined }
       assert_staff: { Args: { p_roles: string[] }; Returns: undefined }
+      audit_log_row_hash: {
+        Args: { r: Database["public"]["Tables"]["audit_log"]["Row"] }
+        Returns: string
+      }
       caller_is_platform_admin: { Args: never; Returns: boolean }
+      caller_is_platform_admin_identity: { Args: never; Returns: boolean }
+      cancel_broadcast: { Args: { p_id: string }; Returns: undefined }
       capability_check: {
         Args: { p_capability: string; p_user: string }
+        Returns: Json
+      }
+      claim_broadcast: {
+        Args: { p_id: string; p_unit_price?: number }
         Returns: Json
       }
       country_payment_methods_available: {
@@ -7341,6 +7909,7 @@ export type Database = {
           provider: string
         }[]
       }
+      create_broadcast: { Args: { p: Json }; Returns: Json }
       deposit_decide: {
         Args: { p_deposit: string; p_note: string; p_release: boolean }
         Returns: undefined
@@ -7634,6 +8203,16 @@ export type Database = {
         }
         Returns: string
       }
+      find_party: { Args: { p_query: string; p_role?: string }; Returns: Json }
+      find_transporter: {
+        Args: { p_phone: string }
+        Returns: {
+          agent_id: string
+          already_known: boolean
+          name: string
+          on_app: boolean
+        }[]
+      }
       fx_quote: {
         Args: {
           p_base: string
@@ -7682,6 +8261,10 @@ export type Database = {
       has_accepted_current_adjudication_terms: {
         Args: { p_user: string }
         Returns: boolean
+      }
+      invoke_edge_cron: {
+        Args: { p_auth_mode: string; p_slug: string }
+        Returns: number
       }
       is_agent_of_order: {
         Args: { o: Database["public"]["Tables"]["orders"]["Row"] }
@@ -7761,6 +8344,17 @@ export type Database = {
         Args: { p_accept: boolean; p_appeal: string; p_note: string }
         Returns: undefined
       }
+      ledger_integrity_snapshot: {
+        Args: never
+        Returns: {
+          ccy: string
+          held_minor: number
+          negative_accounts: number
+          settled_escrow_accounts: number
+          settled_escrow_minor: number
+          unbalanced_transactions: number
+        }[]
+      }
       ledger_post_batch: { Args: { p_transfers: Json }; Returns: number }
       ledger_post_transfer: {
         Args: {
@@ -7806,6 +8400,63 @@ export type Database = {
           status: string
         }[]
       }
+      mark_conversation_read: {
+        Args: { p_conversation: string }
+        Returns: number
+      }
+      mark_dispute_entries_read: {
+        Args: { p_subject: string }
+        Returns: number
+      }
+      mark_messages_delivered: { Args: never; Returns: number }
+      mark_sourcing_messages_read: {
+        Args: { p_request: string }
+        Returns: number
+      }
+      my_broadcast_feed: {
+        Args: never
+        Returns: {
+          broadcast_id: string
+          category: string
+          city: string
+          claimed_unit_price: number
+          created_at: string
+          currency: string
+          details: string
+          expires_at: string
+          item_summary: string
+          max_unit_price: number
+          order_id: string
+          outcome: string
+          quantity: number
+          role: string
+          state: string
+          status: string
+          unit: string
+        }[]
+      }
+      my_broadcasts: {
+        Args: never
+        Returns: {
+          category: string
+          city: string
+          claimed_by: string
+          claimed_name: string
+          claimed_role: string
+          claimed_unit_price: number
+          created_at: string
+          currency: string
+          expires_at: string
+          id: string
+          item_summary: string
+          max_unit_price: number
+          order_id: string
+          quantity: number
+          recipients: number
+          status: string
+          unit: string
+        }[]
+      }
       my_capability: { Args: { p_capability: string }; Returns: Json }
       my_contact: {
         Args: never
@@ -7822,8 +8473,42 @@ export type Database = {
           pickup_longitude: number
         }[]
       }
+      my_roles: { Args: never; Returns: string[] }
+      my_service_charge: { Args: never; Returns: Json }
       my_staff_roles: { Args: never; Returns: string[] }
+      my_trading_partners: {
+        Args: never
+        Returns: {
+          city: string
+          name: string
+          on_time_rate: number
+          orders_together: number
+          trust_score: number
+          user_id: string
+          verified: boolean
+        }[]
+      }
+      my_transporters: {
+        Args: never
+        Returns: {
+          account_last4: string
+          agent_id: string
+          auto_payout: boolean
+          bank_name: string
+          claimed: boolean
+          created_at: string
+          has_payout: boolean
+          managed: boolean
+          name: string
+          nickname: string
+          on_app: boolean
+          phone: string
+        }[]
+      }
       my_verification: { Args: never; Returns: Json }
+      my_withdrawal_tier_facts: { Args: never; Returns: Json }
+      next_receipt_no: { Args: never; Returns: string }
+      order_transporter_payout: { Args: { p_order: string }; Returns: Json }
       payment_ops_overview: { Args: never; Returns: Json }
       phone_is_valid: {
         Args: { p_country: string; p_national: string }
@@ -7848,11 +8533,35 @@ export type Database = {
         }
         Returns: string
       }
+      remove_known_transporter: {
+        Args: { p_agent: string }
+        Returns: undefined
+      }
+      remove_push_subscription: {
+        Args: { p_endpoint: string }
+        Returns: undefined
+      }
+      save_push_subscription: {
+        Args: {
+          p_auth: string
+          p_endpoint: string
+          p_p256dh: string
+          p_user_agent?: string
+        }
+        Returns: undefined
+      }
       save_seller_catalog: {
         Args: { p_categories: string[]; p_offerings: Json }
         Returns: undefined
       }
       save_sourcer_profile: { Args: { p: Json }; Returns: undefined }
+      seller_card: { Args: { p_id: string }; Returns: Json }
+      session_has_second_step: { Args: never; Returns: boolean }
+      set_my_username: { Args: { p_username: string }; Returns: string }
+      set_sourcing_transporter: {
+        Args: { p_agent: string; p_request: string }
+        Returns: undefined
+      }
       shipment_check_stale: { Args: never; Returns: number }
       shipment_off_route_m: {
         Args: { p_lat: number; p_lng: number; p_shipment: string }
@@ -7902,6 +8611,7 @@ export type Database = {
         }
       }
       shipment_view: { Args: { p_order: string }; Returns: Json }
+      sourcing_transporter: { Args: { p_request: string }; Returns: Json }
       staff_has_any_role: { Args: { p_roles: string[] }; Returns: boolean }
       staff_has_role: { Args: { p_role: string }; Returns: boolean }
       submit_sourcer_verification: {
@@ -7997,6 +8707,7 @@ export type Database = {
         Args: { p_from: string; p_to: string }
         Returns: boolean
       }
+      switch_my_role: { Args: { p_role: string }; Returns: undefined }
       transaction_party_list: {
         Args: { p_id: string; p_type: string }
         Returns: {
@@ -8114,12 +8825,30 @@ export type Database = {
       }
       verification_submit_case: { Args: { p_case: string }; Returns: undefined }
       verification_summary: { Args: { p_user: string }; Returns: Json }
+      verify_audit_chain: {
+        Args: never
+        Returns: {
+          broken_seq: number
+          reason: string
+        }[]
+      }
       wallet_summary: { Args: never; Returns: Json }
+      withdrawal_tier_facts: {
+        Args: { p_min_trade_minor?: number; p_user: string }
+        Returns: Json
+      }
     }
     Enums: {
       call_outcome: "completed" | "missed" | "no_answer" | "failed"
       channel_conn_status: "pending" | "connected" | "disconnected" | "failed"
-      channel_type: "in_app" | "whatsapp" | "telegram" | "email" | "system"
+      channel_type:
+        | "in_app"
+        | "whatsapp"
+        | "telegram"
+        | "email"
+        | "system"
+        | "push"
+        | "sms"
       checkin_status:
         | "assigned"
         | "heading_to_seller"
@@ -8300,7 +9029,15 @@ export const Constants = {
     Enums: {
       call_outcome: ["completed", "missed", "no_answer", "failed"],
       channel_conn_status: ["pending", "connected", "disconnected", "failed"],
-      channel_type: ["in_app", "whatsapp", "telegram", "email", "system"],
+      channel_type: [
+        "in_app",
+        "whatsapp",
+        "telegram",
+        "email",
+        "system",
+        "push",
+        "sms",
+      ],
       checkin_status: [
         "assigned",
         "heading_to_seller",
