@@ -42,6 +42,16 @@ function ProductionRoleProvider({ children }: PropsWithChildren) {
     const sequence = ++loadSequence.current;
     setProfileError(null);
     try {
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) throw sessionError;
+      if (!sessionData.session) {
+        if (cancelled.current || sequence !== loadSequence.current) return;
+        setRoleState(null);
+        setRoles([]);
+        setUserId(null);
+        return;
+      }
+
       const { data: auth, error: authError } = await supabase.auth.getUser();
       if (authError) throw authError;
       if (!auth.user) {

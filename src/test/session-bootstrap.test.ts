@@ -8,6 +8,12 @@ const profileHub = readFixture("../features/profile/ProfileHubPage.tsx");
 const onboarding = readFixture("../features/onboarding/OnboardingPage.tsx");
 
 describe("session bootstrap recovery", () => {
+  it("shows the signed-out app when no session exists", () => {
+    expect(roleContext).toContain("const { data: sessionData, error: sessionError } = await supabase.auth.getSession()");
+    expect(roleContext).toContain("if (sessionError) throw sessionError");
+    expect(roleContext.indexOf("if (!sessionData.session)")).toBeLessThan(roleContext.indexOf("const { data: auth, error: authError } = await supabase.auth.getUser()"));
+  });
+
   it("distinguishes an Auth lookup failure from a genuinely signed-out session", () => {
     expect(roleContext).toContain("const { data: auth, error: authError } = await supabase.auth.getUser()");
     expect(roleContext).toContain("if (authError) throw authError");
