@@ -1,11 +1,15 @@
 # TES production-readiness roadmap
 
-## Approved plan — active work
-- [ ] Resolve actual preview/type errors without weakening type checks or access controls.
-- [ ] Verify sign-in, role separation, core workspace, and accurate withdrawal statuses.
-- [ ] Make focused responsive/usability fixes revealed by those journeys.
-- [ ] Run relevant existing tests and verify the running app on desktop and mobile.
-- [ ] Record what remains unverified for production.
+## Verified locally
+- [x] Signed-out startup reaches the public page; session bootstrap regression tests pass (6).
+- [x] Sign-in and registration screens render at desktop and phone sizes without horizontal overflow.
+- [x] Signed-out visits to `/admin` redirect to sign-in; admin access tests pass (5).
+- [x] Withdrawal-safety and auth tests pass (28); provider-confirmed completion remains the only paid-out state.
+- [x] Live browser checks showed no page errors or failed requests on the public and authentication screens.
+
+## Remaining readiness work
+- [ ] Confirm current build/type diagnostics from the preview harness; no fresh diagnostic log was available during this pass.
+- [ ] Verify authenticated buyer workspace and wallet/status journeys; a signed-in test session cannot be minted for this user-managed Supabase project.
 
 ## External blockers — do not substitute production
 - [ ] Apply branch-only SQL/functions and run populated cross-user RLS tests; branch access and test accounts are unavailable.
