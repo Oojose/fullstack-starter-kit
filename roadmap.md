@@ -11,6 +11,7 @@
 
 ## Remaining readiness work
 - [x] Current preview build diagnostic reports `build OK`.
+- [ ] Verify password-recovery failure and retry handling; keep account-existence responses indistinguishable.
 - [ ] Verify authenticated buyer workspace and wallet/status journeys; a signed-in test session cannot be minted for this user-managed Supabase project.
 
 ## External blockers — do not substitute production

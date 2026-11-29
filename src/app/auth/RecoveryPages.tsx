@@ -25,21 +25,42 @@ export function ForgotPasswordPage() {
     if (!parsed) { setError("Enter your phone number or email address."); return; }
     if (!supabase) { setError("Password reset isn't available right now."); return; }
     setBusy(true); setError(null);
-    if (parsed.kind === "phone") await supabase.auth.signInWithOtp({ phone: parsed.phone, options: { shouldCreateUser: false } });
-    else await supabase.auth.resetPasswordForEmail(parsed.email, { redirectTo: `${window.location.origin}/reset-password` });
-    setBusy(false); setStep(parsed.kind === "phone" ? "code" : "link-sent");
+    try {
+      const { error: requestError } = parsed.kind === "phone"
+        ? await supabase.auth.signInWithOtp({ phone: parsed.phone, options: { shouldCreateUser: false } })
+        : await supabase.auth.resetPasswordForEmail(parsed.email, { redirectTo: `${window.location.origin}/reset-password` });
+      // Account-specific errors must not reveal whether the identifier exists.
+      // Transport and rate-limit errors are safe to report and can be retried.
+      if (requestError && (requestError.status === 429 || (requestError.status ?? 0) >= 500 || requestError.name === "AuthRetryableFetchError")) {
+        setError(requestError.status === 429 ? "Too many requests. Wait a minute and try again." : "We couldn't send your request. Check your connection and try again.");
+        return;
+      }
+      setStep(parsed.kind === "phone" ? "code" : "link-sent");
+    } catch {
+      setError("We couldn't send your request. Check your connection and try again.");
+    } finally {
+      setBusy(false);
+    }
   }
   async function verifyCode(token: string): Promise<string | null> {
     if (!supabase || parsed?.kind !== "phone") return "Password reset isn't available right now.";
-    const { error: err } = await supabase.auth.verifyOtp({ phone: parsed.phone, token, type: "sms" });
-    if (err) return "That code is wrong or has expired. Check it or ask for a new one.";
-    nav("/reset-password", { replace: true });
-    return null;
+    try {
+      const { error: err } = await supabase.auth.verifyOtp({ phone: parsed.phone, token, type: "sms" });
+      if (err) return "That code is wrong or has expired. Check it or ask for a new one.";
+      nav("/reset-password", { replace: true });
+      return null;
+    } catch {
+      return "We couldn't check your code. Check your connection and try again.";
+    }
   }
   async function resendCode(): Promise<boolean> {
     if (!supabase || parsed?.kind !== "phone") return false;
-    const { error: err } = await supabase.auth.signInWithOtp({ phone: parsed.phone, options: { shouldCreateUser: false } });
-    return !err;
+    try {
+      const { error: err } = await supabase.auth.signInWithOtp({ phone: parsed.phone, options: { shouldCreateUser: false } });
+      return !err;
+    } catch {
+      return false;
+    }
   }
 
   if (step === "code" && parsed?.kind === "phone") return <OtpStep phone={parsed.phone} title="Enter the code" onVerify={verifyCode} onResend={resendCode} onBack={() => setStep("ask")} />;
@@ -68,18 +89,28 @@ export function ResetPasswordPage() {
   useEffect(() => {
     if (!supabase) { setChecked(true); return; }
     const { data: sub } = supabase.auth.onAuthStateChange((event) => { if (event === "PASSWORD_RECOVERY") { setReady(true); setChecked(true); } });
-    supabase.auth.getSession().then(({ data }) => { if (data.session) setReady(true); setChecked(true); });
-    return () => sub.subscription.unsubscribe();
+    let active = true;
+    supabase.auth.getSession().then(({ data, error: sessionError }) => {
+      if (!active) return;
+      if (!sessionError && data.session) setReady(true);
+      setChecked(true);
+    }).catch(() => { if (active) setChecked(true); });
+    return () => { active = false; sub.subscription.unsubscribe(); };
   }, []);
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const problem = passwordProblem(pw, pw); if (problem) { setError(problem); return; }
-    if (!supabase) return;
+    if (!supabase || !ready || !checked || busy) return;
     setBusy(true); setError(null);
-    const { error } = await supabase.auth.updateUser({ password: pw });
-    setBusy(false);
-    if (error) { setError(/same/i.test(error.message) ? "Choose a password you haven't used before." : /password/i.test(error.message) ? error.message : "We couldn't update your password. Request a new link and try again."); return; }
-    pushToast("success", "Password updated."); nav("/", { replace: true });
+    try {
+      const { error: updateError } = await supabase.auth.updateUser({ password: pw });
+      if (updateError) { setError(/same/i.test(updateError.message) ? "Choose a password you haven't used before." : /password/i.test(updateError.message) ? updateError.message : "We couldn't update your password. Request a new link and try again."); return; }
+      pushToast("success", "Password updated."); nav("/", { replace: true });
+    } catch {
+      setError("We couldn't update your password. Check your connection and try again.");
+    } finally {
+      setBusy(false);
+    }
   }
   if (checked && !ready) return (
     <AuthLayout title="This link has expired">
