@@ -78,6 +78,15 @@ Deno.serve(async (req) => {
       const failure = String(w.failure_reason ?? "This withdrawal was blocked by a financial-safety rule.");
       const structuringHold = failure.startsWith("withdrawal_structuring_hold:");
       const message = failure.replace(/^[a-z_]+:\s*/, "");
+      if (structuringHold) {
+        await reportSecurityEvent("withdrawal_structuring", {
+          source: "request-withdrawal",
+          userId,
+          amountMajor: amountMinor / 100,
+          currency,
+          reason: "potential structuring across sub-threshold withdrawals",
+        });
+      }
       return jsonResponse({ ok: false, code: structuringHold ? "withdrawal_restricted" : "verification_required", error: message }, 403);
     }
     const reference = payoutReference(w.id);
