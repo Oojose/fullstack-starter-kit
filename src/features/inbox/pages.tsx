@@ -132,6 +132,7 @@ export function ConversationPage() {
     queryFn: () => conversationsRepository.getById(conversationId),
     enabled: Boolean(conversationId),
   });
+  useRealtimeConversationList();
 
   if (isLoading) return <SkeletonRows />;
   if (isError) return <ErrorState message="This conversation could not load." onRetry={() => refetch()} />;
