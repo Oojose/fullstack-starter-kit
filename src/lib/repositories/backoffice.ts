@@ -21,6 +21,7 @@ export interface Page<T> { rows: T[]; total: number }
 export interface AdminOrderRow { id: string; status: string; itemSummary: string; currency: string; totalMinor: number; buyerId: string; buyerName: string; sellerId: string; sellerName: string; transporterId: string | null; transporterName: string | null; createdAt: string; updatedAt: string }
 export interface AdminSourcingRow { id: string; status: string; productType: string; category: string; currency: string; budgetMinor: number | null; clientId: string; clientName: string; sourcerId: string | null; sourcerName: string | null; createdAt: string; updatedAt: string }
 export interface AdminWithdrawalRow { id: string; userId: string; userName: string; amountMinor: number; currency: string; status: string; providerRef: string | null; failureReason: string | null; requestedAt: string; processedAt: string | null; completedAt: string | null; stuck: boolean }
+export interface WithdrawalRiskFlag { id: string; userId: string; userName: string; note: string; createdAt: string }
 export interface AdminActiveRow { userId: string; name: string; role: string; actions: number; lastActive: string | null; isNew: boolean }
 export interface ReconciliationRun {
   id: string; runAt: string; currency: string; severity: "ok" | "warning" | "critical";
@@ -70,6 +71,16 @@ export const backofficeRepository = {
   async listSourcing(f: { status?: string; search?: string; limit?: number; offset?: number } = {}): Promise<Page<AdminSourcingRow>> {
     const rows = await rpc<any[]>("admin_list_sourcing", { p_status: f.status ?? null, p_search: f.search ?? null, p_limit: f.limit ?? 50, p_offset: f.offset ?? 0 });
     return { total: Number(rows?.[0]?.total_count ?? 0), rows: (rows ?? []).map((x) => ({ id: x.id, status: x.status, productType: x.product_type, category: x.category, currency: x.currency, budgetMinor: x.budget_minor == null ? null : Number(x.budget_minor), clientId: x.client_id, clientName: x.client_name, sourcerId: x.sourcer_id, sourcerName: x.sourcer_name, createdAt: x.created_at, updatedAt: x.updated_at })) };
+  },
+
+  async listWithdrawalStructuringFlags(): Promise<WithdrawalRiskFlag[]> {
+    const rows = await rpc<any[]>("admin_list_withdrawal_structuring_flags", {});
+    return (rows ?? []).map((x) => ({ id: x.flag_id, userId: x.user_id, userName: x.user_name, note: x.note, createdAt: x.created_at }));
+  },
+
+  async resolveWithdrawalStructuringFlag(flagId: string, note: string): Promise<void> {
+    if (!note.trim()) throw new RepositoryError("A review note is required.", "validation");
+    await rpc("admin_resolve_withdrawal_structuring_flag", { p_flag: flagId, p_note: note.trim() });
   },
 
   async listWithdrawals(f: { status?: string; limit?: number; offset?: number } = {}): Promise<Page<AdminWithdrawalRow>> {
