@@ -156,19 +156,6 @@ begin
     insert into public.user_risk_flags (user_id, kind, note, active, created_by, source)
     values (new.user_id, 'withdrawal_structuring', v_note, true, null, 'automated');
 
-    insert into public.security_events (type, severity, detail)
-    values (
-      'withdrawal_structuring',
-      'critical',
-      jsonb_build_object(
-        'user_id', new.user_id,
-        'currency', new.currency,
-        'rolling_total_minor', v_projected_total,
-        'threshold_minor', v_threshold_minor,
-        'withdrawal_count', v_prior_count + 1,
-        'source', 'enforce_withdrawal_threshold_and_structuring'
-      )
-    );
 
     insert into public.audit_log (actor_user_id, action, entity_type, entity_id, after_state, metadata)
     values (
@@ -200,19 +187,6 @@ begin
     insert into public.user_risk_flags (user_id, kind, note, active, created_by, source)
     values (new.user_id, 'withdrawal_structuring', v_note, true, null, 'automated');
 
-    insert into public.security_events (type, severity, detail)
-    values (
-      'withdrawal_structuring',
-      'critical',
-      jsonb_build_object(
-        'user_id', new.user_id,
-        'currency', new.currency,
-        'rolling_total_minor', v_projected_total,
-        'threshold_minor', v_threshold_minor,
-        'prior_identity_denials', v_prior_identity_denials,
-        'source', 'enforce_withdrawal_threshold_and_structuring'
-      )
-    );
 
     insert into public.audit_log (actor_user_id, action, entity_type, entity_id, after_state, metadata)
     values (
