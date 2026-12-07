@@ -37,16 +37,20 @@ export const conversationsRepository = {
     const [{ data: auth }, { data: messages, error: messageError }] = await Promise.all([
       supabase.auth.getUser(),
       supabase.from("messages")
-        .select("conversation_id, body, created_at, sender_user_id, read_at")
+        .select("conversation_id, body, created_at, sender_user_id, read_at, direction")
         .in("conversation_id", rows.map((row) => row.id))
         .order("created_at", { ascending: false }),
     ]);
     if (messageError) throw new RepositoryError(messageError.message, "network");
     const latest = new Map<string, { body: string; created_at: string; sender_user_id: string | null; read_at: string | null }>();
+    const unreadConversations = new Set<string>();
     for (const message of messages ?? []) {
       if (!latest.has(message.conversation_id)) latest.set(message.conversation_id, message);
+      if (auth.user?.id && message.direction !== "system" && message.sender_user_id !== auth.user.id && !message.read_at) {
+        unreadConversations.add(message.conversation_id);
+      }
     }
-    return rows.map((row) => summary(row, latest.get(row.id), auth.user?.id));
+    return rows.map((row) => ({ ...summary(row, latest.get(row.id), auth.user?.id), unread: unreadConversations.has(row.id) }));
   },
 
   async getById(conversationId: string): Promise<ConversationSummary | null> {
