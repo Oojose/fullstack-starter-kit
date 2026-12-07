@@ -27,6 +27,9 @@ describe("Daily provider readiness", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ domain_name: "other" }), { status: 200 })));
     try { expect(await checkProvider(cfg())).toBe(false); } finally { vi.unstubAllGlobals(); }
 
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({}), { status: 200 })));
+    try { expect(await checkProvider(cfg())).toBe(false); } finally { vi.unstubAllGlobals(); }
+
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("network")));
     try { expect(await checkProvider(cfg())).toBe(false); } finally { vi.unstubAllGlobals(); }
   });
