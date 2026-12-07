@@ -6493,29 +6493,35 @@ export type Database = {
         Row: {
           active: boolean
           created_at: string
-          created_by: string
+          created_by: string | null
           id: string
           kind: string
           note: string
+          resolved_at: string | null
+          source: string
           user_id: string
         }
         ComputedFields: never
         Insert: {
           active?: boolean
           created_at?: string
-          created_by: string
+          created_by?: string | null
           id?: string
           kind: string
           note: string
+          resolved_at?: string | null
+          source?: string
           user_id: string
         }
         Update: {
           active?: boolean
           created_at?: string
-          created_by?: string
+          created_by?: string | null
           id?: string
           kind?: string
           note?: string
+          resolved_at?: string | null
+          source?: string
           user_id?: string
         }
         Relationships: [
@@ -7870,6 +7876,16 @@ export type Database = {
           verification: string
         }[]
       }
+      admin_list_withdrawal_structuring_flags: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          created_at: string
+          flag_id: string
+          note: string
+          user_id: string
+          user_name: string
+        }[]
+      }
       admin_list_withdrawals: {
         Args: { p_limit?: number; p_offset?: number; p_status?: string }
         Returns: {
@@ -7963,6 +7979,10 @@ export type Database = {
       }
       admin_resolve_account_request: {
         Args: { p_id: string; p_note: string; p_status: string }
+        Returns: undefined
+      }
+      admin_resolve_withdrawal_structuring_flag: {
+        Args: { p_flag: string; p_note: string }
         Returns: undefined
       }
       admin_review_account: {
