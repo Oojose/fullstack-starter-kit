@@ -13,9 +13,8 @@ const OUTCOMES: { id: CallOutcome; label: string }[] = [
 ];
 
 /**
- * Click-to-contact deep links open the real WhatsApp/Telegram app to place the call (TES can't
- * place or monitor it — see migration 0010's comment). After the call, whoever's here logs
- * what happened, which is what actually lands in the TES timeline (via log-call).
+ * In-app calls use private Daily rooms when configured. WhatsApp/Telegram links open the
+ * external app only; TES cannot place or monitor those calls. Outcomes are logged separately.
  */
 type Scope = { orderId: string; dealId?: never } | { dealId: string; orderId?: never };
 type Props = Scope & { counterpartyId: string; counterpartyPhone?: string; counterpartyTelegram?: string };
