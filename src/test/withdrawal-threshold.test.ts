@@ -29,7 +29,9 @@ describe("NGN 50,000 rolling withdrawal verification", () => {
 
   it("creates an active risk flag, critical security event and audit record for structuring patterns", () => {
     expect(migration).toContain("'withdrawal_structuring', v_note, true, null, 'automated'");
-    expect(migration).toContain("'withdrawal_structuring',\n      'critical'");
+    expect(alerts).toContain('"withdrawal_structuring"');
+    expect(alerts).toContain('withdrawal_structuring: "critical"');
+    expect(withdrawal).toContain('reportSecurityEvent("withdrawal_structuring"');
     expect(migration).toContain("'WITHDRAWAL_STRUCTURING_HOLD_CREATED'");
     expect(migration).toContain("new.status := 'rejected'");
   });
