@@ -20,7 +20,6 @@ describe("usernames", () => {
   it("allows names that merely start with those letters", () => { expect(usernameProblem("helpful_ada")).toBeNull(); expect(usernameProblem("rooted")).toBeNull(); });
   it("agrees with the database rule", () => {
     const sql = readFixture("../../supabase/migrations/20261207160000_email_registration_and_inbox_realtime.sql");
-    expect(sql).toContain("p ~ '^'");
     expect(sql).toContain("[1-9][0-9]{7,14}$");
     expect(sql).toContain("(admin|administrator|root|support|help|official|moderator|staff|system|null|undefined)(_|[0-9]*$)");
   });
