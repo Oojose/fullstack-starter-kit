@@ -119,3 +119,30 @@ export function InboxPage() {
     </div>
   );
 }
+
+
+/** Open a conversation directly from the unified Messages inbox. RLS still verifies membership. */
+export function ConversationPage() {
+  const { role } = useRole();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const conversationId = location.pathname.split("/").filter(Boolean).pop() ?? "";
+  const { data: conversation, isLoading, isError, refetch } = useQuery({
+    queryKey: ["conversation", conversationId],
+    queryFn: () => conversationsRepository.getById(conversationId),
+    enabled: Boolean(conversationId),
+  });
+
+  if (isLoading) return <SkeletonRows />;
+  if (isError) return <ErrorState message="This conversation could not load." onRetry={() => refetch()} />;
+  if (!role || !conversation) return <EmptyState icon={Inbox} title="Conversation unavailable" description="It may have been removed, or you may no longer be a participant." />;
+
+  return (
+    <div className="space-y-4">
+      <ScreenHeader eyebrow="MESSAGES" title={conversation.subject ?? "Conversation"} description="Keep your decisions and updates in one place.">
+        <Button variant="secondary" onClick={() => navigate("/" + routeBase(role) + "/inbox")}>Back to inbox</Button>
+      </ScreenHeader>
+      <CommunicationTimeline conversationId={conversationId} />
+    </div>
+  );
+}
