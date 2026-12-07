@@ -14,7 +14,7 @@ export function parseIdentifier(input: string): Identifier | null {
 /** Convert a phone-shaped username to canonical E.164. It remains a username, not a verified contact number. */
 export function normalizeUsername(input: string): string {
   const raw = input.trim().toLowerCase();
-  const phone = /^[+0-9().\\s-]+$/.test(raw) ? normalizePhone(raw) : null;
+  const phone = /^[+0-9().\s-]+$/.test(raw) ? normalizePhone(raw) : null;
   return phone ?? raw;
 }
 
@@ -22,7 +22,7 @@ export function normalizeUsername(input: string): string {
 const RESERVED = /^(admin|administrator|root|support|help|official|moderator|staff|system|null|undefined)(_|[0-9]*$)|tes_?(team|staff|admin|support|official)/;
 export function usernameProblem(input: string): string | null {
   const u = normalizeUsername(input);
-  if (/^\\+[1-9][0-9]{7,14}$/.test(u)) return null;
+  if (/^\+[1-9][0-9]{7,14}$/.test(u)) return null;
   if (!/^[a-z][a-z0-9_]{2,19}$/.test(u)) return "Use 3 to 20 letters, digits or underscores, or a valid phone number as your username.";
   if (RESERVED.test(u)) return "That name is reserved. Choose another.";
   return null;
