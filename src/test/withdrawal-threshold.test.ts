@@ -61,7 +61,7 @@ describe("NGN 50,000 rolling withdrawal verification", () => {
     expect(ledgerGuard).toContain("ACCOUNT_RESTRICTED:");
     expect(ledgerGuard).not.toContain("left(p_from, 16) = 'user_reserved:'");
     expect(ledgerGuard).not.toContain("left(p_from, 14) = 'user_pending:'");
-    expect(ledgerGuard).toContain("CREATE OR REPLACE FUNCTION public.ledger_post_transfer");
+    expect(ledgerGuard).toContain("create or replace function public.ledger_post_transfer");
     expect(ledgerGuard.match(/select transaction_ref into v_ref/g)?.length).toBe(2);
   });
 
