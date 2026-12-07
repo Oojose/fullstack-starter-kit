@@ -1,10 +1,33 @@
-import { describe, it, expect } from "vitest";
-import { callConfig, roomNameFor, roomBody, tokenBody, joinUrl, startCallProblem, joinProblem, callRecord, ROOM_LIFETIME_SECONDS } from "../../supabase/functions/_shared/callProvider";
+import { describe, it, expect, vi } from "vitest";
+import { callConfig, checkProvider, roomNameFor, roomBody, tokenBody, joinUrl, startCallProblem, joinProblem, callRecord, ROOM_LIFETIME_SECONDS } from "../../supabase/functions/_shared/callProvider";
 const env = (o: Record<string, string>) => ({ get: (k: string) => o[k] });
 describe("in-app call rules", () => {
   it("is off unless configured; normalizes the domain", () => {
     expect(callConfig(env({ DAILY_API_KEY: "k" }))).toBeNull();
     expect(callConfig(env({ DAILY_API_KEY: "k", DAILY_DOMAIN: "https://tes.daily.co/" }))?.domain).toBe("tes");
+  });
+  it("checks the Daily API key and configured domain before enabling calls", async () => {
+    const cfg = callConfig(env({ DAILY_API_KEY: "secret-test-key", DAILY_DOMAIN: "tes" }))!;
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ domain_name: "tes" }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      expect(await checkProvider(cfg)).toBe(true);
+      expect(fetchMock).toHaveBeenCalledWith("https://api.daily.co/v1/", {
+        method: "GET",
+        headers: { Authorization: "Bearer secret-test-key" },
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it("fails closed for an invalid key, a mismatched domain, or a network error", async () => {
+    const cfg = callConfig(env({ DAILY_API_KEY: "secret-test-key", DAILY_DOMAIN: "tes" }))!;
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("unauthorized", { status: 401 })));
+    try { expect(await checkProvider(cfg)).toBe(false); } finally { vi.unstubAllGlobals(); }
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ domain_name: "other" }), { status: 200 })));
+    try { expect(await checkProvider(cfg)).toBe(false); } finally { vi.unstubAllGlobals(); }
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("network")));
+    try { expect(await checkProvider(cfg)).toBe(false); } finally { vi.unstubAllGlobals(); }
   });
   it("rooms are private, short-lived, audio-only when asked; tokens never outlive the room", () => {
     const r = roomBody({ name: "tes-abc", kind: "audio", nowSeconds: 1000 });
