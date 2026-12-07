@@ -10,7 +10,8 @@ Deno.serve(async (req) => {
     const userId = await getCallerId(req);
     const { action, orderId, dealId, kind = "audio", sessionId } = await req.json();
     const cfg = callConfig();
-    if (!cfg) return jsonResponse({ ok: false, code: "provider_not_connected", error: "In-app calling isn't set up yet. Use WhatsApp or Telegram and log the call." }, 409);
+    if (action === "status") return jsonResponse({ ok: true, provider: "Daily", configured: Boolean(cfg) });
+    if (!cfg) return jsonResponse({ ok: false, code: "provider_not_connected", error: "In-app calling is not connected yet. Configure the Daily credentials in Supabase Edge Function secrets." }, 409);
     const db = serviceClient();
     const { data: me } = await db.from("profiles").select("display_name").eq("id", userId).single();
     const nowSeconds = Math.floor(Date.now() / 1000);
