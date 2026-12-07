@@ -190,6 +190,7 @@ begin
      and new.amount_minor <= v_threshold_minor
      and v_prior_all_below
      and v_prior_identity_denials > 0
+     and (not v_identity_verified or not v_business_verified)
      and not v_recently_reviewed then
     v_note := format(
       'Automated withdrawal structuring alert: another sub-threshold withdrawal was attempted after an identity-verification refusal. Rolling total would be %s NGN.',
