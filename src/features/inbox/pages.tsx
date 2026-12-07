@@ -40,6 +40,7 @@ export function InboxPage() {
 
   const unread = (data ?? []).filter((n) => !n.readAt);
   const shown = unreadOnly ? unread : data ?? [];
+  const visibleConversations = unreadOnly ? conversations.filter((conversation) => conversation.unread) : conversations;
 
   const openConversation = (id: string) => navigate("/" + routeBase(role) + "/inbox/" + id);
 
@@ -61,11 +62,11 @@ export function InboxPage() {
       </ScreenHeader>
       <InAppNotice compact />
       {conversationsError && <ErrorState message="Your conversations could not load. Try again." onRetry={() => refetchConversations()} />}
-      {conversations.length > 0 && (
+      {visibleConversations.length > 0 && (
         <section className="space-y-2" aria-labelledby="inbox-messages">
           <h2 id="inbox-messages" className="text-[13px] font-semibold uppercase tracking-wide text-body">Messages</h2>
           <ul className="space-y-2">
-            {conversations.map((conversation) => (
+            {visibleConversations.map((conversation) => (
               <li key={conversation.id}>
                 <button type="button" onClick={() => openConversation(conversation.id)} className="block w-full rounded-card text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
                   <Card className={"flex items-start gap-3 transition-colors hover:bg-canvas " + (conversation.unread ? "border-primary/40" : "")}>
@@ -83,7 +84,7 @@ export function InboxPage() {
           </ul>
         </section>
       )}
-      {isError ? <ErrorState message="Your updates could not load. Your conversations are still available." onRetry={() => refetch()} /> : shown.length === 0 && conversations.length > 0 ? <p className="text-[13px] text-body">No new account updates.</p> : shown.length === 0 ? (
+      {isError ? <ErrorState message="Your updates could not load. Your conversations are still available." onRetry={() => refetch()} /> : shown.length === 0 && visibleConversations.length > 0 ? <p className="text-[13px] text-body">No new account updates.</p> : shown.length === 0 ? (
 
         <EmptyState icon={Inbox} title={unreadOnly ? "You're all caught up" : "Inbox is clear"}
           description={unreadOnly ? "No unread items." : "Approvals, disputes and compliance items will land here."}
