@@ -49,6 +49,12 @@ begin
 
   perform pg_advisory_xact_lock(hashtext(p_from));
 
+  -- Re-check after acquiring the source-account lock so concurrent retries with the same key remain idempotent.
+  select transaction_ref into v_ref
+  from public.financial_ledger
+  where idempotency_key = p_key || ':d';
+  if found then return v_ref; end if;
+
   if left(p_from, 5) = 'user_' or p_from like 'escrow:%' then
     select coalesce(sum(case direction when 'credit' then amount_minor else -amount_minor end), 0)
       into v_bal
