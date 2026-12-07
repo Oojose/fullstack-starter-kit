@@ -5,6 +5,7 @@ const migration = readFileSync("supabase/migrations/20261207154732_withdrawal_50
 const withdrawal = readFileSync("supabase/functions/request-withdrawal/index.ts", "utf8");
 const wallet = readFileSync("src/features/wallet/pages.tsx", "utf8");
 const alerts = readFileSync("supabase/functions/_shared/securityAlerts.ts", "utf8");
+const ledgerGuard = readFileSync("supabase/migrations/20261207160000_freeze_wallet_debits_on_structuring_hold.sql", "utf8");
 
 describe("NGN 50,000 rolling withdrawal verification", () => {
   it("uses kobo and a strict greater-than threshold", () => {
@@ -51,6 +52,17 @@ describe("NGN 50,000 rolling withdrawal verification", () => {
     expect(rejected).toBeLessThan(hold);
     expect(rejected).toBeLessThan(transfer);
     expect(withdrawal).toContain('code: structuringHold ? "withdrawal_restricted" : "verification_required"');
+  });
+
+  it("freezes new available-wallet debits while preserving reserved and pending settlement paths", () => {
+    expect(ledgerGuard).toContain("left(p_from, 15) = 'user_available:'");
+    expect(ledgerGuard).toContain("perform 1 from public.profiles where id = v_user_id for update");
+    expect(ledgerGuard).toContain("kind = 'withdrawal_structuring' and active");
+    expect(ledgerGuard).toContain("ACCOUNT_RESTRICTED:");
+    expect(ledgerGuard).not.toContain("left(p_from, 16) = 'user_reserved:'");
+    expect(ledgerGuard).not.toContain("left(p_from, 14) = 'user_pending:'");
+    expect(ledgerGuard).toContain("create or replace function public.ledger_post_transfer");
+    expect(ledgerGuard.match(/select transaction_ref into v_ref/g)?.length).toBe(2);
   });
 
   it("explains the threshold and anti-structuring rule on the wallet screen", () => {
