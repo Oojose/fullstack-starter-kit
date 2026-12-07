@@ -1,6 +1,6 @@
 import { serviceClient, getCallerId, jsonResponse, errorResponse, HttpError } from "../_shared/client.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
-import { callConfig, roomNameFor, roomBody, tokenBody, createRoom, createToken, joinUrl, startCallProblem, joinProblem, callRecord, ROOM_LIFETIME_SECONDS } from "../_shared/callProvider.ts";
+import { callConfig, roomNameFor, roomBody, tokenBody, createRoom, createToken, deleteRoom, joinUrl, startCallProblem, joinProblem, callRecord, ROOM_LIFETIME_SECONDS } from "../_shared/callProvider.ts";
 import { enforceRateLimit } from "../_shared/rateLimit.ts";
 
 /** Actions: start (a participant rings the others), join (mint a short-lived token), end (record outcome + duration). Not recorded; private rooms. */
@@ -27,11 +27,30 @@ Deno.serve(async (req) => {
       const ps = [subject.buyer_id, subject.seller_id, subject.agent_id].filter(Boolean) as string[];
       const problem = startCallProblem({ userId, participants: ps, subjectStatus: subject.status }); if (problem) throw new HttpError(403, problem);
       const id = crypto.randomUUID(), room = roomNameFor(id), exp = nowSeconds + ROOM_LIFETIME_SECONDS;
-      const r = await createRoom(cfg, roomBody({ name: room, kind, nowSeconds })); if (!r.ok) throw new HttpError(502, r.message);
+      const r = await createRoom(cfg, roomBody({ name: room, kind, nowSeconds }));
+      if (!r.ok) throw new HttpError(502, r.message);
+      const t = await createToken(cfg, tokenBody({ room, userName: me?.display_name ?? "TES member", kind, nowSeconds, roomExp: exp }));
+      if (!t.ok) { await deleteRoom(cfg, room); throw new HttpError(502, t.message); }
+
       const { error } = await db.from("call_sessions").insert({ id, order_id: orderId ?? null, deal_id: dealId ?? null, started_by: userId, kind, room_name: room, participants: ps, expires_at: new Date(exp * 1000).toISOString() });
-      if (error) throw new HttpError(500, "The call couldn't be started.");
-      for (const p of ps.filter((x) => x !== userId)) await db.from("notifications").insert({ user_id: p, event_type: "order_status_change", title: `Incoming ${kind} call`, body: `${me?.display_name ?? "Someone"} is calling you in TES. Open the order to join.`, related_order_id: orderId ?? null, related_deal_id: dealId ?? null });
-      const t = await createToken(cfg, tokenBody({ room, userName: me?.display_name ?? "TES member", kind, nowSeconds, roomExp: exp })); if (!t.ok) throw new HttpError(502, t.message);
+      if (error) { await deleteRoom(cfg, room); throw new HttpError(500, "The call couldn't be started."); }
+
+      const notifications = ps.filter((p) => p !== userId).map((p) => ({
+        user_id: p,
+        event_type: "order_status_change",
+        title: `Incoming ${kind} call`,
+        body: `${me?.display_name ?? "Someone"} is calling you in TES. Open the order to join.`,
+        related_order_id: orderId ?? null,
+        related_deal_id: dealId ?? null,
+      }));
+      if (notifications.length) {
+        const { error: notificationError } = await db.from("notifications").insert(notifications);
+        if (notificationError) {
+          await db.from("call_sessions").update({ status: "ended", ended_at: new Date().toISOString() }).eq("id", id);
+          await deleteRoom(cfg, room);
+          throw new HttpError(500, "The call couldn't notify the other participants. Please try again.");
+        }
+      }
       return jsonResponse({ ok: true, sessionId: id, url: joinUrl(cfg, room, String(t.data.token)) });
     }
 
@@ -49,9 +68,10 @@ Deno.serve(async (req) => {
     if (action === "end") {
       if (s.status === "ended") return jsonResponse({ ok: true, already: true });
       const ended = new Date();
-      const { data: closed } = await db.from("call_sessions").update({ status: "ended", ended_at: ended.toISOString() }).eq("id", s.id).neq("status", "ended").select("id").maybeSingle();
+      const { data: closed } = await db.from("call_sessions").update({ status: "ended", ended_at: ended.toISOString() }).eq("id", s.id).neq("status", "ended").select("id, answered_at, started_at").maybeSingle();
       if (!closed) return jsonResponse({ ok: true, already: true });          // another participant ended it first: record once
-      const rec = callRecord({ answeredAt: s.answered_at, startedAt: s.started_at }, ended);
+      await deleteRoom(cfg, s.room_name);
+      const rec = callRecord({ answeredAt: closed.answered_at, startedAt: closed.started_at }, ended);
       const counterparty = (s.participants as string[]).find((p) => p !== s.started_by) ?? s.started_by;
       await db.from("calls").insert({ order_id: s.order_id, deal_id: s.deal_id, initiated_by: s.started_by, counterparty_id: counterparty, channel: "tes_voice", outcome: rec.outcome, duration_seconds: rec.durationSeconds, logged_by: userId, note: `In-app ${s.kind} call` });
       return jsonResponse({ ok: true, ...rec });
