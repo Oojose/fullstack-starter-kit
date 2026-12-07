@@ -57,6 +57,7 @@ export function SignUpPage() {
 
   /** Why a sign-up was refused, as a message beside the field it is about. */
   function explain(message: string): typeof errors {
+    if (/username|profiles_username/i.test(message) && /taken|already|duplicate|unique/i.test(message)) return { username: "That username is taken. Choose another." };
     if (/registered|already/i.test(message)) return { email: "An account with this email already exists. Sign in instead." };
     if (/password/i.test(message)) return { password: message };
     return { form: "We couldn't create your account. Check your details and try again." };
