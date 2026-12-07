@@ -62,6 +62,7 @@ describe("NGN 50,000 rolling withdrawal verification", () => {
     expect(ledgerGuard).not.toContain("left(p_from, 16) = 'user_reserved:'");
     expect(ledgerGuard).not.toContain("left(p_from, 14) = 'user_pending:'");
     expect(ledgerGuard).toContain("CREATE OR REPLACE FUNCTION public.ledger_post_transfer");
+    expect(ledgerGuard.match(/select transaction_ref into v_ref/g)?.length).toBe(2);
   });
 
   it("explains the threshold and anti-structuring rule on the wallet screen", () => {
