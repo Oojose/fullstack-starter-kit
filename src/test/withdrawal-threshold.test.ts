@@ -5,7 +5,7 @@ const migration = readFileSync("supabase/migrations/20261207154732_withdrawal_50
 const withdrawal = readFileSync("supabase/functions/request-withdrawal/index.ts", "utf8");
 const wallet = readFileSync("src/features/wallet/pages.tsx", "utf8");
 const alerts = readFileSync("supabase/functions/_shared/securityAlerts.ts", "utf8");
-const ledgerGuard = readFileSync("supabase/migrations/20261207160000_freeze_wallet_debits_on_structuring_hold.sql", "utf8");
+const ledgerGuard = readFileSync("supabase/migrations/20261207155814_freeze_wallet_debits_on_structuring_hold.sql", "utf8");
 
 describe("NGN 50,000 rolling withdrawal verification", () => {
   it("uses kobo and a strict greater-than threshold", () => {
