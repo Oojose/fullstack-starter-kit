@@ -14,6 +14,10 @@ export function useRealtimeNotifications() {
 export function useRealtimeMessages(conversationId: string | undefined) {
   useRealtimeInvalidate({ table: "messages", filter: conversationId ? `conversation_id=eq.${conversationId}` : undefined, queryKey: ["messages", conversationId] });
 }
+/** Conversation list changes when the message trigger updates last_message_at. */
+export function useRealtimeConversationList() {
+  useRealtimeInvalidate({ table: "conversations", queryKey: ["conversations"] });
+}
 export function useRealtimeDeals() {
   const { userId } = useRole();
   useRealtimeInvalidate({ table: "deals", filter: userId ? `agent_id=eq.${userId}` : undefined, queryKey: ["deals"] });
