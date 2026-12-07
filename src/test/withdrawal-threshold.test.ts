@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 
-const migration = readFileSync("supabase/migrations/20261207170000_withdrawal_50k_verification_and_structuring.sql", "utf8");
+const migration = readFileSync("supabase/migrations/20261207154732_withdrawal_50k_verification_and_structuring.sql", "utf8");
 const withdrawal = readFileSync("supabase/functions/request-withdrawal/index.ts", "utf8");
 const wallet = readFileSync("src/features/wallet/pages.tsx", "utf8");
 const alerts = readFileSync("supabase/functions/_shared/securityAlerts.ts", "utf8");
