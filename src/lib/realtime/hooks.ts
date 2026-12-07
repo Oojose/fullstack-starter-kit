@@ -17,6 +17,8 @@ export function useRealtimeMessages(conversationId: string | undefined) {
 /** Conversation list changes when the message trigger updates last_message_at. */
 export function useRealtimeConversationList() {
   useRealtimeInvalidate({ table: "conversations", queryKey: ["conversations"] });
+  // Read/delivery receipts update messages without touching the conversation row.
+  useRealtimeInvalidate({ table: "messages", queryKey: ["conversations"] });
 }
 export function useRealtimeDeals() {
   const { userId } = useRole();
