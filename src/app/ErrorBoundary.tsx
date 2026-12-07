@@ -1,18 +1,32 @@
 import React from "react";
+import { reportLovableError } from "@/lib/lovable-error-reporting";
 
-interface State { error: Error | null }
+interface State { error: Error | null; correlationId: string | null }
 
 /**
- * Top-level error boundary. Per blueprint §31, every failure needs a correlation ID
- * so it can be traced through Edge Functions and audit records.
+ * Top-level boundary. Preserve the original exception and report it to Lovable's
+ * preview telemetry so shared route failures can be diagnosed from the preview.
  */
 export class AppErrorBoundary extends React.Component<React.PropsWithChildren, State> {
-  override state: State = { error: null };
-  static getDerivedStateFromError(error: Error): State { return { error }; }
+  override state: State = { error: null, correlationId: null };
+  static getDerivedStateFromError(error: Error): Partial<State> { return { error }; }
   override componentDidCatch(error: Error, info: React.ErrorInfo) {
-    const correlationId = crypto.randomUUID();
+    const correlationId = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `err-${Date.now().toString(36)}`;
+    this.setState({ correlationId });
     // eslint-disable-next-line no-console
     console.error(`[${correlationId}]`, error, info.componentStack);
+    try {
+      reportLovableError(error, {
+        correlationId,
+        componentStack: info.componentStack ?? "unavailable",
+      });
+    } catch (reportError) {
+      // Telemetry must never cause or compound the original rendering failure.
+      // eslint-disable-next-line no-console
+      console.error(`[${correlationId}] error reporting failed`, reportError);
+    }
   }
   override render() {
     if (this.state.error) {
@@ -23,6 +37,11 @@ export class AppErrorBoundary extends React.Component<React.PropsWithChildren, S
             <p className="mb-4 text-body text-sm">
               This page hit an unexpected error. Your data is safe — nothing was submitted twice.
             </p>
+            {this.state.correlationId && (
+              <p className="mb-4 text-xs text-body" role="status">
+                Reference: <code>{this.state.correlationId}</code>
+              </p>
+            )}
             <button
               className="rounded-control bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
               onClick={() => location.reload()}

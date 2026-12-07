@@ -10,7 +10,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { SkeletonRows } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { notificationsRepository, conversationsRepository, type AppNotification } from "@/lib/repositories";
-import { useRealtimeNotifications, useRealtimeConversationList } from "@/lib/realtime/hooks";
+import { useRealtimeConversationList } from "@/lib/realtime/hooks";
 import { useRole } from "@/app/RoleContext";
 import { routeBase } from "@/app/nav";
 import { CommunicationTimeline } from "@/features/communication/CommunicationTimeline";
@@ -28,7 +28,9 @@ export function InboxPage() {
   const [unreadOnly, setUnreadOnly] = useState(false);
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["notifications"], queryFn: () => notificationsRepository.list() });
   const { data: conversations = [], isLoading: conversationsLoading, isError: conversationsError, refetch: refetchConversations } = useQuery({ queryKey: ["conversations"], queryFn: () => conversationsRepository.list() });
-  useRealtimeNotifications();
+  // AppShell already owns the user-scoped notifications subscription for every route.
+  // Keep only the conversation-list subscriptions here to avoid joining the same
+  // notifications channel twice when the Inbox mounts.
   useRealtimeConversationList();
 
   const refresh = () => qc.invalidateQueries({ queryKey: ["notifications"] });
