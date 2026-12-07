@@ -69,7 +69,7 @@ export async function checkProvider(cfg: CallConfig): Promise<boolean> {
     if (!response.ok) return false;
     const payload = await response.json().catch(() => null) as { domain_name?: string } | null;
     const reportedDomain = String(payload?.domain_name ?? "").replace(/\.daily\.co$/i, "").toLowerCase();
-    return !reportedDomain || reportedDomain === cfg.domain.toLowerCase();
+    return Boolean(reportedDomain) && reportedDomain === cfg.domain.toLowerCase();
   } catch {
     return false;
   }
