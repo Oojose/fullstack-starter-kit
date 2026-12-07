@@ -11,7 +11,7 @@ Deno.serve(async (req) => {
     const { action, orderId, dealId, kind = "audio", sessionId } = await req.json();
     const cfg = callConfig();
     if (action === "status") return jsonResponse({ ok: true, provider: "Daily", configured: Boolean(cfg) });
-    if (!cfg) return jsonResponse({ ok: false, code: "provider_not_connected", error: "In-app calling is not connected yet. Configure the Daily credentials in Supabase Edge Function secrets." }, 409);
+    if (!cfg && action !== "end") return jsonResponse({ ok: false, code: "provider_not_connected", error: "In-app calling is not connected yet. Configure the Daily credentials in Supabase Edge Function secrets." }, 409);
     const db = serviceClient();
     const { data: me } = await db.from("profiles").select("display_name").eq("id", userId).single();
     const nowSeconds = Math.floor(Date.now() / 1000);
@@ -70,7 +70,7 @@ Deno.serve(async (req) => {
       const ended = new Date();
       const { data: closed } = await db.from("call_sessions").update({ status: "ended", ended_at: ended.toISOString() }).eq("id", s.id).neq("status", "ended").select("id, answered_at, started_at").maybeSingle();
       if (!closed) return jsonResponse({ ok: true, already: true });          // another participant ended it first: record once
-      await deleteRoom(cfg, s.room_name);
+      if (cfg) await deleteRoom(cfg, s.room_name);
       const rec = callRecord({ answeredAt: closed.answered_at, startedAt: closed.started_at }, ended);
       const counterparty = (s.participants as string[]).find((p) => p !== s.started_by) ?? s.started_by;
       await db.from("calls").insert({ order_id: s.order_id, deal_id: s.deal_id, initiated_by: s.started_by, counterparty_id: counterparty, channel: "tes_voice", outcome: rec.outcome, duration_seconds: rec.durationSeconds, logged_by: userId, note: `In-app ${s.kind} call` });
