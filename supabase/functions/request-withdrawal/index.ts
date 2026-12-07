@@ -70,8 +70,25 @@ Deno.serve(async (req) => {
       return jsonResponse({ ok: false, ...refused, error: `${refused.message} ${tierHint(level.tier)}` }, 409);
     }
 
-    const { data: w, error: insErr } = await db.from("withdrawal_requests").insert({ user_id: userId, payout_profile_id: profile.id, amount_minor: amountMinor, currency, idempotency_key: idempotencyKey, status: "requested" }).select("id, user_id, amount_minor, currency, status").single();
+    const { data: w, error: insErr } = await db.from("withdrawal_requests").insert({ user_id: userId, payout_profile_id: profile.id, amount_minor: amountMinor, currency, idempotency_key: idempotencyKey, status: "requested" }).select("id, user_id, amount_minor, currency, status, failure_reason").single();
     if (insErr || !w) throw new HttpError(500, "Couldn't record the withdrawal. Nothing was changed.");
+    // The database BEFORE INSERT guard is authoritative for the NGN 50,000 rolling-24-hour KYC threshold and structuring holds.
+    // A rejected row is recorded for audit, but no ledger hold or provider transfer may follow it.
+    if (w.status === "rejected") {
+      const failure = String(w.failure_reason ?? "This withdrawal was blocked by a financial-safety rule.");
+      const structuringHold = failure.startsWith("withdrawal_structuring_hold:");
+      const message = failure.replace(/^[a-z_]+:\s*/, "");
+      if (structuringHold) {
+        await reportSecurityEvent("withdrawal_structuring", {
+          source: "request-withdrawal",
+          userId,
+          amountMajor: amountMinor / 100,
+          currency,
+          reason: "potential structuring across sub-threshold withdrawals",
+        });
+      }
+      return jsonResponse({ ok: false, code: structuringHold ? "withdrawal_restricted" : "verification_required", error: message }, 403);
+    }
     const reference = payoutReference(w.id);
     // Unusual payout volume: tell the operators about a large single withdrawal, or a high total across the platform in the last hour.
     const { data: hour } = await db.from("withdrawal_requests").select("amount_minor").gte("requested_at", new Date(Date.now() - 3_600_000).toISOString()).in("status", ["requested", "processing", "completed"]);

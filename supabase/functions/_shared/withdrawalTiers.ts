@@ -1,5 +1,5 @@
 /**
- * Withdrawal levels. Money cannot be withdrawn at all until the person's identity and payout account are verified (capability_check). On top of that, how much can
+ * Withdrawal levels. A verified payout account is required for every withdrawal. For NGN, identity (and business verification for business cases) is required before the rolling 24-hour total exceeds ₦50,000; the database enforces this threshold and anti-structuring holds. On top of that, how much can
  * leave in 24 hours grows with how well TES knows the account, so a stolen or throwaway account cannot empty a large balance on day one:
  *
  *   starter   verified, but new or with little trading history     smallest daily limit
