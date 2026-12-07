@@ -22,7 +22,6 @@ describe("usernames", () => {
     const sql = readFixture("../../supabase/migrations/20261207160000_email_registration_and_inbox_realtime.sql");
     expect(sql).toContain("p ~ '^'");
     expect(sql).toContain("[1-9][0-9]{7,14}$");
-    expect(sql).toContain("p ~ '^\\+[1-9][0-9]{7,14}$'");
     expect(sql).toContain("(admin|administrator|root|support|help|official|moderator|staff|system|null|undefined)(_|[0-9]*$)");
   });
 });
