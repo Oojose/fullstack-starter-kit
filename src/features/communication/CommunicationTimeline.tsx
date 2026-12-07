@@ -25,17 +25,17 @@ function formatTime(iso: string) {
  * arrived through — WhatsApp and Telegram messages appear inline with TES messages, never in
  * a separate "WhatsApp history" view, because there is only one conversation.
  */
-type Props = { orderId: string; dealId?: never } | { dealId: string; orderId?: never };
+type Props = { conversationId: string; orderId?: never; dealId?: never } | { orderId: string; dealId?: never } | { dealId: string; orderId?: never };
 
 export function CommunicationTimeline(props: Props) {
   const qc = useQueryClient();
   const { userId } = useRole();
   const [draft, setDraft] = useState("");
-  const scopeKey = props.orderId ? ["order", props.orderId] : ["deal", props.dealId];
+  const scopeKey = "conversationId" in props ? ["conversation", props.conversationId] : props.orderId ? ["order", props.orderId] : ["deal", props.dealId];
 
   const { data: conversation, isLoading: loadingConv } = useQuery({
     queryKey: ["conversation-for", ...scopeKey],
-    queryFn: () => (props.orderId ? conversationsRepository.getForOrder(props.orderId) : conversationsRepository.getForDeal(props.dealId!)),
+    queryFn: () => ("conversationId" in props ? conversationsRepository.getById(props.conversationId) : props.orderId ? conversationsRepository.getForOrder(props.orderId) : conversationsRepository.getForDeal(props.dealId!)),
   });
   const { data: messages, isLoading: loadingMsgs } = useQuery({
     queryKey: ["messages", conversation?.id], queryFn: () => messagesRepository.list(conversation!.id),
@@ -66,7 +66,7 @@ export function CommunicationTimeline(props: Props) {
 
   return (
     <Card className="space-y-3">
-      <div className="flex items-center justify-between gap-3"><div><p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-primary">ORDER CONVERSATION</p><h2 className="mt-1 !text-[17px] !tracking-tight">Messages</h2><p className="mt-0.5 text-[12px] text-body">Keep decisions and handover details with this order.</p></div><MessageCircle className="h-5 w-5 text-primary" aria-hidden /></div>
+      <div className="flex items-center justify-between gap-3"><div><p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-primary">{conversation.orderId ? "ORDER CONVERSATION" : conversation.dealId ? "DEAL CONVERSATION" : "CONVERSATION"}</p><h2 className="mt-1 !text-[17px] !tracking-tight">Messages</h2><p className="mt-0.5 text-[12px] text-body">{conversation.subject ?? "Keep your decisions and updates in one place."}</p></div><MessageCircle className="h-5 w-5 text-primary" aria-hidden /></div>
       <InAppNotice compact />
       <div className="max-h-80 space-y-3 overflow-y-auto rounded-[14px] border border-border bg-canvas/60 p-3 pr-2">
         {(messages ?? []).map((m) => {
