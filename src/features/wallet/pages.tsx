@@ -133,7 +133,7 @@ function WithdrawForm({ accounts, availableMinor }: { accounts: { id: string; ba
   return (
     <Card className="space-y-3">
       <h2>Withdraw</h2>
-      <p className="text-[12.5px] text-body">You can withdraw available funds only — money held in escrow, reserved, disputed or pending is excluded.</p>
+      <p className="text-[12.5px] text-body">You can withdraw available funds only — money held in escrow, reserved, disputed or pending is excluded. Your payout account must always be verified. Identity verification is required before your total withdrawals exceed ₦50,000 in any rolling 24 hours. Attempts to split withdrawals to avoid this check can trigger an immediate withdrawal hold and compliance review.</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
           <label htmlFor="wd-amount" className="mb-1 block text-[12.5px] font-medium">Amount ({CURRENCY})</label>
