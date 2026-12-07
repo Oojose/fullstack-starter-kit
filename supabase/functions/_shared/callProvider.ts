@@ -58,6 +58,22 @@ async function call(cfg: CallConfig, path: string, body: unknown): Promise<{ ok:
 }
 export const createRoom = (cfg: CallConfig, body: ReturnType<typeof roomBody>) => call(cfg, "/rooms", body);
 export const createToken = (cfg: CallConfig, body: ReturnType<typeof tokenBody>) => call(cfg, "/meeting-tokens", body);
+
+/** Validate the server-side API key and ensure it belongs to the configured Daily domain. */
+export async function checkProvider(cfg: CallConfig): Promise<boolean> {
+  try {
+    const response = await fetch(`${cfg.baseUrl}/`, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${cfg.apiKey}` },
+    });
+    if (!response.ok) return false;
+    const payload = await response.json().catch(() => null) as { domain_name?: string } | null;
+    const reportedDomain = String(payload?.domain_name ?? "").replace(/\.daily\.co$/i, "").toLowerCase();
+    return Boolean(reportedDomain) && reportedDomain === cfg.domain.toLowerCase();
+  } catch {
+    return false;
+  }
+}
 /** Best-effort cleanup for a room whose session could not be committed or has ended. */
 export async function deleteRoom(cfg: CallConfig, room: string): Promise<void> {
   try {

@@ -10,7 +10,7 @@ Before enabling in-app calls, add these values as **Supabase Edge Function secre
 
 Do not put these values in Vite/client environment variables, source files, GitHub commits, or chat messages.
 
-After saving the secrets, deploy the updated `call-session` Edge Function and reopen an order/deal conversation. The authenticated provider-status action reports only whether configuration is present; it never returns a secret. Voice/video buttons remain disabled until that check succeeds.
+After saving the secrets, deploy the updated `call-session` Edge Function and reopen an order/deal conversation. The authenticated provider-status action probes Daily's domain configuration endpoint, verifies that the API key is accepted and the returned domain matches `DAILY_DOMAIN`, and returns only a readiness boolean. It never returns a secret. Voice/video buttons remain disabled until that check succeeds.
 
 A real end-to-end test requires two separate signed-in participant accounts, microphone/camera permissions, and a call between different networks. A single-account test cannot verify participant relay or incoming-call delivery.
 
