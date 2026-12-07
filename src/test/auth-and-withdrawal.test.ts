@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { passwordStrength, isEmail } from "../app/auth/passwordStrength";
+import { normalizeUsername, usernameProblem } from "../app/auth/identifier";
 import { isServiceRoleBearer } from "../../supabase/functions/_shared/requireServiceRole";
 import { settleWithProvider } from "../../supabase/functions/_shared/withdrawalSettle";
 
@@ -44,4 +45,21 @@ describe("settleWithProvider — only a provider-confirmed result moves money", 
   it("a different amount from the provider is not trusted", async () => { providerSays("success", 100); const db = fakeDb(); expect(await settleWithProvider(db, CFG, W)).toBe("pending"); expect(db.rpcs).toHaveLength(0); });
   it("provider unreachable or unknown transfer: stays pending, funds untouched", async () => { providerSays("x", 0, 500); const a = fakeDb(); expect(await settleWithProvider(a, CFG, W)).toBe("pending"); expect(a.rpcs).toHaveLength(0); providerSays("x", 0, 404); expect(await settleWithProvider(fakeDb(), CFG, W)).toBe("pending"); });
   it("an already-completed withdrawal is never applied twice", async () => { providerSays("success"); const db = fakeDb(); expect(await settleWithProvider(db, CFG, { ...W, status: "completed" as never })).toBe("completed"); expect(db.rpcs).toHaveLength(0); });
+});
+
+describe("email registration usernames", () => {
+  it("normalizes a Nigerian phone-shaped username to E.164 without treating it as contact verification", () => {
+    expect(normalizeUsername("0803 123 4567")).toBe("+2348031234567");
+    expect(usernameProblem("0803 123 4567")).toBe(null);
+  });
+  it("accepts international phone-style handles and ordinary usernames", () => {
+    expect(normalizeUsername("+447700900123")).toBe("+447700900123");
+    expect(usernameProblem("+447700900123")).toBe(null);
+    expect(usernameProblem("zuma_store")).toBe(null);
+  });
+  it("still rejects malformed and reserved usernames", () => {
+    expect(usernameProblem("12")).toBeTruthy();
+    expect(usernameProblem("admin")).toBeTruthy();
+    expect(usernameProblem("bad handle")).toBeTruthy();
+  });
 });

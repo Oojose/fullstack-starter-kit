@@ -58,3 +58,14 @@ async function call(cfg: CallConfig, path: string, body: unknown): Promise<{ ok:
 }
 export const createRoom = (cfg: CallConfig, body: ReturnType<typeof roomBody>) => call(cfg, "/rooms", body);
 export const createToken = (cfg: CallConfig, body: ReturnType<typeof tokenBody>) => call(cfg, "/meeting-tokens", body);
+/** Best-effort cleanup for a room whose session could not be committed or has ended. */
+export async function deleteRoom(cfg: CallConfig, room: string): Promise<void> {
+  try {
+    await fetch(`${cfg.baseUrl}/rooms/${encodeURIComponent(room)}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${cfg.apiKey}` },
+    });
+  } catch {
+    // The room has a one-hour expiry even if provider cleanup is temporarily unavailable.
+  }
+}

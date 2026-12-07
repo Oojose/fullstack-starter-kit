@@ -15,7 +15,7 @@ import { NearbyRequestsPage } from "@/features/broadcast/NearbyFeed";
 import { MyTransportersPage } from "@/features/transporters/MyTransportersPage";
 import { SellersListPage, SellerProfilePage } from "@/features/sellers/pages";
 import { AnalyticsPage } from "@/features/analytics/pages";
-import { InboxPage } from "@/features/inbox/pages";
+import { InboxPage, ConversationPage } from "@/features/inbox/pages";
 import { ProfileHubPage } from "@/features/profile/ProfileHubPage";
 import { OnboardingPage } from "@/features/onboarding/OnboardingPage";
 import { SettingsPage } from "@/features/settings/pages";
@@ -135,6 +135,7 @@ export function AppRoutes() {
         <Route path="me" element={<ProfileHubPage />} />
         <Route path="welcome" element={<OnboardingPage />} />
         <Route path="inbox" element={<InboxPage />} />
+        <Route path="inbox/:conversationId" element={<ConversationPage />} />
         <Route path="settings/:section?" element={<SettingsPage role="buyer" />} />
       </Route>
 
@@ -157,6 +158,7 @@ export function AppRoutes() {
         <Route path="me" element={<ProfileHubPage />} />
         <Route path="welcome" element={<OnboardingPage />} />
         <Route path="inbox" element={<InboxPage />} />
+        <Route path="inbox/:conversationId" element={<ConversationPage />} />
         <Route path="settings/:section?" element={<SettingsPage role="seller" />} />
       </Route>
 
@@ -181,6 +183,7 @@ export function AppRoutes() {
         <Route path="me" element={<ProfileHubPage />} />
         <Route path="welcome" element={<OnboardingPage />} />
         <Route path="inbox" element={<InboxPage />} />
+        <Route path="inbox/:conversationId" element={<ConversationPage />} />
         <Route path="settings/:section?" element={<SettingsPage role="agent" />} />
       </Route>
 
@@ -200,6 +203,7 @@ export function AppRoutes() {
         <Route path="me" element={<ProfileHubPage />} />
         <Route path="welcome" element={<OnboardingPage />} />
         <Route path="inbox" element={<InboxPage />} />
+        <Route path="inbox/:conversationId" element={<ConversationPage />} />
         <Route path="settings/:section?" element={<SettingsPage role="sourcer" />} />
       </Route>
 

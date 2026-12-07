@@ -13,9 +13,8 @@ const OUTCOMES: { id: CallOutcome; label: string }[] = [
 ];
 
 /**
- * Click-to-contact deep links open the real WhatsApp/Telegram app to place the call (TES can't
- * place or monitor it — see migration 0010's comment). After the call, whoever's here logs
- * what happened, which is what actually lands in the TES timeline (via log-call).
+ * In-app calls use private Daily rooms when configured. WhatsApp/Telegram links open the
+ * external app only; TES cannot place or monitor those calls. Outcomes are logged separately.
  */
 type Scope = { orderId: string; dealId?: never } | { dealId: string; orderId?: never };
 type Props = Scope & { counterpartyId: string; counterpartyPhone?: string; counterpartyTelegram?: string };
@@ -41,6 +40,8 @@ export function CallLogger({ counterpartyId, counterpartyPhone, counterpartyTele
   });
 
   const active = useQuery({ queryKey: ["call-session", scope.orderId ?? scope.dealId], queryFn: () => callsRepository.activeSession(scope), refetchInterval: 10_000 });
+  const provider = useQuery({ queryKey: ["call-provider-status"], queryFn: () => callsRepository.providerStatus(), staleTime: 30_000, refetchInterval: 60_000 });
+  const inAppCallingReady = provider.data?.configured === true;
   const startCall = useMutation({
     mutationFn: (kind: "audio" | "video") => callsRepository.start({ ...scope, kind }),
     onSuccess: (r) => { if (r.ok) { openExternal(r.url); qc.invalidateQueries({ queryKey: ["call-session"] }); } else pushToast("info", r.message); },
@@ -56,15 +57,15 @@ export function CallLogger({ counterpartyId, counterpartyPhone, counterpartyTele
       <h2>Call</h2>
       {active.data && <div role="status" className="flex flex-wrap items-center gap-2 rounded-control bg-primary-subtle px-3 py-2 text-[13px]">
         <span className="font-medium">A {active.data.kind} call is open.</span>
-        <Button loading={joinCall.isPending} onClick={() => joinCall.mutate()}>Join call</Button>
+        <Button loading={joinCall.isPending} disabled={!inAppCallingReady} onClick={() => joinCall.mutate()}>Join call</Button>
         <Button variant="secondary" loading={endCall.isPending} onClick={() => endCall.mutate()}>End call</Button>
       </div>}
       <div className="flex flex-wrap gap-2">
-        <Button variant="secondary" loading={startCall.isPending} onClick={() => startCall.mutate("audio")}><Phone className="h-4 w-4" />Voice call in TES</Button>
-        <Button variant="secondary" loading={startCall.isPending} onClick={() => startCall.mutate("video")}><Video className="h-4 w-4" />Video call in TES</Button>
+        <Button variant="secondary" disabled={provider.isLoading || !inAppCallingReady} loading={startCall.isPending} onClick={() => startCall.mutate("audio")}><Phone className="h-4 w-4" />Voice call in TES</Button>
+        <Button variant="secondary" disabled={provider.isLoading || !inAppCallingReady} loading={startCall.isPending} onClick={() => startCall.mutate("video")}><Video className="h-4 w-4" />Video call in TES</Button>
         {counterpartyPhone && (
           <a href={`https://wa.me/${counterpartyPhone}`} target="_blank" rel="noreferrer">
-            <Button variant="secondary"><MessageCircle className="h-4 w-4" />Call on WhatsApp</Button>
+            <Button variant="secondary"><MessageCircle className="h-4 w-4" />Open WhatsApp chat</Button>
           </a>
         )}
         {counterpartyTelegram && (
@@ -100,7 +101,8 @@ export function CallLogger({ counterpartyId, counterpartyPhone, counterpartyTele
           <Button loading={log.isPending} onClick={() => log.mutate()}>Save call log</Button>
         </div>
       )}
-      <p className="text-[12px] text-body">TES can't automatically detect WhatsApp/Telegram calls — log the outcome here so it's on record for everyone on this order.</p>
+      {provider.isError ? <p role="status" className="text-[12px] text-warning">TES could not check the in-app calling service. Voice and video buttons stay disabled until its status can be confirmed.</p> : !inAppCallingReady ? <p role="status" className="text-[12px] text-body">In-app voice and video are not connected yet. Add DAILY_API_KEY and DAILY_DOMAIN to Supabase Edge Function secrets to enable private TES calls.</p> : <p role="status" className="text-[12px] text-body">Private TES voice and video calling is connected through Daily.</p>}
+      <p className="text-[12px] text-body">WhatsApp and Telegram open external apps; TES cannot detect those calls. Log the outcome here so it is on record for everyone on this order.</p>
     </Card>
   );
 }

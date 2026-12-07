@@ -17,6 +17,13 @@ export const callsRepository = {
   async start(input: { orderId?: string; dealId?: string; kind: "audio" | "video" }): Promise<CallStart> {
     return callInvoke({ action: "start", ...input });
   },
+  /** Provider readiness is reported without exposing any server secret. */
+  async providerStatus(): Promise<{ configured: boolean; provider: "Daily" }> {
+    if (!supabase) throw notConfiguredError("Supabase");
+    const { data, error } = await supabase.functions.invoke("call-session", { body: { action: "status" } });
+    if (error) throw new RepositoryError(error.message, "business");
+    return { configured: data?.configured === true, provider: "Daily" };
+  },
   /** A call someone started that hasn't ended or expired (RLS limits this to the caller's own orders/deals). */
   async activeSession(scope: { orderId?: string; dealId?: string }): Promise<{ id: string; kind: "audio" | "video"; startedBy: string } | null> {
     if (!supabase) return null;

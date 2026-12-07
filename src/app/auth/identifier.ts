@@ -11,11 +11,19 @@ export function parseIdentifier(input: string): Identifier | null {
   return phone ? { kind: "phone", phone } : null;
 }
 
-/** Mirrors public._username_ok() in the database (migration 20261103100000): the server is the authority, this only saves a round trip. */
+/** Convert a phone-shaped username to canonical E.164. It remains a username, not a verified contact number. */
+export function normalizeUsername(input: string): string {
+  const raw = input.trim().toLowerCase();
+  const phone = /^[+0-9().\s-]+$/.test(raw) ? normalizePhone(raw) : null;
+  return phone ?? raw;
+}
+
+/** Mirrors public._username_ok() in the database. Phone-shaped handles are allowed only as chosen usernames on email accounts. */
 const RESERVED = /^(admin|administrator|root|support|help|official|moderator|staff|system|null|undefined)(_|[0-9]*$)|tes_?(team|staff|admin|support|official)/;
 export function usernameProblem(input: string): string | null {
-  const u = input.trim().toLowerCase();
-  if (!/^[a-z][a-z0-9_]{2,19}$/.test(u)) return "Use 3 to 20 letters, digits or underscores, starting with a letter.";
+  const u = normalizeUsername(input);
+  if (/^\+[1-9][0-9]{7,14}$/.test(u)) return null;
+  if (!/^[a-z][a-z0-9_]{2,19}$/.test(u)) return "Use 3 to 20 letters, digits or underscores, or a valid phone number as your username.";
   if (RESERVED.test(u)) return "That name is reserved. Choose another.";
   return null;
 }

@@ -12,12 +12,15 @@ describe("phone or email", () => {
 
 describe("usernames", () => {
   it("accepts ordinary names", () => { for (const ok of ["ada_stores", "Ada_Stores", "kola99", "abc"]) expect(usernameProblem(ok)).toBeNull(); });
-  it("rejects bad shapes", () => { for (const bad of ["ab", "1ada", "ada stores", "ada-stores", "a".repeat(21), "", "+2348031234567"]) expect(usernameProblem(bad)).not.toBeNull(); });
+  it("rejects bad shapes", () => { for (const bad of ["ab", "1ada", "ada stores", "ada-stores", "a".repeat(21), ""]) expect(usernameProblem(bad)).not.toBeNull(); });
+  it("accepts phone numbers as chosen usernames without treating them as verified contact numbers", () => {
+    for (const handle of ["0803 123 4567", "08031234567", "+2348031234567"]) expect(usernameProblem(handle)).toBeNull();
+  });
   it("rejects names that pose as TES or staff", () => { for (const bad of ["admin", "admin1", "support_team", "tes_admin", "tesofficial", "help"]) expect(usernameProblem(bad)).not.toBeNull(); });
   it("allows names that merely start with those letters", () => { expect(usernameProblem("helpful_ada")).toBeNull(); expect(usernameProblem("rooted")).toBeNull(); });
   it("agrees with the database rule", () => {
-    const sql = readFixture("../../supabase/migrations/20261103100000_usernames_and_find_party.sql");
-    expect(sql).toContain("'^[a-z][a-z0-9_]{2,19}$'");
+    const sql = readFixture("../../supabase/migrations/20261207160000_email_registration_and_inbox_realtime.sql");
+    expect(sql).toContain("[1-9][0-9]{7,14}$");
     expect(sql).toContain("(admin|administrator|root|support|help|official|moderator|staff|system|null|undefined)(_|[0-9]*$)");
   });
 });

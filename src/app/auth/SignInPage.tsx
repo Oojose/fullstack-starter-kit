@@ -10,7 +10,7 @@ import { AuthLayout } from "./AuthLayout";
 import { Field, PasswordInput, TextInput } from "./fields";
 import { parseIdentifier } from "./identifier";
 
-/** Identifier-first sign-in (phone number or email, then password): the pattern Google, Microsoft and Palantir use. Errors never reveal whether an email has an account. */
+/** Email sign-in for new accounts. Phone login remains available for existing phone-auth accounts during the transition. */
 export function SignInPage() {
   const { role, loading: roleLoading } = useRole();
   const [step, setStep] = useState<"id" | "password">("id");
@@ -27,7 +27,7 @@ export function SignInPage() {
 
   function next(e: React.FormEvent) {
     e.preventDefault();
-    if (!parsed) { setError("Enter your phone number or email address."); return; }
+    if (!parsed) { setError("Enter your email address, or the phone number on an existing account."); return; }
     setError(null); setStep("password");
   }
   async function submit(e: React.FormEvent) {
@@ -55,14 +55,14 @@ export function SignInPage() {
     <AuthLayout title="Sign in" subtitle={step === "id" ? "Use your TES account." : undefined}>
       {step === "id" ? (
         <form onSubmit={next} className="space-y-5" noValidate>
-          <Field label="Phone number or email" error={error}>{(p) => <TextInput {...p} name="identifier" autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus required value={identifier} onChange={(e) => { setIdentifier(e.target.value); setError(null); }} />}</Field>
+          <Field label="Email address (phone for existing accounts)" error={error}>{(p) => <TextInput {...p} name="identifier" autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus required value={identifier} onChange={(e) => { setIdentifier(e.target.value); setError(null); }} />}</Field>
           <Button type="submit" className="w-full justify-center">Continue</Button>
           <p className="text-center text-[13px] text-body">New to TES? <Link to="/sign-up" className="font-medium text-primary hover:underline">Create an account</Link></p>
         </form>
       ) : (
         <form onSubmit={submit} className="space-y-5">
           <button type="button" onClick={() => { setStep("id"); setError(null); setPassword(""); }} className="inline-flex max-w-full items-center gap-2 rounded-full border border-border px-3 py-1.5 text-[13px] text-ink hover:bg-canvas">
-            <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden /><span className="truncate">{label}</span><span className="sr-only">Use a different phone number or email</span>
+            <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden /><span className="truncate">{label}</span><span className="sr-only">Use a different email address or existing account phone number</span>
           </button>
           <input name="identifier" autoComplete="username" value={identifier} readOnly hidden />
           <Field label="Password" error={error}>{(p) => <PasswordInput {...p} name="password" autoComplete="current-password" autoFocus required value={password} onChange={(e) => { setPassword(e.target.value); setError(null); }} />}</Field>
