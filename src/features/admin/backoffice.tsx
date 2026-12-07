@@ -416,7 +416,7 @@ export function AdminFinancePage() {
       <section className="space-y-2">
         <div>
           <h2 className="text-[15px]">Potential withdrawal structuring</h2>
-          <p className="text-[12.5px] text-body">Automated holds pause all withdrawals after suspicious sub-threshold patterns. Review the evidence and add a reason before resolving; this action requires an active platform-admin two-step session.</p>
+          <p className="text-[12.5px] text-body">Automated holds pause withdrawals and new debits from the available wallet balance after suspicious sub-threshold patterns. Review the evidence and add a reason before resolving; this action requires an active platform-admin two-step session.</p>
         </div>
         {riskFlags.isLoading ? <Loading /> : riskFlags.isError ? <ErrorState message={errMsg(riskFlags.error)} onRetry={() => riskFlags.refetch()} />
           : (riskFlags.data ?? []).length === 0 ? <EmptyState icon={Wallet} title="No active structuring holds" description="No withdrawal structuring alerts need review." />
@@ -424,7 +424,7 @@ export function AdminFinancePage() {
             <Card key={flag.id} className="space-y-2">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div><p className="text-[14px] font-semibold">{flag.userName}</p><p className="text-[12px] text-body">Flagged {dateTime(flag.createdAt)}</p></div>
-                <StatusBadge tone="danger">withdrawals held</StatusBadge>
+                <StatusBadge tone="danger">outgoing wallet restricted</StatusBadge>
               </div>
               <p className="text-[13px]">{flag.note}</p>
               {reviewingFlag === flag.id ? (
