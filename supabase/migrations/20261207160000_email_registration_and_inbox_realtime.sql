@@ -7,7 +7,7 @@ language sql
 immutable
 set search_path to 'public', 'pg_temp'
 as $function$
-  select p ~ '^\+[1-9][0-9]{7,14}
+  select p ~ '^\+[1-9][0-9]{7,14}$'
       or (
         p ~ '^[a-z][a-z0-9_]{2,19}$'
         and p !~ '^(admin|administrator|root|support|help|official|moderator|staff|system|null|undefined)(_|[0-9]*$)'
