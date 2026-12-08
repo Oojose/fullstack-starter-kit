@@ -15,7 +15,6 @@ export function VirtualAccountCard() {
   const acct = useQuery({
     queryKey: ["virtual-account", CURRENCY],
     queryFn: () => walletRepository.getVirtualAccount(CURRENCY),
-    refetchInterval: (q) => (q.state.data?.status === "requested" ? 8000 : false),
   });
 
   if (acct.isLoading) return <Skeleton className="h-32 w-full" />;
