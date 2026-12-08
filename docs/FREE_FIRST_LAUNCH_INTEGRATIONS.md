@@ -39,8 +39,8 @@ Do not set `DVA_FREE_ONBOARDING_APPROVED=true` or bypass the identity validation
 
 After Paystack approves the business and the app is ready for a controlled sandbox test, configure the webhook URLs in Paystack Dashboard:
 
-- `https://<SUPABASE_PROJECT_REF>.supabase.co/functions/v1/payment-webhook`
-- `https://<SUPABASE_PROJECT_REF>.supabase.co/functions/v1/payout-webhook`
+- `https://lsiijedcrbutnelurynw.supabase.co/functions/v1/payment-webhook`
+- `https://lsiijedcrbutnelurynw.supabase.co/functions/v1/payout-webhook`
 
 The functions verify Paystack signatures and reconcile the transaction with the server-side intent before changing the ledger. Never credit a wallet from a browser redirect or an unverified webhook.
 
