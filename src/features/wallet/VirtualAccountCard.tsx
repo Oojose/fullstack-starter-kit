@@ -61,7 +61,7 @@ export function VirtualAccountCard() {
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="text-[12.5px] font-medium">First name<input className={input} autoComplete="given-name" value={f.firstName} onChange={(e) => set("firstName", e.target.value)} /></label>
         <label className="text-[12.5px] font-medium">Last name<input className={input} autoComplete="family-name" value={f.lastName} onChange={(e) => set("lastName", e.target.value)} /></label>
-        <label className="text-[12.5px] font-medium">Mobile number<input className={input} inputMode="tel" autoComplete="tel" value={f.phone} onChange={(e) => set("phone", e.target.value)} placeholder="0801 234 5678" /></label>
+        <label className="text-[12.5px] font-medium">Mobile number (no SMS code)<input className={input} inputMode="tel" autoComplete="tel" value={f.phone} onChange={(e) => set("phone", e.target.value)} placeholder="0801 234 5678" /></label>
         <label className="text-[12.5px] font-medium">BVN<input className={input} inputMode="numeric" autoComplete="off" maxLength={11} value={f.bvn} onChange={(e) => set("bvn", e.target.value.replace(/\D/g, ""))} /></label>
         <label className="text-[12.5px] font-medium">Your bank
           <select className={input} value={f.bankCode} onChange={(e) => set("bankCode", e.target.value)}><option value="">Choose your bank</option>{(banks.data ?? []).map((b) => <option key={b.code} value={b.code}>{b.name}</option>)}</select>
