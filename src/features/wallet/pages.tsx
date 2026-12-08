@@ -35,12 +35,10 @@ function AddAccountForm({ onDone }: { onDone: () => void }) {
   const qc = useQueryClient();
   const [bankCode, setBankCode] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
-  const [resolvedName, setResolvedName] = useState("");
   const banks = useQuery({ queryKey: ["payout-banks"], queryFn: () => walletRepository.listBanks(), staleTime: 3_600_000 });
   const resolve = useMutation({
     mutationFn: () => walletRepository.verifyAndSavePayoutAccount({ bankCode, accountNumber }),
     onSuccess: (result) => {
-      setResolvedName(result.accountHolderName);
       qc.invalidateQueries({ queryKey: ["payout-accounts"] });
       pushToast("success", "Bank account name confirmed and payout account saved. A 24-hour safety period applies before withdrawals.");
       onDone();
@@ -48,7 +46,6 @@ function AddAccountForm({ onDone }: { onDone: () => void }) {
     onError: (e: Error) => pushToast("error", e.message),
   });
   const cls = "min-h-10 w-full rounded-control border border-border px-3 text-[13.5px]";
-  const selectedBank = (banks.data ?? []).find((b) => b.code === bankCode);
   const validAccount = /^\d{10}$/.test(accountNumber);
   return (
     <Card className="space-y-3">
@@ -59,7 +56,7 @@ function AddAccountForm({ onDone }: { onDone: () => void }) {
       {!banks.isLoading && (banks.data ?? []).length === 0 && <p role="alert" className="text-[12px] text-warning">Bank lookup is not configured yet. TES needs the Paystack secret key in Supabase before this free lookup can be used. No account has been saved.</p>}
       <div className="grid gap-3 sm:grid-cols-2">
         <div><label htmlFor="bank" className="mb-1 block text-[12.5px] font-medium">Nigerian bank</label>
-          <select id="bank" className={cls} value={bankCode} onChange={(e) => { setBankCode(e.target.value); setResolvedName(""); }} disabled={(banks.data ?? []).length === 0}>
+          <select id="bank" className={cls} value={bankCode} onChange={(e) => { setBankCode(e.target.value); }} disabled={(banks.data ?? []).length === 0}>
             <option value="">Choose your bank…</option>{(banks.data ?? []).map((b) => <option key={b.code} value={b.code}>{b.name}</option>)}
           </select>
         </div>
