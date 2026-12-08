@@ -42,14 +42,19 @@ Deno.serve(async (req) => {
     const { data: existing } = await db.from("payout_profiles").select("id,verification_status,details_changed_at").eq("user_id", userId).eq("bank_code", bankCode).eq("account_identifier", accountNumber).maybeSingle();
     let payoutId: string;
     if (existing) {
-      const { error } = await db.from("payout_profiles").update({
+      // First update the destination details. The database guard deliberately resets verification
+      // when any beneficiary detail changes; only a separate trusted service-role update may re-verify it.
+      const { error: detailsError } = await db.from("payout_profiles").update({
         account_holder_name: resolved.accountName,
         bank_name: bank.name,
         recipient_code: recipientCode,
+      }).eq("id", existing.id).eq("user_id", userId);
+      if (detailsError) throw new HttpError(500, "The bank account details could not be saved. Please try again.");
+      const { error: verifyError } = await db.from("payout_profiles").update({
         verification_status: "verified",
         verified_at: new Date().toISOString(),
       }).eq("id", existing.id).eq("user_id", userId);
-      if (error) throw new HttpError(500, "The bank account was verified but could not be saved. Please try again.");
+      if (verifyError) throw new HttpError(500, "The bank account was saved but verification could not be completed. Contact TES support.");
       payoutId = existing.id;
     } else {
       const { data: inserted, error } = await db.from("payout_profiles").insert({
