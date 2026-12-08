@@ -33,32 +33,46 @@ const VERIFY_TONE: Record<string, StatusTone> = { verified: "success", pending: 
 
 function AddAccountForm({ onDone }: { onDone: () => void }) {
   const qc = useQueryClient();
-  const [f, setF] = useState({ accountHolderName: "", bankName: "", accountIdentifier: "", currency: "NGN", country: "NG" });
-  const add = useMutation({
-    mutationFn: () => walletRepository.addPayoutAccount({ ...f, bankCode: bankCode || undefined }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["payout-accounts"] }); pushToast("success", "Payout account added. It must be verified before you can withdraw."); onDone(); },
+  const [bankCode, setBankCode] = useState("");
+  const [accountNumber, setAccountNumber] = useState("");
+  const [resolvedName, setResolvedName] = useState("");
+  const banks = useQuery({ queryKey: ["payout-banks"], queryFn: () => walletRepository.listBanks(), staleTime: 3_600_000 });
+  const resolve = useMutation({
+    mutationFn: () => walletRepository.verifyAndSavePayoutAccount({ bankCode, accountNumber }),
+    onSuccess: (result) => {
+      setResolvedName(result.accountHolderName);
+      qc.invalidateQueries({ queryKey: ["payout-accounts"] });
+      pushToast("success", "Bank account name confirmed and payout account saved. A 24-hour safety period applies before withdrawals.");
+      onDone();
+    },
     onError: (e: Error) => pushToast("error", e.message),
   });
-  const banks = useQuery({ queryKey: ["payout-banks"], queryFn: () => walletRepository.listBanks(), staleTime: 3_600_000 });
-  const [bankCode, setBankCode] = useState("");
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
   const cls = "min-h-10 w-full rounded-control border border-border px-3 text-[13.5px]";
+  const selectedBank = (banks.data ?? []).find((b) => b.code === bankCode);
+  const validAccount = /^\d{10}$/.test(accountNumber);
   return (
     <Card className="space-y-3">
       <h2>Add a payout account</h2>
+      <p className="text-[12.5px] text-body">Choose a Nigerian bank and enter your 10-digit account number. TES uses Paystack's free account-name lookup; the name returned by your bank is checked against your TES profile and saved as read-only.</p>
+      {banks.isLoading && <p className="text-[12px] text-body">Loading Nigerian banks…</p>}
+      {banks.isError && <p role="alert" className="text-[12px] text-warning">The bank list is unavailable. Try again shortly.</p>}
+      {!banks.isLoading && (banks.data ?? []).length === 0 && <p role="alert" className="text-[12px] text-warning">Bank lookup is not configured yet. TES needs the Paystack secret key in Supabase before this free lookup can be used. No account has been saved.</p>}
       <div className="grid gap-3 sm:grid-cols-2">
-        <div><label htmlFor="holder" className="mb-1 block text-[12.5px] font-medium">Account holder name</label><input id="holder" className={cls} value={f.accountHolderName} onChange={set("accountHolderName")} autoComplete="name" /><p className="mt-0.5 text-[11.5px] text-body">Must match the name on your TES account.</p></div>
-        <div><label htmlFor="bank" className="mb-1 block text-[12.5px] font-medium">Bank or mobile-money provider</label>
-          {(banks.data ?? []).length > 0
-            ? <select id="bank" className={cls} value={bankCode} onChange={(e) => { setBankCode(e.target.value); setF({ ...f, bankName: banks.data!.find((b) => b.code === e.target.value)?.name ?? "" }); }}><option value="">Choose your bank…</option>{banks.data!.map((b) => <option key={b.code} value={b.code}>{b.name}</option>)}</select>
-            : <input id="bank" className={cls} value={f.bankName} onChange={set("bankName")} />}</div>
-        <div><label htmlFor="acct" className="mb-1 block text-[12.5px] font-medium">Account number</label><input id="acct" inputMode="numeric" className={cls} value={f.accountIdentifier} onChange={set("accountIdentifier")} /></div>
-        <div className="grid grid-cols-2 gap-3">
-          <div><label htmlFor="ccy" className="mb-1 block text-[12.5px] font-medium">Currency</label><input id="ccy" className={cls} value={f.currency} maxLength={3} onChange={(e) => setF({ ...f, currency: e.target.value.toUpperCase() })} /></div>
-          <div><label htmlFor="cty" className="mb-1 block text-[12.5px] font-medium">Country</label><input id="cty" className={cls} value={f.country} maxLength={2} onChange={(e) => setF({ ...f, country: e.target.value.toUpperCase() })} /></div>
+        <div><label htmlFor="bank" className="mb-1 block text-[12.5px] font-medium">Nigerian bank</label>
+          <select id="bank" className={cls} value={bankCode} onChange={(e) => { setBankCode(e.target.value); setResolvedName(""); }} disabled={(banks.data ?? []).length === 0}>
+            <option value="">Choose your bank…</option>{(banks.data ?? []).map((b) => <option key={b.code} value={b.code}>{b.name}</option>)}
+          </select>
+        </div>
+        <div><label htmlFor="acct" className="mb-1 block text-[12.5px] font-medium">Account number</label>
+          <input id="acct" inputMode="numeric" autoComplete="off" maxLength={10} className={cls} value={accountNumber} onChange={(e) => { setAccountNumber(e.target.value.replace(/\D/g, "").slice(0, 10)); setResolvedName(""); }} />
         </div>
       </div>
-      <div className="flex gap-2"><Button loading={add.isPending} onClick={() => add.mutate()}>Save account</Button><Button variant="ghost" onClick={onDone}>Cancel</Button></div>
+      {resolvedName && <div className="rounded-control bg-canvas p-3"><p className="text-[11.5px] text-body">Bank-confirmed account name</p><p className="text-[14px] font-semibold text-ink">{resolvedName}</p></div>}
+      <div className="flex gap-2">
+        <Button loading={resolve.isPending} disabled={!bankCode || !validAccount || resolve.isPending} onClick={() => resolve.mutate()}>Verify name and save</Button>
+        <Button variant="ghost" onClick={onDone}>Cancel</Button>
+      </div>
+      <p className="text-[11.5px] text-body">Only an account whose bank-returned name matches your TES profile can be saved for withdrawals. A bank-account change requires fresh verification and starts a new safety period.</p>
     </Card>
   );
 }
