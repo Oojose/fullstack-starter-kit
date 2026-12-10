@@ -1,0 +1,78 @@
+# TES Marketplace Business Rules — non-custodial payment model
+
+**Status:** implementation specification; publish only after legal review and Paystack business activation.
+
+## 1. Platform role and payment boundary
+TES provides marketplace discovery, order formation, participant communications, delivery coordination, evidence capture, dispute administration and marketplace support. TES is not a bank, wallet provider, escrow agent, lender, money transmitter or payment processor. Paystack processes checkout and applies the approved transaction split. TES must not receive, hold, reserve, pool or internally re-allocate seller purchase proceeds.
+
+A seller subaccount is a Paystack payout destination under TES's primary Paystack integration; it does not make the seller an independent Paystack merchant. TES remains responsible to Paystack for the obligations stated in its merchant agreement, including chargebacks, disputes and evidence.
+
+## 2. Listing and pre-purchase verification
+Before the buyer commits:
+- The listing/order summary must identify the seller, exact goods/services, quantity, unit price, condition/grade, specifications, included items, exclusions, delivery method, delivery fee payer and agreed delivery terms.
+- The buyer must be able to ask questions and obtain clarifications.
+- Material representations and the agreed specification are snapshotted to the order.
+- Buyer confirms that they have reviewed the description and terms before checkout.
+- Seller confirms the order and the same commercial terms before checkout is enabled.
+- No payment is initiated until the seller is active for marketplace split settlement and the order is accepted by both parties.
+
+## 3. Payment and commission
+- Checkout is initialized server-side in NGN using a Paystack transaction split.
+- Seller share routes to the seller's verified Paystack subaccount. TES receives only its disclosed commission into its main Paystack account.
+- The amount, currency, commission and seller share are calculated server-side; client-calculated amounts are never trusted.
+- Do not create a checkout when the seller subaccount is missing, unverified, suspended, or the Paystack secret/configuration is unavailable.
+- A successful redirect is not proof of payment. Verify signed webhook and server-to-server transaction verification; enforce reference uniqueness, amount/currency matching and idempotency.
+- Payment success, provider settlement and order delivery/acceptance are separate states.
+- No delivery-confirmation event may release or transfer funds. Paystack does not provide delivery-triggered escrow.
+
+## 4. Delivery and optional transporter
+- Transport is optional; buyer and seller may arrange collection or another mutually agreed handover.
+- If transport is used, the seller selects a transporter they know or have independently vetted. TES does not represent the transporter as guaranteed safe.
+- The buyer must agree to the selected transporter before dispatch.
+- Buyer and seller record who pays: buyer, seller or shared. Buyer is expected to pay directly in the ordinary case, but this is negotiable.
+- Transport charges are not included in TES checkout or split unless Paystack separately approves that exact model in writing.
+- Record transporter identity/contact as necessary, agreement, pickup, handover evidence and delivery receipt. Minimise exposure of sensitive contact and location information.
+- TES does not collect, hold or pay transport fees.
+
+## 5. Inspection, acceptance and rejection
+- Buyer inspects the goods before acceptance and records quantity, condition and any mismatch.
+- Buyer may reject before acceptance where the delivered item is materially not the agreed item/specification, is missing, short, damaged, or otherwise materially non-conforming.
+- Rejection opens TES's existing dispute workflow; it does not automatically create a refund or reverse a Paystack payment.
+- Seller is notified and can confirm the return/rejection or contest it. TES records both parties' evidence and administers the dispute.
+- Where a return is agreed or directed, the parties record safe return logistics and who bears the return cost before goods move.
+- A refund request is only eligible for provider processing after seller confirmation or a documented TES dispute decision, subject to Paystack's rules, available refund funding and applicable law.
+- Once the buyer affirmatively accepts the goods, TES's ordinary change-of-mind return/refund window closes. This does not waive mandatory rights/remedies for fraud, latent defects, safety issues, statutory consumer protections, or other non-waivable legal obligations.
+
+## 6. Refunds and chargebacks
+- TES does not promise that every payment is refundable or that a refund can be funded by debiting a seller subaccount.
+- Standard split refunds may be funded from TES's main Paystack balance/pending settlement as described by Paystack. Seller recovery is a separate contractual process and must not be represented as an automatic provider debit.
+- Only an authorized server-side process may call Paystack's refund API after documented approval.
+- Store provider refund reference, amount, status, timestamps and provider response; reconcile asynchronous results and failures.
+- Never credit an internal TES wallet to imitate a refund.
+- TES responds to Paystack chargebacks/disputes with order terms, listing snapshot, buyer/seller confirmations, payment records, delivery evidence and dispute history.
+- Seller agreement must define reimbursement/indemnity for seller-caused refunds, chargebacks, fraud and non-conforming goods, subject to law.
+
+## 7. Seller onboarding
+- Collect seller's true legal name/business name, contact details, business type and required KYC information.
+- Obtain explicit seller agreement to marketplace terms and Paystack subaccount payout terms.
+- Verify bank account ownership/name with Paystack before creating a subaccount.
+- Create subaccount server-side and store only required provider identifiers and verification state.
+- Do not store seller's full bank account number in a new general-purpose table; reuse protected payout profile storage.
+- A seller is not checkout-eligible until Paystack confirms the subaccount is verified/eligible.
+- Do not claim bank-name resolution alone is full identity verification or AML screening.
+
+## 8. Admin controls
+Admin can review listings, seller onboarding, order evidence, disputes, refund eligibility, payment status, provider reconciliation, risk alerts and audit history. Admin cannot mark a TES ledger allocation as a real refund or seller payout. An admin dispute decision records an outcome; a separate provider refund operation must confirm the actual provider result. High-risk actions require MFA, role checks, reason codes and immutable audit records.
+
+## 9. Required customer acknowledgements
+Buyer checkout acknowledgement:
+"I have reviewed the seller, goods/services, quantity, condition, specifications, price and delivery terms. I understand that TES facilitates the marketplace transaction and Paystack processes payment. TES does not hold the seller's money in escrow or release it when I confirm delivery. I will inspect the goods before acceptance and report a material mismatch promptly. Once I accept the goods, ordinary change-of-mind returns are not available, subject to applicable legal rights."
+
+Seller order acknowledgement:
+"I confirm that I can supply the goods/services exactly as described and agree to the recorded price, specifications, delivery arrangement and applicable marketplace terms. I understand that payment is processed through Paystack split settlement to my verified subaccount, not held by TES until delivery. I will cooperate with delivery evidence, complaints, lawful refunds and seller-recovery obligations under the seller agreement."
+
+Transport acknowledgement:
+"The transporter is selected by the seller and accepted by the buyer. The buyer and seller have agreed who pays the transporter directly. TES does not select, insure, employ, guarantee or hold money for the transporter."
+
+## 10. Launch gates
+Do not enable live checkout until: (a) Paystack business activation is complete; (b) Paystack confirms the exact split configuration, fee bearer, refund funding, and seller subaccount eligibility; (c) seller and buyer agreements are approved; (d) Nigerian legal review confirms the marketplace's actual role and required consumer/KYC/AML obligations; (e) sandbox payment, webhook, refund and chargeback tests pass; (f) operational refund liquidity and seller recovery procedures are documented. Low volume is not an exemption.
