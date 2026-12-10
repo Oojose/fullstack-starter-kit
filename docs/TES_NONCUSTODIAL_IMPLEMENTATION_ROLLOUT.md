@@ -14,6 +14,7 @@ This branch is a staged implementation proposal. It is not live and must not be 
 ## Required environment
 - Existing `PAYMENT_PROVIDER=paystack`
 - Existing server-only `PAYSTACK_SECRET_KEY`
+- `TES_MARKETPLACE_DIRECT_SPLIT_APPROVED` must remain unset or `false` while TES promises delivery-conditional seller payment. Setting it to `true` enables the direct-split code path, which is NOT escrow and must only happen after TES formally changes its business model, updates buyer/seller terms, and obtains Paystack/legal approval.
 - Optional `PAYSTACK_BASE_URL=https://api.paystack.co`
 - `PAYSTACK_CALLBACK_URL` must be an HTTPS URL on the real TES app domain.
 - Configure Paystack's webhook URL to:
