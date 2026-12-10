@@ -57,6 +57,10 @@ export const ordersRepository = {
     await invokeOrderFn("select-delivery-agent", { orderId, mode: input.mode, selectedAgentId: input.agentId ?? null });
   },
 
+  async confirmNoTransporter(orderId: string, agreementNote: string): Promise<void> {
+    await invokeOrderFn("confirm-no-transporter", { orderId, agreementNote });
+  },
+
   /** Buyer answers a proposed delivery agent. The job is offered only once both sides agree. */
   async agreeDeliveryAgent(orderId: string, agree: boolean): Promise<{ outcome: string }> {
     return invokeOrderFn<{ outcome: string }>("agree-delivery-agent", { orderId, agree });
