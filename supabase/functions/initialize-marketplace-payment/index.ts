@@ -30,7 +30,9 @@ Deno.serve(async (req) => {
     // and cannot wait for delivery/buyer acceptance. TES's required customer journey is
     // conditional release, so direct split checkout must remain disabled until a provider
     // explicitly approves a compliant conditional-settlement product in writing.
-    throw new HttpError(409, "Marketplace checkout is temporarily unavailable. TES is finalising a payment arrangement that supports the order's delivery and acceptance terms. No payment has been started.");
+    if (Deno.env.get("TES_MARKETPLACE_DIRECT_SPLIT_APPROVED") !== "true") {
+      throw new HttpError(409, "Marketplace checkout is temporarily unavailable. TES is finalising a payment arrangement that supports the order's delivery and acceptance terms. No payment has been started.");
+    }
 
 
     const { data: seller } = await db.from("seller_profiles")
