@@ -21,8 +21,8 @@ Deno.serve(async (req) => {
       .eq("user_id", userId).maybeSingle();
     if (sellerErr || !seller) throw new HttpError(404, "Seller profile not found.");
     if (seller.verification_status !== "verified") throw new HttpError(403, "Complete seller verification before payment onboarding.");
-    if (seller.paystack_subaccount_code && seller.marketplace_onboarding_status === "active") {
-      return jsonResponse({ status: "active", subaccountReady: true });
+    if (seller.paystack_subaccount_code) {
+      return jsonResponse({ status: seller.marketplace_onboarding_status, subaccountReady: seller.marketplace_onboarding_status === "active" });
     }
 
     const { data: payout, error: payoutErr } = await db.from("payout_profiles")
@@ -58,11 +58,11 @@ Deno.serve(async (req) => {
     if (!/^ACCT_[A-Za-z0-9]+$/.test(code)) throw new HttpError(502, "Paystack did not return a valid seller subaccount code.");
     const { error: saveErr } = await db.from("seller_profiles").update({
       paystack_subaccount_code: code,
-      marketplace_onboarding_status: "active",
-      paystack_subaccount_verified_at: new Date().toISOString()
+      marketplace_onboarding_status: "provider_pending",
+      paystack_subaccount_verified_at: null
     }).eq("user_id", userId);
     if (saveErr) throw new HttpError(500, "The Paystack subaccount was created but TES could not save its reference. Contact support before retrying.");
-    return jsonResponse({ status: "active", subaccountReady: true });
+    return jsonResponse({ status: "provider_pending", subaccountReady: false, message: "Paystack subaccount created. Marketplace checkout remains disabled until Paystack verification is confirmed." });
   } catch (e) {
     return errorResponse(e);
   }
