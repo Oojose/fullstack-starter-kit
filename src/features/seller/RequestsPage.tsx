@@ -42,7 +42,7 @@ export function SellerRequestsPage({ embedded = false }: { embedded?: boolean } 
   useRealtimeOrders();
 
   const accept = useMutation({
-    mutationFn: (id: string) => ordersRepository.accept(id),
+    mutationFn: (id: string) => ordersRepository.accept(id, true),
     onSuccess: (order) => {
       qc.invalidateQueries({ queryKey: ["requests"] });
       qc.invalidateQueries({ queryKey: ["orders"] });
