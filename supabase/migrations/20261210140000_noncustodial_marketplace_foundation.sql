@@ -23,6 +23,10 @@ alter table public.orders
   add column if not exists transporter_payer text
     check (transporter_payer in ('buyer','seller','shared','not_applicable')),
   add column if not exists transporter_agreed_at timestamptz,
+  add column if not exists transporter_agreed_by_buyer boolean not null default false,
+  add column if not exists transporter_agreed_by_seller boolean not null default false,
+  add column if not exists transporter_agreement_status text not null default 'not_required'
+    check (transporter_agreement_status in ('not_required','pending_buyer','agreed','declined')),
   add column if not exists transporter_agreement_note text,
   add column if not exists buyer_acceptance_at timestamptz,
   add column if not exists buyer_rejection_at timestamptz,
