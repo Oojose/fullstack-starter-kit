@@ -40,7 +40,7 @@ Before the buyer commits:
 - Rejection opens TES's existing dispute workflow; it does not automatically create a refund or reverse a Paystack payment.
 - Seller is notified and can confirm the return/rejection or contest it. TES records both parties' evidence and administers the dispute.
 - Where a return is agreed or directed, the parties record safe return logistics and who bears the return cost before goods move.
-- A refund request is only eligible for provider processing after seller confirmation or a documented TES dispute decision, subject to Paystack's rules, available refund funding and applicable law.
+- A routine return/refund is not submitted to Paystack until the seller has explicitly confirmed the return and the return arrangement is recorded. If the seller contests, TES dispute resolution reviews the evidence; no automatic refund is initiated merely because a dispute was opened. Any outcome required by mandatory law, fraud/safety handling or a competent authority must be handled separately and lawfully. All provider refunds remain subject to Paystack's rules and available refund funding.
 - Once the buyer affirmatively accepts the goods, TES's ordinary change-of-mind return/refund window closes. This does not waive mandatory rights/remedies for fraud, latent defects, safety issues, statutory consumer protections, or other non-waivable legal obligations.
 
 ## 6. Refunds and chargebacks
