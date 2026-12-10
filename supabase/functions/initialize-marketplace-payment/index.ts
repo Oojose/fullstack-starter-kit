@@ -42,15 +42,33 @@ Deno.serve(async (req) => {
     const sellerShareMinor = amountMinor - commissionMinor;
     if (sellerShareMinor <= 0) throw new HttpError(409, "The seller's settlement share must be greater than zero.");
 
-    const { data: existing } = await db.from("payments").select("id,status,paystack_reference").eq("order_id", orderId).eq("payer_id", buyerId).order("created_at", { ascending: false }).limit(1).maybeSingle();
+    const { data: existing } = await db.from("payments").select("id,status,paystack_reference,checkout_url").eq("order_id", orderId).eq("payer_id", buyerId).order("created_at", { ascending: false }).limit(1).maybeSingle();
     if (existing?.status === "settled") throw new HttpError(409, "This order is already paid.");
-    if (existing?.paystack_reference) throw new HttpError(409, "A checkout already exists for this order. Complete or contact support before creating another.");
+    if (existing?.paystack_reference && existing.checkout_url) return jsonResponse({ authorizationUrl: existing.checkout_url, reference: existing.paystack_reference });
+    if (existing?.paystack_reference && !existing.checkout_url) throw new HttpError(409, "A checkout attempt is already being reconciled. Do not start another payment; refresh the order or contact support.");
 
     const { data: authUser, error: authErr } = await db.auth.admin.getUserById(buyerId);
     if (authErr || !authUser.user?.email) throw new HttpError(409, "A confirmed email address is required for checkout.");
 
     const reference = `tes_${crypto.randomUUID().replaceAll("-", "")}`;
     const callbackUrl = Deno.env.get("PAYSTACK_CALLBACK_URL");
+    const paymentPatch = {
+      payment_model: "paystack_marketplace_split",
+      paystack_subaccount_code: seller.paystack_subaccount_code,
+      platform_commission_minor: commissionMinor,
+      seller_share_minor: sellerShareMinor,
+      paystack_reference: reference,
+      provider: "paystack",
+      provider_reference: reference,
+      status: "processing"
+    };
+    let update = db.from("payments").update(paymentPatch).eq("order_id", orderId).eq("payer_id", buyerId);
+    if (existing?.id) update = update.eq("id", existing.id);
+    const { data: savedPayment, error: saveErr } = await update.select("id").maybeSingle();
+    if (saveErr || !savedPayment) throw new HttpError(500, "The payment attempt could not be safely reserved. No checkout was started.");
+
+    // Persist the unique reference before calling Paystack. If the network outcome is unknown,
+    // retries cannot create a second charge; the webhook/reconciliation process uses this reference.
     const providerData = await call(cfg, "/transaction/initialize", {
       method: "POST",
       body: JSON.stringify({
@@ -65,21 +83,8 @@ Deno.serve(async (req) => {
         metadata: { order_id: order.id, payment_model: "tes_marketplace_split", buyer_id: buyerId, seller_id: order.seller_id }
       })
     });
-
-    const paymentPatch = {
-      payment_model: "paystack_marketplace_split",
-      paystack_subaccount_code: seller.paystack_subaccount_code,
-      platform_commission_minor: commissionMinor,
-      seller_share_minor: sellerShareMinor,
-      paystack_reference: reference,
-      provider: "paystack",
-      provider_reference: reference,
-      status: "processing"
-    };
-    let update = db.from("payments").update(paymentPatch).eq("order_id", orderId).eq("payer_id", buyerId);
-    if (existing?.id) update = update.eq("id", existing.id);
-    const { error: saveErr } = await update;
-    if (saveErr) throw new HttpError(500, "Checkout was initialized but its reference could not be recorded. Contact support before retrying.");
+    const { error: urlErr } = await db.from("payments").update({ checkout_url: providerData.authorization_url }).eq("id", savedPayment.id).eq("paystack_reference", reference);
+    if (urlErr || !providerData.authorization_url) throw new HttpError(500, "Paystack initialized checkout but TES could not save its authorization link. Contact support; do not create another payment.");
     return jsonResponse({ authorizationUrl: providerData.authorization_url, reference });
   } catch (e) {
     return errorResponse(e);
