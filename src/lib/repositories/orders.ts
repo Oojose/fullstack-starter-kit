@@ -91,9 +91,10 @@ export const ordersRepository = {
     return invokeOrderFn<{ authorizationUrl: string; reference: string }>("initialize-marketplace-payment", { orderId });
   },
 
-  async accept(orderId: string): Promise<Order> {
+  async accept(orderId: string, acceptedMarketplaceTerms: boolean): Promise<Order> {
+    if (acceptedMarketplaceTerms !== true) throw new RepositoryError("Seller marketplace terms must be accepted.", "validation");
     // Returns the accepted order so callers can show its item summary.
-    return invokeOrderFn<Order>("accept-order", { orderId }, "order");
+    return invokeOrderFn<Order>("accept-order", { orderId, acceptedMarketplaceTerms }, "order");
   },
 
   async decline(orderId: string, reason: string): Promise<void> {
