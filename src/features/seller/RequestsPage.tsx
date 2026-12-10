@@ -71,7 +71,7 @@ export function SellerRequestsPage({ embedded = false }: { embedded?: boolean } 
                 <>
                   <label className="flex items-start gap-2 rounded-control border border-border p-3 text-[12.5px] text-body">
                     <input type="checkbox" checked={Boolean(termsConfirmed[r.id])} onChange={(e) => setTermsConfirmed((s) => ({ ...s, [r.id]: e.target.checked }))} className="mt-0.5 h-4 w-4 shrink-0" />
-                    <span>I confirm I can supply these exact goods/services and agree to the recorded quantity, specifications, price and delivery terms. I understand Paystack settles my share to my verified subaccount; TES does not hold my proceeds until delivery. I agree to the seller marketplace terms and applicable refund, chargeback and dispute responsibilities.</span>
+                    <span>I confirm I can supply these exact goods/services and agree to the recorded quantity, specifications, price and delivery terms. I understand accepting this request does not mean payment has been made. Before checkout, TES must clearly disclose the approved payment method and when my proceeds become payable. I will not ask the buyer to transfer money outside the approved TES checkout. I agree to the seller marketplace terms and applicable refund, chargeback and dispute responsibilities.</span>
                   </label>
                   <div className="flex gap-2">
                     <Button variant="secondary" onClick={() => setDeclining(r.id)}>Decline</Button>
