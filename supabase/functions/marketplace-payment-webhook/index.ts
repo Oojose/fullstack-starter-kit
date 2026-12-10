@@ -20,10 +20,10 @@ Deno.serve(async (req) => {
   if (!charge) return new Response("Ignored", { status: 200 });
 
   const db = serviceClient();
-  const { data: payment } = await db.from("payments").select("id,order_id,amount,currency,status,paystack_reference,payment_model")
+  const { data: payment } = await db.from("payments").select("id,order_id,amount,currency,status,paystack_reference,payment_model,provider_verified_at")
     .eq("paystack_reference", charge.reference).eq("payment_model", "paystack_marketplace_split").maybeSingle();
   if (!payment) return new Response("Unknown reference", { status: 200 });
-  if (payment.status === "settled") return new Response("Already processed", { status: 200 });
+  if (payment.provider_verified_at) return new Response("Already processed", { status: 200 });
 
   try {
     const verified = await verifyTransaction(cfg, charge.reference);
@@ -35,7 +35,7 @@ Deno.serve(async (req) => {
     }
 
     const { error } = await db.from("payments").update({
-      status: "settled",
+      status: "processing",
       settled_at: new Date().toISOString(),
       provider_verified_at: new Date().toISOString(),
       provider_settlement_status: "pending"
