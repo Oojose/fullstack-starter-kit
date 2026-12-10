@@ -13,7 +13,7 @@ export interface DeliveryCandidate { agentId: string; name: string; rank: number
 
 export interface CreateOrderInput {
   sellerId: string; itemSummary: string; category?: string; quantity: number; unitPrice: number;
-  currency: string; deliveryDeadline: string; rail: PaymentRail;
+  currency: string; deliveryDeadline: string; rail: PaymentRail; acceptedMarketplaceTerms: boolean;
 }
 
 /**
