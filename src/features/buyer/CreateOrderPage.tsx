@@ -113,7 +113,7 @@ export function CreateOrderPage() {
         <div className="rounded-control border border-border p-3 text-[12.5px] text-body">
           <label className="flex items-start gap-2">
             <input type="checkbox" checked={acceptedMarketplaceTerms} onChange={(e) => setAcceptedMarketplaceTerms(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>I have reviewed the order details. I understand that Paystack processes payment and TES does not hold seller funds in escrow or release funds after delivery confirmation. I will inspect the goods before acceptance and report material mismatches before accepting. Ordinary change-of-mind returns are not available after acceptance, subject to applicable legal rights.</span>
+            <span>I have reviewed the seller and exact order details. I understand this is an order request, not a payment confirmation. TES will show the payment method and when the seller is paid before I am asked to pay. I will not transfer money outside the approved TES checkout. I will inspect the goods before acceptance and report material mismatches promptly. Ordinary change-of-mind returns after acceptance are subject to applicable law.</span>
           </label>
         </div>
 
