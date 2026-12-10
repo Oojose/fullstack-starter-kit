@@ -48,7 +48,7 @@ export function CreateOrderPage() {
 
   const key = useIdempotencyKey();
   const submit = useMutation({
-    mutationFn: () => ordersRepository.create({ sellerId, itemSummary: cleanFreeText(item, 200), category: category || undefined, quantity: qty, unitPrice, currency: "NGN", deliveryDeadline: deadline, rail }, key.current()),
+    mutationFn: () => ordersRepository.create({ sellerId, itemSummary: cleanFreeText(item, 200), category: category || undefined, quantity: qty, unitPrice, currency: "NGN", deliveryDeadline: deadline, rail, acceptedMarketplaceTerms }, key.current()),
     onSuccess: (order) => {
       key.renew(); clearDraft();
       qc.invalidateQueries({ queryKey: ["orders"] });
