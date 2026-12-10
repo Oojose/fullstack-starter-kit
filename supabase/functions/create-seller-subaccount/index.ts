@@ -12,6 +12,10 @@ Deno.serve(async (req) => {
   try {
     if (req.method !== "POST") throw new HttpError(405, "Method not allowed.");
     const userId = await getCallerId(req);
+    // Seller subaccounts are not onboarded until TES has an approved payment model
+    // that matches its delivery/acceptance commitments. Standard split settlement is not escrow.
+    throw new HttpError(409, "Seller payment onboarding is temporarily paused while TES confirms a provider-approved settlement arrangement.");
+
     const cfg = providerConfig();
     if (!cfg) throw new HttpError(503, "Marketplace payments are not configured.");
     const db = serviceClient();
