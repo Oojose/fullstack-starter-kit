@@ -1,11 +1,11 @@
-# TES Marketplace Business Rules — non-custodial payment model
+# TES Marketplace Business Rules — EscrowPay conditional-settlement model
 
-**Status:** implementation specification; publish only after legal review and Paystack business activation.
+**Status:** implementation specification for Pernicus Ltd / TES. Publish only after EscrowPay agreement, sandbox validation and legal review.
 
 ## 1. Platform role and payment boundary
-TES provides marketplace discovery, order formation, participant communications, delivery coordination, evidence capture, dispute administration and marketplace support. The payment design is not yet approved for TES's required delivery-conditional release journey. Paystack has confirmed that its standard split payment is not escrow and does not hold seller proceeds until delivery. Therefore, marketplace checkout must remain disabled until a provider explicitly approves a suitable conditional-settlement arrangement or TES changes its commercial model with appropriate legal and Paystack review.
+TES provides marketplace discovery, order formation, participant communications, delivery coordination, evidence capture, dispute administration and marketplace support. Pernicus Ltd operates TES as a marketplace brand. EscrowPay Business API is the intended conditional-settlement provider. Its public materials state that Rubies Microfinance Bank holds transaction funds and EscrowPay acts as the technology/API layer. This arrangement is subject to Pernicus's signed API Services Agreement and independent legal review. TES must not receive or record customer purchase funds as its own wallet balance.
 
-A seller subaccount is a Paystack payout destination under TES's primary Paystack integration; it does not make the seller an independent Paystack merchant. TES remains responsible to Paystack for the obligations stated in its merchant agreement, including chargebacks, disputes and evidence.
+A seller subaccount is a EscrowPay payout destination under TES's primary Paystack integration; it does not make the seller an independent Paystack merchant. TES remains responsible to Paystack for the obligations stated in its merchant agreement, including chargebacks, disputes and evidence.
 
 ## 2. Listing and pre-purchase verification
 Before the buyer commits:
@@ -46,11 +46,12 @@ Before the buyer commits:
 - Once the buyer affirmatively accepts the goods, TES's ordinary change-of-mind return/refund window closes. This does not waive mandatory rights/remedies for fraud, latent defects, safety issues, statutory consumer protections, or other non-waivable legal obligations.
 
 ## 6. Refunds and chargebacks
-- TES does not promise that every payment is refundable or that a refund can be funded by debiting a seller subaccount.
-- Paystack's refund documentation supports full or partial refunds against a prior transaction, but the exact funding source and treatment of a split transaction must be confirmed by Paystack for TES's account before enabling refunds. Seller recovery is a separate contractual process and must not be represented as an automatic provider debit.
-- Only an authorized server-side process may call Paystack's refund API after documented approval.
-- Store provider refund reference, amount, status, timestamps and provider response; reconcile asynchronous results and failures.
-- Never credit an internal TES wallet to imitate a refund.
+- Refunds may only be initiated against funds still held by EscrowPay. Released funds cannot be recovered through EscrowPay.
+- Refunds go to the original paying account; TES must not ask the buyer to provide a different destination account.
+- Seller confirmation is required for ordinary return arrangements. If contested, TES dispute resolution reviews evidence and records a reasoned outcome.
+- Only authorized server-side operations may instruct a full/partial provider refund or release after review.
+- Store provider operation ID, amount, status, timestamps and a minimal redacted response; reconcile asynchronous results and failures.
+- Never credit an internal TES wallet to imitate a provider refund.
 - TES responds to Paystack chargebacks/disputes with order terms, listing snapshot, buyer/seller confirmations, payment records, delivery evidence and dispute history.
 - Seller agreement must define reimbursement/indemnity for seller-caused refunds, chargebacks, fraud and non-conforming goods, subject to law.
 
