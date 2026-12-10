@@ -2,9 +2,7 @@ import { serviceClient, getCallerId, jsonResponse, errorResponse, HttpError } fr
 import { CORS_HEADERS } from "../_shared/cors.ts";
 
 /**
- * The seller accepts the order's TERMS. This must NOT skip the deposit: the order stays SUBMITTED, the buyer is
- * told to deposit, and only after deposit + confirm-deposit does it become FUNDED. (Previously this jumped straight to
- * IN_FULFILLMENT, so goods could ship with nothing in escrow.)
+ * The seller accepts the commercial terms only. Acceptance does not mean payment has been made or that a payment provider has agreed to conditional settlement.
  */
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
@@ -25,7 +23,7 @@ Deno.serve(async (req) => {
     await db.from("orders").update({ terms_accepted_at: now, accepted_at: now, seller_purchase_terms_version: "TES-MARKETPLACE-2026-12-v1", seller_purchase_terms_accepted_at: now }).eq("id", orderId);
     await db.from("order_events").insert({ order_id: orderId, actor_user_id: sellerId, event_type: "ORDER_TERMS_ACCEPTED", from_status: "SUBMITTED", to_status: "SUBMITTED" });
     await db.from("audit_log").insert({ actor_user_id: sellerId, action: "ORDER_TERMS_ACCEPTED", entity_type: "order", entity_id: orderId });
-    await db.from("notifications").insert({ user_id: order.buyer_id, event_type: "order_status_change", title: "Order accepted — payment arrangement pending", body: `${order.item_summary} was accepted. Complete payment through Paystack so the seller can prepare dispatch.`, related_order_id: orderId });
+    await db.from("notifications").insert({ user_id: order.buyer_id, event_type: "order_status_change", title: "Order accepted — payment arrangement pending", body: `${order.item_summary} was accepted. TES will notify both parties when an approved payment arrangement is available.`, related_order_id: orderId });
 
     const { data: updated } = await db.from("order_summaries").select("*").eq("id", orderId).single();
     return jsonResponse({ order: updated });
