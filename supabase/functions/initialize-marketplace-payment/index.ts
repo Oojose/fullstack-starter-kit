@@ -26,6 +26,13 @@ Deno.serve(async (req) => {
     if (order.status !== "SUBMITTED" || !order.terms_accepted_at) throw new HttpError(409, "The seller must accept the order and its terms before checkout.");
     if (order.currency !== "NGN") throw new HttpError(409, "This marketplace checkout currently supports NGN only.");
 
+    // SAFETY GATE: Paystack confirmed in writing that split settlement is not escrow
+    // and cannot wait for delivery/buyer acceptance. TES's required customer journey is
+    // conditional release, so direct split checkout must remain disabled until a provider
+    // explicitly approves a compliant conditional-settlement product in writing.
+    throw new HttpError(409, "Marketplace checkout is temporarily unavailable. TES is finalising a payment arrangement that supports the order's delivery and acceptance terms. No payment has been started.");
+
+
     const { data: seller } = await db.from("seller_profiles")
       .select("paystack_subaccount_code,marketplace_onboarding_status,paystack_subaccount_verified_at")
       .eq("user_id", order.seller_id).single();
