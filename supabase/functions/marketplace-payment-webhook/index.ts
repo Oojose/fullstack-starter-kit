@@ -22,7 +22,9 @@ Deno.serve(async (req) => {
   // Defensive companion to initialize-marketplace-payment: do not mark any marketplace
   // split as funded/settled while TES's delivery-conditional model is unsupported.
   // A future approved provider flow must implement its own verified settlement state machine.
-  return new Response("Marketplace split checkout is disabled pending approved conditional settlement", { status: 200 });
+  if (Deno.env.get("TES_MARKETPLACE_DIRECT_SPLIT_APPROVED") !== "true") {
+    return new Response("Marketplace split checkout is disabled pending approved conditional settlement", { status: 200 });
+  }
 
   const db = serviceClient();
   const { data: payment } = await db.from("payments").select("id,order_id,amount,currency,status,paystack_reference,payment_model,provider_verified_at")
