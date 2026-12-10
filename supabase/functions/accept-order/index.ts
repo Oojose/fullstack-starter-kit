@@ -21,10 +21,10 @@ Deno.serve(async (req) => {
     if (order.terms_accepted_at) throw new HttpError(409, "You've already accepted this order — waiting for the buyer's deposit.");
 
     const now = new Date().toISOString();
-    await db.from("orders").update({ terms_accepted_at: now, accepted_at: now }).eq("id", orderId);
+    await db.from("orders").update({ terms_accepted_at: now, accepted_at: now, seller_purchase_terms_version: "TES-MARKETPLACE-2026-12-v1", seller_purchase_terms_accepted_at: now }).eq("id", orderId);
     await db.from("order_events").insert({ order_id: orderId, actor_user_id: sellerId, event_type: "ORDER_TERMS_ACCEPTED", from_status: "SUBMITTED", to_status: "SUBMITTED" });
     await db.from("audit_log").insert({ actor_user_id: sellerId, action: "ORDER_TERMS_ACCEPTED", entity_type: "order", entity_id: orderId });
-    await db.from("notifications").insert({ user_id: order.buyer_id, event_type: "order_status_change", title: "Order accepted — deposit to lock it in", body: `${order.item_summary} was accepted. Deposit now so the seller can ship.`, related_order_id: orderId });
+    await db.from("notifications").insert({ user_id: order.buyer_id, event_type: "order_status_change", title: "Order accepted — complete Paystack checkout", body: `${order.item_summary} was accepted. Complete payment through Paystack so the seller can prepare dispatch.`, related_order_id: orderId });
 
     const { data: updated } = await db.from("order_summaries").select("*").eq("id", orderId).single();
     return jsonResponse({ order: updated });
