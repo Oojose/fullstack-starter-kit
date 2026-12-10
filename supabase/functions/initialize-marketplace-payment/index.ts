@@ -20,10 +20,10 @@ Deno.serve(async (req) => {
 
     const { orderId } = await req.json();
     if (typeof orderId !== "string") throw new HttpError(400, "A valid orderId is required.");
-    const { data: order } = await db.from("orders").select("id,buyer_id,seller_id,status,total,currency,platform_commission_pct,item_summary").eq("id", orderId).single();
+    const { data: order } = await db.from("orders").select("id,buyer_id,seller_id,status,terms_accepted_at,total,currency,platform_commission_pct,item_summary").eq("id", orderId).single();
     if (!order) throw new HttpError(404, "Order not found.");
     if (order.buyer_id !== buyerId) throw new HttpError(403, "Only the buyer can pay for this order.");
-    if (order.status !== "APPROVED") throw new HttpError(409, "The seller must accept the order and its terms before checkout.");
+    if (order.status !== "SUBMITTED" || !order.terms_accepted_at) throw new HttpError(409, "The seller must accept the order and its terms before checkout.");
     if (order.currency !== "NGN") throw new HttpError(409, "This marketplace checkout currently supports NGN only.");
 
     const { data: seller } = await db.from("seller_profiles")
