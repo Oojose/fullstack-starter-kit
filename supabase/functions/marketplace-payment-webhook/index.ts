@@ -43,7 +43,7 @@ Deno.serve(async (req) => {
     if (error) throw error;
 
     // Order status is a workflow marker only. It does not mean TES has custody or has released funds.
-    await db.from("orders").update({ status: "FUNDED" }).eq("id", payment.order_id).eq("status", "APPROVED");
+    await db.from("orders").update({ status: "FUNDED" }).eq("id", payment.order_id).eq("status", "SUBMITTED");
     await db.from("payment_webhook_events").upsert({
       provider: "paystack", event_id: charge.providerEventId, reference: charge.reference, outcome: "marketplace_split_payment_verified"
     }, { onConflict: "provider,event_id", ignoreDuplicates: true });
