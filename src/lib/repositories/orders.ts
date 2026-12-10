@@ -87,6 +87,10 @@ export const ordersRepository = {
     return invokeOrderFn<Order>("create-order", { ...input }, "order", idempotencyKey);
   },
 
+  async initializeMarketplacePayment(orderId: string): Promise<{ authorizationUrl: string; reference: string }> {
+    return invokeOrderFn<{ authorizationUrl: string; reference: string }>("initialize-marketplace-payment", { orderId });
+  },
+
   async accept(orderId: string): Promise<Order> {
     // Returns the accepted order so callers can show its item summary.
     return invokeOrderFn<Order>("accept-order", { orderId }, "order");
