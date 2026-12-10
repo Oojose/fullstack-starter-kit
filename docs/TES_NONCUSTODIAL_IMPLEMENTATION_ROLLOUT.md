@@ -6,8 +6,8 @@ This branch is a staged implementation proposal. It is not live and must not be 
 - Buyer acknowledgement is required in the order form and is persisted server-side with a version and timestamp.
 - Seller acceptance records a separate seller-terms version/timestamp.
 - Additive database migration introduces Paystack seller subaccount references, payment split snapshots, optional transporter agreement fields, and provider refund workflow records.
-- `create-seller-subaccount` creates a subaccount only after seller verification and a fresh bank-account name resolution. The function leaves the seller in `provider_pending`; an admin must confirm Paystack's verification in the Paystack Dashboard before the status can be activated.
-- `initialize-marketplace-payment` initializes checkout using the seller's subaccount and the order's configured platform commission as a fixed `transaction_charge`. This is not an escrow hold.
+- `create-seller-subaccount` is paused. Do not create seller subaccounts until TES has a payment model that meets its delivery/acceptance commitments.
+- `initialize-marketplace-payment` is hard-disabled and returns a safe 409 response. Paystack's standard split settlement does not meet TES's delivery-conditional payment promise.
 - `marketplace-payment-webhook` verifies raw-body HMAC and server-to-server transaction status/amount/currency before marking the payment settled and the order funded.
 - The buyer-facing order form no longer offers the crypto escrow rail.
 
@@ -21,8 +21,8 @@ This branch is a staged implementation proposal. It is not live and must not be 
 
 Never expose Paystack secret keys to the browser or commit them to Git.
 
-## Manual Paystack subaccount activation
-Creating a subaccount does not prove that Paystack has verified it. Review the seller and subaccount in Paystack Dashboard. Only after Paystack confirms the subaccount is verified/eligible may an authorized administrator set `seller_profiles.marketplace_onboarding_status = 'active'` and `paystack_subaccount_verified_at`. The new checkout function fails closed until then. Do not activate sellers based only on account-name resolution.
+## Payment-model gate
+Paystack's written response says it does not support escrow or holding third-party funds until delivery. Its standard split flow routes seller proceeds to a subaccount. TES's required customer journey is buyer payment, delivery/inspection, buyer acceptance, then seller proceeds. Those are incompatible. The new checkout and seller-subaccount creation functions are therefore hard-disabled. Do not activate them based on bank-account name resolution or assume a subaccount can delay settlement.
 
 ## Critical work still required before production
 1. Replace the legacy order funding/deposit, delivery-confirmation auto-settlement, scheduled inspection release and dispute-resolution ledger paths. They currently represent internal held-fund/settlement behavior and must not remain reachable for marketplace orders.
