@@ -36,6 +36,7 @@ function DeclineRow({ requestId, onDone }: { requestId: string; onDone: () => vo
 /** §"Command Model": accept/reject with explicit reasons when declining. */
 export function SellerRequestsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const [declining, setDeclining] = useState<string | null>(null);
+  const [termsConfirmed, setTermsConfirmed] = useState<Record<string, boolean>>({});
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["requests"], queryFn: () => ordersRepository.listRequests() });
   useRealtimeOrders();
@@ -45,7 +46,7 @@ export function SellerRequestsPage({ embedded = false }: { embedded?: boolean } 
     onSuccess: (order) => {
       qc.invalidateQueries({ queryKey: ["requests"] });
       qc.invalidateQueries({ queryKey: ["orders"] });
-      pushToast("success", `Accepted — ${order.itemSummary}. The buyer can now deposit; you'll be notified.`);
+      pushToast("success", `Accepted — ${order.itemSummary}. The buyer can now complete Paystack checkout.`);
     },
     onError: (e: Error) => pushToast("error", e.message),
   });
@@ -67,10 +68,16 @@ export function SellerRequestsPage({ embedded = false }: { embedded?: boolean } 
               {declining === r.id ? (
                 <DeclineRow requestId={r.id} onDone={() => setDeclining(null)} />
               ) : (
-                <div className="flex gap-2">
-                  <Button variant="secondary" onClick={() => setDeclining(r.id)}>Decline</Button>
-                  <Button loading={accept.isPending} onClick={() => accept.mutate(r.id)}>Accept order</Button>
-                </div>
+                <>
+                  <label className="flex items-start gap-2 rounded-control border border-border p-3 text-[12.5px] text-body">
+                    <input type="checkbox" checked={Boolean(termsConfirmed[r.id])} onChange={(e) => setTermsConfirmed((s) => ({ ...s, [r.id]: e.target.checked }))} className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>I confirm I can supply these exact goods/services and agree to the recorded quantity, specifications, price and delivery terms. I understand Paystack settles my share to my verified subaccount; TES does not hold my proceeds until delivery. I agree to the seller marketplace terms and applicable refund, chargeback and dispute responsibilities.</span>
+                  </label>
+                  <div className="flex gap-2">
+                    <Button variant="secondary" onClick={() => setDeclining(r.id)}>Decline</Button>
+                    <Button loading={accept.isPending} disabled={!termsConfirmed[r.id]} onClick={() => accept.mutate(r.id)}>Accept order and terms</Button>
+                  </div>
+                </>
               )}
             </Card>
           ))}
