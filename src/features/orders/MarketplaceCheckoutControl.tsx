@@ -6,7 +6,7 @@ import { Card } from "@/components/ui/Card";
  * routes the seller share without waiting for delivery confirmation; that does not
  * satisfy TES's promised conditional-release journey.
  */
-export function MarketplaceCheckoutControl() {
+export function MarketplaceCheckoutControl(_props: { orderId: string }) {
   return (
     <Card className="space-y-3 border-warning/40">
       <div className="flex items-center gap-2"><AlertTriangle className="h-5 w-5 text-warning" /><h2>Payment arrangement being finalised</h2></div>
