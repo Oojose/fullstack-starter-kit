@@ -3,7 +3,7 @@
 **Status:** implementation specification; publish only after legal review and Paystack business activation.
 
 ## 1. Platform role and payment boundary
-TES provides marketplace discovery, order formation, participant communications, delivery coordination, evidence capture, dispute administration and marketplace support. TES is not a bank, wallet provider, escrow agent, lender, money transmitter or payment processor. Paystack processes checkout and applies the approved transaction split. TES must not receive, hold, reserve, pool or internally re-allocate seller purchase proceeds.
+TES provides marketplace discovery, order formation, participant communications, delivery coordination, evidence capture, dispute administration and marketplace support. The payment design is not yet approved for TES's required delivery-conditional release journey. Paystack has confirmed that its standard split payment is not escrow and does not hold seller proceeds until delivery. Therefore, marketplace checkout must remain disabled until a provider explicitly approves a suitable conditional-settlement arrangement or TES changes its commercial model with appropriate legal and Paystack review.
 
 A seller subaccount is a Paystack payout destination under TES's primary Paystack integration; it does not make the seller an independent Paystack merchant. TES remains responsible to Paystack for the obligations stated in its merchant agreement, including chargebacks, disputes and evidence.
 
@@ -17,13 +17,15 @@ Before the buyer commits:
 - No payment is initiated until the seller is active for marketplace split settlement and the order is accepted by both parties.
 
 ## 3. Payment and commission
-- Checkout is initialized server-side in NGN using a Paystack transaction split.
-- Seller share routes to the seller's verified Paystack subaccount. TES receives only its disclosed commission into its main Paystack account.
+- Do not enable the current Paystack split checkout for TES orders that promise seller payment only after buyer delivery confirmation.
+- Standard split settlement routes the seller share to the subaccount and is not delivery-conditional.
+- A future payment model must disclose the actual settlement timing and refund funding before buyer consent.
 - The amount, currency, commission and seller share are calculated server-side; client-calculated amounts are never trusted.
 - Do not create a checkout when the seller subaccount is missing, unverified, suspended, or the Paystack secret/configuration is unavailable.
 - A successful redirect is not proof of payment. Verify signed webhook and server-to-server transaction verification; enforce reference uniqueness, amount/currency matching and idempotency.
 - Payment success, provider settlement and order delivery/acceptance are separate states.
-- No delivery-confirmation event may release or transfer funds. Paystack does not provide delivery-triggered escrow.
+- The current Paystack split integration is hard-disabled; its webhook must not mark orders funded or paid.
+- Do not promise buyer-confirmed release until a provider supports and approves it in writing.
 
 ## 4. Delivery and optional transporter
 - Transport is optional; buyer and seller may arrange collection or another mutually agreed handover.
@@ -45,7 +47,7 @@ Before the buyer commits:
 
 ## 6. Refunds and chargebacks
 - TES does not promise that every payment is refundable or that a refund can be funded by debiting a seller subaccount.
-- Standard split refunds may be funded from TES's main Paystack balance/pending settlement as described by Paystack. Seller recovery is a separate contractual process and must not be represented as an automatic provider debit.
+- Paystack's refund documentation supports full or partial refunds against a prior transaction, but the exact funding source and treatment of a split transaction must be confirmed by Paystack for TES's account before enabling refunds. Seller recovery is a separate contractual process and must not be represented as an automatic provider debit.
 - Only an authorized server-side process may call Paystack's refund API after documented approval.
 - Store provider refund reference, amount, status, timestamps and provider response; reconcile asynchronous results and failures.
 - Never credit an internal TES wallet to imitate a refund.
@@ -66,10 +68,10 @@ Admin can review listings, seller onboarding, order evidence, disputes, refund e
 
 ## 9. Required customer acknowledgements
 Buyer checkout acknowledgement:
-"I have reviewed the seller, goods/services, quantity, condition, specifications, price and delivery terms. I understand that TES facilitates the marketplace transaction and Paystack processes payment. TES does not hold the seller's money in escrow or release it when I confirm delivery. I will inspect the goods before acceptance and report a material mismatch promptly. Once I accept the goods, ordinary change-of-mind returns are not available, subject to applicable legal rights."
+"I have reviewed the seller, goods/services, quantity, condition, specifications, price and delivery terms. I understand that this is an order request, not proof of payment. Before I pay, TES must disclose the payment provider, exact settlement timing, and whether buyer acceptance can affect seller payment. I will inspect the goods before acceptance and report a material mismatch promptly. Once I accept the goods, ordinary change-of-mind returns are not available, subject to applicable legal rights."
 
 Seller order acknowledgement:
-"I confirm that I can supply the goods/services exactly as described and agree to the recorded price, specifications, delivery arrangement and applicable marketplace terms. I understand that payment is processed through Paystack split settlement to my verified subaccount, not held by TES until delivery. I will cooperate with delivery evidence, complaints, lawful refunds and seller-recovery obligations under the seller agreement."
+"I confirm that I can supply the goods/services exactly as described and agree to the recorded price, specifications, delivery arrangement and applicable marketplace terms. I understand that accepting this order does not mean payment has been made. Before checkout, TES must disclose the approved payment arrangement and exactly when my proceeds become payable. I will cooperate with delivery evidence, complaints, lawful refunds and seller-recovery obligations under the seller agreement."
 
 Transport acknowledgement:
 "The transporter is selected by the seller and accepted by the buyer. The buyer and seller have agreed who pays the transporter directly. TES does not select, insure, employ, guarantee or hold money for the transporter."
