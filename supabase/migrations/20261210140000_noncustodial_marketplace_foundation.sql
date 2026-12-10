@@ -38,6 +38,7 @@ alter table public.payments
   add column if not exists platform_commission_minor bigint,
   add column if not exists seller_share_minor bigint,
   add column if not exists paystack_reference text,
+  add column if not exists checkout_url text,
   add column if not exists provider_verified_at timestamptz,
   add column if not exists provider_settlement_status text not null default 'unknown'
     check (provider_settlement_status in ('unknown','pending','settled','failed','reversed')),
