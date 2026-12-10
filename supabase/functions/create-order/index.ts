@@ -13,10 +13,11 @@ Deno.serve(idempotent("create-order", async (req) => {
     const buyerId = await getCallerId(req);
     await enforceRateLimit(serviceClient(), buyerId, "create_order", { limit: 30, windowMs: 3600000 }, "creating orders");   // abuse / cost control
     const body = await req.json();
-    const { sellerId, quantity, unitPrice, currency = "NGN", deliveryDeadline, rail } = body;
+    const { sellerId, quantity, unitPrice, currency = "NGN", deliveryDeadline, rail, acceptedMarketplaceTerms } = body;
     const itemSummary = cleanFreeText(body.itemSummary, 200);          // free text: any product or service, trimmed and length-capped
     const category = resolveCategoryId(body.category);                  // a catalogue id, or "other" — never free text
 
+    if (acceptedMarketplaceTerms !== true) throw new HttpError(400, "Buyer marketplace terms must be accepted before an order is submitted.");
     if (!sellerId || !itemSummary || !(quantity > 0) || !(unitPrice > 0)) {
       throw new HttpError(400, "sellerId, itemSummary, quantity and unitPrice are all required.");
     }
@@ -46,6 +47,8 @@ Deno.serve(idempotent("create-order", async (req) => {
       buyer_id: buyerId, seller_id: sellerId, status: "SUBMITTED", currency,
       subtotal: total, total, delivery_deadline: deliveryDeadline || null, item_summary: itemSummary, category,
       platform_commission_pct: commissionPct,
+      buyer_purchase_terms_version: "TES-MARKETPLACE-2026-12-v1",
+      buyer_purchase_terms_accepted_at: new Date().toISOString(),
     }).select().single();
     if (error) throw new HttpError(500, "Could not create the order.");
 
