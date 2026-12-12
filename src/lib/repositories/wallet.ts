@@ -53,6 +53,18 @@ export const walletRepository = {
     return (data?.banks ?? []) as { name: string; code: string }[];
   },
 
+  /** Resolve a Nigerian account using Paystack's free endpoint, then save the bank-confirmed beneficiary server-side. */
+  async verifyAndSavePayoutAccount(input: { bankCode: string; accountNumber: string }): Promise<{ id: string; accountHolderName: string; bankName: string }> {
+    const { data, error } = await client().functions.invoke("verify-payout-account", { body: input });
+    if (error) {
+      let message = error.message;
+      try { message = (await (error as unknown as { context: Response }).context.json()).error ?? message; } catch { /* keep generic */ }
+      throw new RepositoryError(message, "business");
+    }
+    if (!data?.ok) throw new RepositoryError(data?.error ?? "We couldn't verify this bank account.", "business");
+    return { id: data.id, accountHolderName: data.accountHolderName, bankName: data.bankName };
+  },
+
   /** New accounts start unverified — only TES operations can verify one (a database trigger enforces it). */
   async addPayoutAccount(input: PayoutProfileInput): Promise<void> {
     const db = client();

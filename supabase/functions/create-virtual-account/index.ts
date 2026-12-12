@@ -28,6 +28,14 @@ Deno.serve(async (req) => {
     // Current state first: a repeat request is answered from it without touching the provider again.
     const { data: existing } = await db.from("virtual_accounts").select(COLS).eq("user_id", userId).eq("provider", "paystack").eq("currency", CUR).maybeSingle();
     if (existing?.status === "active") return jsonResponse({ ok: true, ...view(existing) });
+
+    // Free-first launch policy: do not start DVA onboarding until the provider has approved
+    // a compliant path that does not require paid customer identity validation. This is an
+    // explicit server-side gate; hiding the form in the UI alone is not a security control.
+    if (Deno.env.get("DVA_FREE_ONBOARDING_APPROVED") !== "true") {
+      return jsonResponse({ ok: false, code: "dva_deferred", error: "Dedicated virtual-account setup is paused until Paystack confirms an approved no-cost customer-validation path." }, 503);
+    }
+
     const fresh = existing?.status === "requested" && Date.now() - new Date(existing.requested_at ?? existing.created_at).getTime() < STALE_REQUEST_MS;
     if (fresh) return jsonResponse({ ok: true, ...view(existing), note: "Your account number is being set up. This usually takes a few minutes." }, 202);
 

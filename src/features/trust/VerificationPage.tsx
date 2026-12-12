@@ -14,7 +14,7 @@ import { Field, PageHeader, Status, errMsg, fmtDate, inputCls, label } from "./u
 
 const CONSENT_VERSION = "ng-v1";
 const CHECK_COPY: Record<string, { name: string; why: string }> = {
-  contact: { name: "Email and phone", why: "So we can reach you and protect your account." },
+  contact: { name: "Email", why: "So we can reach you and protect your account. Phone SMS verification is deferred." },
   identity: { name: "Identity", why: "Confirms you are who you say you are. Needed to withdraw money." },
   business: { name: "Business registration", why: "Confirms your business is registered and you may act for it." },
   aml: { name: "Sanctions and compliance screening", why: "Run by a screening provider where the law requires it." },
@@ -63,7 +63,7 @@ export function VerificationPage() {
   if (isLoading) return <Skeleton className="h-40 w-full" />;
   if (isError || !data) return <ErrorState message="Couldn't load your verification." onRetry={() => refetch()} />;
   const s = data.summary; const reload = () => qc.invalidateQueries({ queryKey: ["my-verification"] });
-  const rows: [string, boolean][] = [["Account", s.account_created], ["Email and phone", s.contact_verified], ["Identity", s.identity_verified], ["Business", s.business_verified], ["Compliance screening", s.aml_screened], ["Role credentials", s.role_credentials_verified], ["Payout account", s.payout_verified]];
+  const rows: [string, boolean][] = [["Account", s.account_created], ["Email", s.contact_verified], ["Identity", s.identity_verified], ["Business", s.business_verified], ["Compliance screening", s.aml_screened], ["Role credentials", s.role_credentials_verified], ["Payout account", s.payout_verified]];
   return (
     <div className="space-y-5">
       <PageHeader title="Verification" sub="Verification is built in steps. You can browse and sign up freely; what you can do with money or take on as work depends on which steps are complete for your country and role." />
