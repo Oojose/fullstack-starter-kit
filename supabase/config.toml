@@ -8,6 +8,8 @@ project_id = "lsiijedcrbutnelurynw"
 # --- webhooks (signature / secret) ---
 [functions.payment-webhook]
 verify_jwt = false
+[functions.escrowpay-webhook]
+verify_jwt = false
 [functions.payout-webhook]
 verify_jwt = false
 [functions.verification-callback]
