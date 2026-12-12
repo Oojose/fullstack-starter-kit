@@ -38,7 +38,7 @@ function AddAccountForm({ onDone }: { onDone: () => void }) {
   const banks = useQuery({ queryKey: ["payout-banks"], queryFn: () => walletRepository.listBanks(), staleTime: 3_600_000 });
   const resolve = useMutation({
     mutationFn: () => walletRepository.verifyAndSavePayoutAccount({ bankCode, accountNumber }),
-    onSuccess: (result) => {
+    onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["payout-accounts"] });
       pushToast("success", "Bank account name confirmed and payout account saved. A 24-hour safety period applies before withdrawals.");
       onDone();
@@ -61,10 +61,9 @@ function AddAccountForm({ onDone }: { onDone: () => void }) {
           </select>
         </div>
         <div><label htmlFor="acct" className="mb-1 block text-[12.5px] font-medium">Account number</label>
-          <input id="acct" inputMode="numeric" autoComplete="off" maxLength={10} className={cls} value={accountNumber} onChange={(e) => { setAccountNumber(e.target.value.replace(/\D/g, "").slice(0, 10)); setResolvedName(""); }} />
+          <input id="acct" inputMode="numeric" autoComplete="off" maxLength={10} className={cls} value={accountNumber} onChange={(e) => { setAccountNumber(e.target.value.replace(/\D/g, "").slice(0, 10)); }} />
         </div>
       </div>
-      {resolvedName && <div className="rounded-control bg-canvas p-3"><p className="text-[11.5px] text-body">Bank-confirmed account name</p><p className="text-[14px] font-semibold text-ink">{resolvedName}</p></div>}
       <div className="flex gap-2">
         <Button loading={resolve.isPending} disabled={!bankCode || !validAccount || resolve.isPending} onClick={() => resolve.mutate()}>Verify name and save</Button>
         <Button variant="ghost" onClick={onDone}>Cancel</Button>
