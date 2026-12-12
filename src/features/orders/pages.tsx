@@ -34,12 +34,11 @@ import { toMinor } from "@/lib/settlement";
 import { CallLogger } from "@/features/communication/CallLogger";
 import { DisputeThread } from "@/features/orders/DisputeThread";
 import { HandoverForm, HandoverSummary, ReceiptForm, DeliveryRequirements } from "@/features/orders/DeliveryProtocol";
-import { DepositControl } from "@/features/orders/DepositControl";
-import { ConfirmDepositControl } from "@/features/orders/ConfirmDepositControl";
 import type { OrderStatus } from "@/types/domain";
 import { useRealtimeOrders } from "@/lib/realtime/hooks";
 import { routeBase } from "@/app/nav";
 import { InAppNotice } from "@/components/ui/InAppNotice";
+import { MarketplaceCheckoutControl } from "@/features/orders/MarketplaceCheckoutControl";
 
 const STATUS_TONE: Record<OrderStatus, StatusTone> = {
   DRAFT: "neutral", SUBMITTED: "pending", APPROVED: "active", FUNDED: "active",
@@ -277,11 +276,10 @@ export function OrderDetailPage() {
       {(isParty || role === "agent") && data.status !== "REJECTED" && data.status !== "CANCELLED" && <MoneyBreakdown breakdown={orderBreakdown(data)} stage={orderStage(data)} currency={data.currency} />}
       {isParty && !preFunding && data.status !== "REJECTED" && data.status !== "CANCELLED" && <ContractClause order={data} />}
 
-      {awaitingTerms && <p role="status" className="rounded-control bg-warning-subtle px-3 py-2 text-[13px]">Waiting for {data.sellerName} to accept this order. You can deposit as soon as they do.</p>}
-      {role === "seller" && data.status === "SUBMITTED" && !data.termsAcceptedAt && <p role="status" className="rounded-control bg-warning-subtle px-3 py-2 text-[13px]">Accept this order from <b>Requests</b> to let the buyer deposit.</p>}
-      {role === "seller" && data.status === "SUBMITTED" && data.termsAcceptedAt && <p role="status" className="rounded-control bg-canvas px-3 py-2 text-[13px] text-body">You accepted this order. Waiting for the buyer's deposit.</p>}
-      {role === "buyer" && data.status === "SUBMITTED" && data.termsAcceptedAt && <DepositControl orderId={data.id} />}
-      {role === "seller" && data.status === "APPROVED" && <ConfirmDepositControl orderId={data.id} />}
+      {awaitingTerms && <p role="status" className="rounded-control bg-warning-subtle px-3 py-2 text-[13px]">Waiting for {data.sellerName} to accept this order. Paystack checkout becomes available after they accept.</p>}
+      {role === "seller" && data.status === "SUBMITTED" && !data.termsAcceptedAt && <p role="status" className="rounded-control bg-warning-subtle px-3 py-2 text-[13px]">Accept this order from <b>Requests</b> after reviewing the exact specifications and seller marketplace terms.</p>}
+      {role === "seller" && data.status === "SUBMITTED" && data.termsAcceptedAt && <p role="status" className="rounded-control bg-canvas px-3 py-2 text-[13px] text-body">You accepted this order and the marketplace terms. The buyer can now complete Paystack checkout.</p>}
+      {role === "buyer" && data.status === "SUBMITTED" && data.termsAcceptedAt && <MarketplaceCheckoutControl orderId={data.id} />}
 
       {role === "buyer" && data.status === "FUNDED" && data.deliverySelectionMode === "buyer_seller_agree" && data.selectedDeliveryAgentId && !data.deliveryAgentAgreedByBuyer && <AgreeAgentPanel order={data} />}
       {role === "seller" && data.status === "FUNDED" && !data.agentId && <ChooseAgentPanel order={data} />}

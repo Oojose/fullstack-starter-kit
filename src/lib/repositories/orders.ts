@@ -13,7 +13,7 @@ export interface DeliveryCandidate { agentId: string; name: string; rank: number
 
 export interface CreateOrderInput {
   sellerId: string; itemSummary: string; category?: string; quantity: number; unitPrice: number;
-  currency: string; deliveryDeadline: string; rail: PaymentRail;
+  currency: string; deliveryDeadline: string; rail: PaymentRail; acceptedMarketplaceTerms: boolean;
 }
 
 /**
@@ -87,9 +87,14 @@ export const ordersRepository = {
     return invokeOrderFn<Order>("create-order", { ...input }, "order", idempotencyKey);
   },
 
-  async accept(orderId: string): Promise<Order> {
+  async initializeMarketplacePayment(orderId: string): Promise<{ authorizationUrl: string; reference: string }> {
+    return invokeOrderFn<{ authorizationUrl: string; reference: string }>("initialize-marketplace-payment", { orderId });
+  },
+
+  async accept(orderId: string, acceptedMarketplaceTerms: boolean): Promise<Order> {
+    if (acceptedMarketplaceTerms !== true) throw new RepositoryError("Seller marketplace terms must be accepted.", "validation");
     // Returns the accepted order so callers can show its item summary.
-    return invokeOrderFn<Order>("accept-order", { orderId }, "order");
+    return invokeOrderFn<Order>("accept-order", { orderId, acceptedMarketplaceTerms }, "order");
   },
 
   async decline(orderId: string, reason: string): Promise<void> {

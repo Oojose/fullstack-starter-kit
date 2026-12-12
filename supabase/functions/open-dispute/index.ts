@@ -28,12 +28,12 @@ Deno.serve(async (req) => {
     }
     // The formal case first: if it can't be recorded, the order is not frozen with nobody looking at it.
     const { error: caseErr } = await db.rpc("_dispute_create", { p_user: buyerId, p_subject_type: "order", p_subject_id: orderId, p_category: cat, p_description: String(reason).trim(), p_requested: requestedOutcome ? String(requestedOutcome) : "Resolution of the problem described",
-      p_amount: Math.round(Number(order.total) * 100), p_currency: order.currency, p_urgency: "normal", p_concern: cat === "suspected_fraud", p_evidence: Array.isArray(evidence) ? evidence : [], p_hold: true });
+      p_amount: Math.round(Number(order.total) * 100), p_currency: order.currency, p_urgency: "normal", p_concern: cat === "suspected_fraud", p_evidence: Array.isArray(evidence) ? evidence : [], p_hold: false });
     if (caseErr) throw new HttpError(409, caseErr.message.includes("already an open dispute") ? "There is already an open dispute on this order." : "The dispute could not be recorded. Nothing was changed.");
     await db.from("orders").update({ status: "DISPUTED" }).eq("id", orderId);
     await db.from("scheduled_jobs").update({ status: "done" }).eq("idempotency_key", `inspection_release:${orderId}`);
     await recordOrderTransition({ orderId, actorUserId: buyerId, eventType: "DISPUTE_OPENED", fromStatus: order.status, toStatus: "DISPUTED",
-      notify: [{ userId: order.seller_id, title: "Dispute opened", body: `${order.item_summary}: ${reason}. Funds are held.` }] });
+      notify: [{ userId: order.seller_id, title: "Dispute opened", body: `${order.item_summary}: ${reason}. TES has recorded the dispute for review. A dispute does not hold or reverse a Paystack settlement.` }] });
     return jsonResponse({ ok: true });
   } catch (e) { return errorResponse(e); }
 });

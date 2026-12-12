@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@/lib/router-compat";
 import { PackageSearch } from "lucide-react";
 import { Card } from "@/components/ui/Card";
@@ -18,23 +18,12 @@ import { useRealtimeOrders } from "@/lib/realtime/hooks";
 
 /** Seller home: requests you can accept right here, the other orders waiting on you, and three honest numbers. (Recent orders now live only on the Orders page.) */
 export function SellerHomePage() {
-  const qc = useQueryClient();
   useRealtimeOrders();
   const { data: requests, isLoading: loadingReq, refetch: reloadRequests } = useQuery({ queryKey: ["requests"], queryFn: () => ordersRepository.listRequests() });
   const { data: orders, isLoading: loadingOrders, refetch: reloadOrders } = useQuery({ queryKey: ["orders"], queryFn: () => ordersRepository.listForSeller() });
 
   const nearby = useQuery({ queryKey: ["broadcast-feed", "seller"], queryFn: () => broadcastsRepository.feed(), refetchInterval: 5000 });
   const nearbyOpen = nearby.data?.filter((i) => i.status === "open" && i.outcome === "notified").length ?? 0;
-
-  const accept = useMutation({
-    mutationFn: (id: string) => ordersRepository.accept(id),
-    onSuccess: (order) => {
-      qc.invalidateQueries({ queryKey: ["requests"] });
-      qc.invalidateQueries({ queryKey: ["orders"] });
-      pushToast("success", `Accepted — ${order.itemSummary}. The buyer can now pay; you'll be notified.`);
-    },
-    onError: (e: Error) => pushToast("error", e.message),
-  });
 
   if (loadingReq || loadingOrders) return <SkeletonCards />;
   if (!requests || !orders) return <ErrorState message="Your workspace couldn't load." onRetry={() => { void reloadRequests(); void reloadOrders(); }} />;
@@ -70,7 +59,7 @@ export function SellerHomePage() {
                   <div className="min-w-0"><p className="truncate text-[13.5px] font-medium">{r.itemSummary}</p><p className="text-[12.5px] text-body">{r.buyerName} · {money(r.total, r.currency)}</p></div>
                   <div className="flex gap-2">
                     <Link to="/seller/orders?tab=requests"><Button variant="secondary">Review or decline</Button></Link>
-                    <Button loading={accept.isPending && accept.variables === r.id} onClick={() => accept.mutate(r.id)}>Accept</Button>
+                    <Link to="/seller/orders?tab=requests"><Button>Review and accept</Button></Link>
                   </div>
                 </Card>
               </li>
