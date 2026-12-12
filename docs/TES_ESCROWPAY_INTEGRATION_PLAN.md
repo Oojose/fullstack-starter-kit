@@ -71,3 +71,6 @@ The supplied URLs were the base docs, checkout-button guide and webhooks guide a
 - TES_ESCROWPAY_ENABLED=false
 
 Never share secret credentials in chat or source control.
+
+## Applied Supabase migration history
+The migration filenames in this branch match the versions recorded by the connected Supabase project: `20261210154026_escrowpay_provider_foundation`, `20261210154114_escrowpay_verification_lifecycle`, and `20261212140712_noncustodial_marketplace_foundation`. Keep these version prefixes unchanged; do not reapply or rename them without reconciling the remote migration history.
