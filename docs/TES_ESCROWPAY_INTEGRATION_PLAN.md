@@ -29,17 +29,24 @@ The supplied URLs were the base docs, checkout-button guide and webhooks guide a
 - Provider hold expiry and funding instruction expiry fields.
 - Live flag remains false; no credentials stored; no API calls or funds movement.
 
-## Target flow
-1. Buyer and seller agree and snapshot exact order terms.
-2. Buyer and all payees pass required provider verification.
-3. Backend creates a provider transaction with a stable idempotency key.
-4. Buyer pays the provider-issued bank transfer account directly.
-5. A verified webhook plus provider status/amount reconciliation marks funds confirmed.
-6. Seller dispatches; buyer inspects and accepts or opens a dispute.
-7. Authorized backend operation releases only the approved amount to verified recipients.
-8. An evidence-based dispute outcome may trigger partial/full release or refund only against funds still held.
-9. Under-review/compliance hold blocks movement until provider clearance.
-10. Reconciliation runs continuously and escalates approaching 90-day expiry.
+## Target flow and architecture decisions
+1. Buyer and seller agree and snapshot the item/service, price, condition, delivery terms, inspection window, fees and parties before checkout.
+2. Buyer, seller and any recipient who will be paid through EscrowPay complete the provider's required one-time verification. The supplied implementation notes indicate onboarding requires NIN or BVN plus date of birth for individuals; send these directly to the server-side onboarding function and EscrowPay, and do not persist the raw identifiers or date of birth in TES. Persist only the provider party reference and verification outcome. Confirm the exact onboarding payload from the sandbox contract.
+3. Backend creates one EscrowPay transaction for the order, with manual release/refund policy, stable idempotency key and a server-calculated amount. Use the provider's transaction commission field for TES commission only after its exact unit and fee calculation are confirmed; the supplied implementation notes refer to `marketplace_commission_bps`.
+4. Buyer pays the provider-issued bank transfer account directly. Card, Paystack, TES wallet and manual transfer must not be shown as equivalent protected checkout methods.
+5. A signature-verified webhook is only a notification. The processor fetches `GET /transactions/{id}` and validates transaction/order reference, amount, currency, payer and state before marking the order funded.
+6. Seller dispatches only after confirmed funding. Buyer inspects and accepts or opens a dispute.
+7. Release/refund/partial-release operations are server-side, idempotent and amount-bounded. No automatic release timer is enabled.
+8. If a transporter is agreed before transaction activation and the provider contract supports multiple beneficiaries, include the verified transporter in the initial recipient schedule (up to the provider limit). If the transporter is chosen after activation, do not assume beneficiaries can be edited: create a separate delivery-fee transaction, subject to provider confirmation, and make dispatch contingent on its funding. Record who pays the delivery fee and the agreed amount.
+9. An evidence-based dispute outcome may trigger partial/full release or refund only against funds still held. Refund destination is the original payer only.
+10. A provider under-review/compliance hold blocks money movement until provider clearance. Reconciliation runs continuously and escalates well before the 90-day expiry.
+
+## Onboarding and data minimisation
+- Collect date of birth and NIN or BVN only in a dedicated authenticated onboarding form; never place them in URL parameters, analytics, client logs, database profile fields, order snapshots or webhook payload storage.
+- Submit identity data to TES's authenticated Edge Function over TLS; the function forwards it to EscrowPay and discards the request body after processing. Do not log request bodies or provider responses containing identity data.
+- Store only provider party ID, verification method, status, name-match outcome, timestamp and a minimal provider-safe reference. Restrict the verification cache to server-side access.
+- For businesses, use the provider's CAC/business verification flow; an individual's NIN/BVN check is not business KYB.
+- Verify every buyer and every paid recipient, not only users over TES's internal ₦50,000 fraud threshold. Never permit transaction splitting or wallet top-ups as a verification bypass.
 
 ## Server-side security rules
 - Keep secret keys and webhook verification secrets in Supabase secrets, never browser code, source control or logs.
