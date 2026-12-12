@@ -93,10 +93,7 @@ create policy marketplace_refund_participants_read
       where o.id = marketplace_refund_requests.order_id
         and (o.buyer_id = (select auth.uid()) or o.seller_id = (select auth.uid()))
     )
-    or exists (
-      select 1 from public.profiles p
-      where p.id = (select auth.uid()) and p.is_platform_admin = true
-    )
+    or (select public.caller_is_platform_admin())
   );
 
 -- All writes go through authenticated Edge Functions using server-side authorization and service-role access.
