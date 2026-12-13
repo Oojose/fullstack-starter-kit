@@ -84,3 +84,9 @@ Supabase deployment check:
 - Latest database verification: zero marketplace orders/payments, zero wallet balances/deposits/reservations/withdrawal requests/ledger rows, zero EscrowPay participant/payout-account/operation/webhook/refund rows; one profile/auth user and no seller profiles.
 - No sandbox E2E transaction could be created because there is no test seller, order, EscrowPay party or verified sandbox payout account in the project. This must be performed with two test users and EscrowPay's documented sandbox identity fixtures; no real NIN/BVN or live customer funds should be used for the test.
 - No live credential is accepted by the deployed marketplace function. No live transaction has been created. The release and refund feature flags remain off until provider outcomes have been observed and evidenced in the sandbox.
+
+## Supabase migration-history baseline repair (13 Dec 2026)
+
+- Production already contained the schema represented by legacy `0001`–`0052` migration files, but those versions had not been recorded in `supabase_migrations.schema_migrations`. The Supabase Preview job therefore tried to replay `0001_core_schema.sql` against existing objects and failed on the pre-existing `user_role` enum.
+- The remote migration history was repaired as metadata only: the 52 pre-existing numbered baseline migrations were recorded as applied, along with seven older local timestamp aliases whose same migration names were already recorded remotely under the newer `20261113...` versions. No tables, balances, users, orders or provider records were changed by this repair.
+- All 109 remote migration versions now have matching local migration filenames. Twenty local timestamped migrations remain unrecorded remotely and are intentionally left for the Supabase Preview check to validate/apply; they were not marked applied without evidence.
