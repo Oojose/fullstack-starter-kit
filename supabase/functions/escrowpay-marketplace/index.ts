@@ -1,6 +1,8 @@
 import { serviceClient, getCallerId, jsonResponse, errorResponse, HttpError } from "../_shared/client.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
 import { requireServiceRole } from "../_shared/client.ts";
+import { requireMfa } from "../_shared/mfaGuard.ts";
+import { parseAdminRequirement } from "../_shared/mfa.ts";
 import { createEscrowPayClient, EscrowPayError, unwrapData } from "../_shared/escrowpayClient.ts";
 
 const apiKey = () => Deno.env.get("ESCROWPAY_API_KEY") ?? Deno.env.get("ESCROWPAY_SECRET_KEY") ?? "";
@@ -30,6 +32,7 @@ Deno.serve(async (req) => {
     const body = await req.json();
     const action = body?.action;
     const systemRelease = action === "system_release";
+    const adminRelease = action === "admin_release";
     if (systemRelease) requireServiceRole(req, "Automatic EscrowPay release");
     const userId = systemRelease ? "system" : await getCallerId(req);
     const db = serviceClient();
@@ -220,7 +223,7 @@ Deno.serve(async (req) => {
       return jsonResponse({ status, fundedMinor, transactionId, providerUpdatedAt: tx.updated_at ?? null });
     }
 
-    if (action === "release" || action === "refund" || action === "system_release") {
+    if (action === "release" || action === "refund" || action === "system_release" || action === "admin_release") {
       const orderId = body.orderId;
       if (typeof orderId !== "string") throw new HttpError(400, "orderId is required.");
       const { data: payment } = await db.from("payments").select("*")
@@ -246,14 +249,23 @@ Deno.serve(async (req) => {
         throw new HttpError(409, "EscrowPay did not return a consistent held-funds balance. No funds operation was sent.", "provider_balance_unverified");
       }
 
-      if (action === "release" || action === "system_release") {
-        if (!systemRelease && order.buyer_id !== userId) throw new HttpError(403, "Only the buyer can authorize an early or scheduled release.");
-        if (order.status !== "DELIVERED_PENDING_REVIEW" || !order.receipt_confirmed_at || order.marketplace_resolution_status === "open") {
-          throw new HttpError(409, "Release requires confirmed delivery, a valid inspection state and no open dispute.");
+      if (action === "release" || action === "system_release" || action === "admin_release") {
+        if (adminRelease) {
+          const { data: admin } = await db.from("profiles").select("is_platform_admin").eq("id", userId).maybeSingle();
+          if (!admin?.is_platform_admin) throw new HttpError(403, "Only a platform administrator can execute a dispute release.");
+          await requireMfa(req, db, userId, parseAdminRequirement(Deno.env.get("MFA_ADMIN_POLICY")));
+          if (order.status !== "DISPUTED" || order.marketplace_resolution_status !== "closed_no_refund") {
+            throw new HttpError(409, "Dispute release requires a recorded seller-favourable resolution.");
+          }
+        } else {
+          if (!systemRelease && order.buyer_id !== userId) throw new HttpError(403, "Only the buyer can authorize an early or scheduled release.");
+          if (order.status !== "DELIVERED_PENDING_REVIEW" || !order.receipt_confirmed_at || order.marketplace_resolution_status === "open") {
+            throw new HttpError(409, "Release requires confirmed delivery, a valid inspection state and no open dispute.");
+          }
         }
-        const early = !systemRelease && body.early === true;
+        const early = !systemRelease && !adminRelease && body.early === true;
         const inspectionEnd = order.inspection_ends_at ? new Date(order.inspection_ends_at).getTime() : 0;
-        if (!early && inspectionEnd > Date.now()) throw new HttpError(409, "The inspection period has not ended.");
+        if (!early && !systemRelease && !adminRelease && inspectionEnd > Date.now()) throw new HttpError(409, "The inspection period has not ended.");
         const amountMinor = body.amountMinor === undefined ? availableMinor : Number(body.amountMinor);
         if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0 || amountMinor > availableMinor) throw new HttpError(400, "Release amount exceeds provider-confirmed held funds.");
         const operation = amountMinor === availableMinor ? "release" : "partial_release";
@@ -289,7 +301,15 @@ Deno.serve(async (req) => {
             provider_last_status: String(confirmed.status ?? txStatus), provider_settlement_status: allReleased ? "settled" : "pending",
             status: allReleased ? "settled" : "processing", settled_at: allReleased ? new Date().toISOString() : null,
           }).eq("id", payment.id);
-          if (allReleased) await db.from("orders").update({ status: "SETTLED", settled_at: new Date().toISOString(), settlement_reason: early ? "receipt_confirmed" : "window_expired" }).eq("id", orderId).eq("status", "DELIVERED_PENDING_REVIEW");
+          if (allReleased) {
+            const orderUpdate = db.from("orders").update({
+              status: "SETTLED", settled_at: new Date().toISOString(),
+              settlement_reason: adminRelease ? "dispute_resolved" : early ? "receipt_confirmed" : "window_expired",
+              ...(adminRelease ? { marketplace_resolution_status: "closed_no_refund" } : {}),
+            }).eq("id", orderId);
+            if (adminRelease) await orderUpdate.eq("status", "DISPUTED");
+            else await orderUpdate.eq("status", "DELIVERED_PENDING_REVIEW");
+          }
           const summary = { provider_release_id: result.id ?? result.release_id ?? null, released_minor: nowReleased, fully_released: allReleased };
           await db.from("marketplace_provider_operations").update({ status: "succeeded", provider_operation_id: String(summary.provider_release_id ?? ""), response_summary: summary, completed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("idempotency_key", idempotencyKey);
           return jsonResponse({ ok: true, ...summary });
@@ -301,6 +321,7 @@ Deno.serve(async (req) => {
 
       const { data: admin } = await db.from("profiles").select("is_platform_admin").eq("id", userId).maybeSingle();
       if (!admin?.is_platform_admin) throw new HttpError(403, "Only an authorized platform administrator can execute an approved provider refund.");
+      await requireMfa(req, db, userId, parseAdminRequirement(Deno.env.get("MFA_ADMIN_POLICY")));
       if (order.marketplace_resolution_status !== "approved_for_provider_refund" || !["DISPUTED", "CANCELLED"].includes(order.status)) {
         throw new HttpError(409, "Refund requires an approved dispute or cancellation outcome.");
       }
