@@ -251,7 +251,9 @@ Deno.serve(async (req) => {
       const underReview = ["under_review", "compliance_hold", "administrative_hold", "on_hold", "held"].includes(txStatus) ||
         tx.compliance_hold === true || tx.administrative_hold === true || tx.hold_active === true;
       if (underReview) throw new HttpError(409, "EscrowPay has placed this transaction under review. No funds operation was sent.", "compliance_hold");
-      if (!["funded","partially_released","partially_refunded"].includes(txStatus)) throw new HttpError(409, "Provider status is not eligible for another funds operation. Reconcile the transaction before moving funds.", "funding_not_final");
+      const releaseOperation = ["release", "system_release", "admin_release"].includes(action);
+      const allowedStatuses = releaseOperation ? ["funded", "partially_released"] : ["funded", "partially_refunded"];
+      if (!allowedStatuses.includes(txStatus)) throw new HttpError(409, "Provider status is not eligible for this funds operation. Reconcile the transaction before moving funds.", "funding_not_final");
 
       const fundedMinor = Number(tx.funded_minor ?? 0);
       const releasedMinor = Number(tx.released_minor ?? tx.released_amount_minor ?? 0);
@@ -363,6 +365,7 @@ Deno.serve(async (req) => {
         .eq("idempotency_key", idempotencyKey).maybeSingle();
       if (prior?.status === "succeeded") return jsonResponse({ ok: true, reused: true, operation: prior.response_summary });
       const priorSummary = prior?.response_summary && typeof prior.response_summary === "object" ? prior.response_summary as Record<string, unknown> : {};
+      if (releasedMinor !== 0) throw new HttpError(409, "Refunds are prohibited after any amount has been released.");
       const baselineRefunded = Number(priorSummary.baseline_refunded_minor ?? refundedMinor);
       if (prior && refundedMinor >= baselineRefunded + amountMinor) {
         const summary = { ...priorSummary, reconciled_refunded_minor: refundedMinor, fully_refunded: refundedMinor >= fundedMinor - releasedMinor };
@@ -393,15 +396,15 @@ Deno.serve(async (req) => {
           throw new HttpError(503, "Refund was accepted but provider reconciliation has not confirmed it. Do not retry manually.");
         }
         const allRefunded = nowRefunded >= fundedMinor - releasedMinor;
-        const mixedResolution = allRefunded && releasedMinor > 0;
+
         await db.from("payments").update({
           provider_refunded_amount: nowRefunded / 100, provider_refunded_at: allRefunded ? new Date().toISOString() : null,
           provider_last_status: String(confirmed.status ?? txStatus), refund_status: allRefunded ? "succeeded" : "processing",
           provider_settlement_status: allRefunded && releasedMinor > 0 ? "settled" : "pending",
-          status: allRefunded && !mixedResolution ? "refunded" : allRefunded ? "settled" : "processing",
+          status: allRefunded ? "refunded" : "processing",
         }).eq("id", payment.id);
         if (allRefunded) await db.from("orders").update({
-          status: mixedResolution ? "RESOLVED" : "REFUNDED", marketplace_resolution_status: "provider_refunded",
+          status: "REFUNDED", marketplace_resolution_status: "provider_refunded",
         }).eq("id", orderId);
         await db.from("marketplace_refund_requests").update({
           status: allRefunded ? "refunded" : "provider_pending", provider_reference: payment.provider_transaction_id,
