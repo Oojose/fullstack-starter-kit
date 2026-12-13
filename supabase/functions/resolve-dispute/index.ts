@@ -30,12 +30,12 @@ Deno.serve(async (req) => {
     if (order.status !== "DISPUTED") throw new HttpError(409, `This order is ${order.status} — there is no open dispute to resolve.`);
 
     // Never use TES's legacy internal-ledger allocation for a provider-split payment.
-    // A provider refund must be a separately approved Paystack operation with confirmed status.
+    // A provider refund must be a separately approved, reconciled provider operation.
     const { data: marketplacePayment } = await db.from("payments")
       .select("id,payment_model").eq("order_id", orderId)
-      .eq("payment_model", "paystack_marketplace_split").maybeSingle();
+      .in("payment_model", ["paystack_marketplace_split", "escrowpay_marketplace"]).maybeSingle();
     if (marketplacePayment) {
-      throw new HttpError(409, "This order uses a marketplace payment record. Internal TES ledger settlement is prohibited; use the provider refund/reconciliation workflow after the payment model is approved.");
+      throw new HttpError(409, "This order uses provider-held escrow. Internal TES ledger settlement is prohibited; use the guarded provider release/refund workflow after sandbox payout semantics are validated.");
     }
 
     const feeMinor = toMinor(Number(order.delivery_fee ?? 0));
