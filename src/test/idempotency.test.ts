@@ -40,6 +40,11 @@ describe("wiring", () => {
     expect(retiredTopup).toContain("}, 410)");
 
   });
+  it("legacy top-up creation is retired instead of wrapped as a new money operation", () => {
+    const src = read("../../supabase/functions/initiate-topup/index.ts");
+    expect(src).toContain("PAYSTACK_RETIRED");
+    expect(src).toContain("410");
+  });
   it("browsers may send the header, and the table is closed to every client", () => {
     expect(read("../../supabase/functions/_shared/cors.ts")).toContain("idempotency-key");
     const sql = read("../../supabase/migrations/20261104120000_idempotency_keys.sql");
