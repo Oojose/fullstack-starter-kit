@@ -70,6 +70,34 @@ Deno.serve(async (req: Request) => {
         provider_metadata: { last_reconciled_at: new Date().toISOString(), compliance_hold: hold, held_minor: held },
         ...(fullyReleased ? { status: "settled", settled_at: new Date().toISOString() } : fullyRefunded ? { status: "refunded" } : funded > 0 ? { status: "processing" } : {}),
       }).eq("id", payment.id);
+      const { data: pendingOperations } = await db.from("marketplace_provider_operations")
+        .select("id,operation,amount_minor,response_summary")
+        .eq("payment_id", payment.id).in("status", ["processing", "unknown", "under_review"]).limit(50);
+      for (const operation of pendingOperations ?? []) {
+        const baseline = operation.response_summary && typeof operation.response_summary === "object"
+          ? operation.response_summary as Record<string, unknown> : {};
+        const baselineReleased = Number(baseline.baseline_released_minor ?? 0);
+        const baselineRefunded = Number(baseline.baseline_refunded_minor ?? 0);
+        const target = Number(operation.amount_minor ?? 0);
+        const releaseDone = ["release", "partial_release"].includes(operation.operation) &&
+          Number.isSafeInteger(released) && released >= baselineReleased + target;
+        const refundDone = operation.operation === "refund" &&
+          Number.isSafeInteger(refunded) && refunded >= baselineRefunded + target;
+        const completed = releaseDone || refundDone;
+        await db.from("marketplace_provider_operations").update({
+          status: hold && !completed ? "under_review" : completed ? "succeeded" : operation.status === "under_review" ? "unknown" : operation.status,
+          response_summary: { ...baseline, reconciled_released_minor: released, reconciled_refunded_minor: refunded, provider_status: status },
+          ...(completed ? { completed_at: new Date().toISOString() } : {}),
+          updated_at: new Date().toISOString(),
+        }).eq("id", operation.id);
+      }
+      if (allRefunded) {
+        await db.from("marketplace_refund_requests").update({
+          status: "refunded", provider_reference: event.provider_transaction_id,
+          provider_response: { provider_status: status, refunded_minor: refunded },
+          completed_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+        }).eq("payment_id", payment.id).in("status", ["approved_for_provider_refund", "provider_pending"]);
+      }
       if (!hold && status === "funded") await db.from("orders").update({ status: "FUNDED" }).eq("id", order.id).in("status", ["SUBMITTED","APPROVED","ACCEPTED"]);
       if (fullyReleased) await db.from("orders").update({ status: "SETTLED", settled_at: new Date().toISOString(), settlement_reason: "provider_reconciled_release" }).eq("id", order.id).neq("status", "REFUNDED");
       if (fullyRefunded) await db.from("orders").update({ status: "REFUNDED", marketplace_resolution_status: "provider_refunded" }).eq("id", order.id);
