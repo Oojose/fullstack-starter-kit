@@ -7,14 +7,15 @@ const unwrap = (x: any) => x?.data && typeof x.data === "object" ? x.data : x;
 
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
-  const cron = Deno.env.get("CRON_SECRET") ?? "";
-  if (!cron || req.headers.get("x-cron-secret") !== cron) return json({ error: "Forbidden" }, 403);
-  const key = Deno.env.get("ESCROWPAY_API_KEY") ?? Deno.env.get("ESCROWPAY_SECRET_KEY") ?? "";
   const url = Deno.env.get("SUPABASE_URL") ?? "";
   const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-  if (!key.startsWith("ep_test_sk_") || !url || !service) return json({ error: "Sandbox provider configuration is not available" }, 503);
-
+  if (!url || !service) return json({ error: "Scheduler database configuration is not available" }, 503);
   const db = createClient(url, service);
+  const cron = req.headers.get("x-cron-secret") ?? "";
+  const { data: cronAuthorized, error: cronError } = await db.rpc("verify_cron_secret", { p_secret: cron });
+  if (cronError || cronAuthorized !== true) return json({ error: "Forbidden" }, 403);
+  const key = Deno.env.get("ESCROWPAY_API_KEY") ?? Deno.env.get("ESCROWPAY_SECRET_KEY") ?? "";
+  if (!key.startsWith("ep_test_sk_")) return json({ error: "Sandbox provider configuration is not available" }, 503);
   const contextRes = await fetch(base + "/credential-context", { headers: headers(key) });
   const context = unwrap(await contextRes.json().catch(() => ({})));
   if (!contextRes.ok || context.environment !== "test") return json({ error: "EscrowPay credential context is not confirmed as test" }, 503);
@@ -91,7 +92,7 @@ Deno.serve(async (req: Request) => {
           updated_at: new Date().toISOString(),
         }).eq("id", operation.id);
       }
-      if (allRefunded) {
+      if (fullyRefunded) {
         await db.from("marketplace_refund_requests").update({
           status: "refunded", provider_reference: event.provider_transaction_id,
           provider_response: { provider_status: status, refunded_minor: refunded },
