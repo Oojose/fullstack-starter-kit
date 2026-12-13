@@ -5,7 +5,6 @@ import { readFileSync } from "node:fs";
 const fn = (name: string) => readFileSync(`supabase/functions/${name}/index.ts`, "utf8");
 
 const sites: [string, string][] = [
-  ["resolve-dispute", "issueDisputeReceipts("],
   ["execute-dispute-task", "issueDisputeReceipts("],
   ["execute-dispute-task", "issueSourcingRefundReceipts("],
   ["resolve-sourcing-dispute", "issueSourcingRefundReceipts("],
@@ -21,6 +20,16 @@ describe("settlement receipts are wired", () => {
       expect(/import[^;]*receipts\.ts/.test(src)).toBe(true);
     });
   }
+});
+
+describe("provider dispute resolution", () => {
+  it("uses guarded EscrowPay operations instead of internal wallet receipts", () => {
+    const src = fn("resolve-dispute");
+    expect(src).toContain("ESCROWPAY_DISPUTE_RESOLUTION_REQUESTED");
+    expect(src).toContain("/functions/v1/escrowpay-marketplace");
+    expect(src).toContain("approved_for_provider_refund");
+    expect(src).not.toContain("execute_settlement(");
+  });
 });
 
 describe("receipts migration", () => {
