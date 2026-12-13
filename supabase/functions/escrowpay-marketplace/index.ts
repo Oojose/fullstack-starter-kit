@@ -95,7 +95,7 @@ Deno.serve(async (req) => {
         user_id: userId, provider_name: "escrowpay", provider_environment: "test", party_id: partyId,
         subject_type: type === "business_registration" ? "business" : "individual",
         verification_status: verified ? "verified" : identityStatus === "rejected" ? "rejected" : "pending",
-        verified_name_match: verified, verified_at: verified ? new Date().toISOString() : null,
+        verified_name_match: identity.verified_name_match === true || identity.name_match === true, verified_at: verified ? new Date().toISOString() : null,
         last_checked_at: new Date().toISOString(),
         safe_metadata: { masked_identifier: identity.masked_identifier ?? null, verification_reason: identity.verification_reason ?? null },
         updated_at: new Date().toISOString(),
@@ -124,14 +124,15 @@ Deno.serve(async (req) => {
       const checked = unwrapData(await ep.request<Record<string, unknown>>(`/payout-accounts/${encodeURIComponent(payoutId)}`));
       const eligible = checked.payout_eligible === true || checked.eligible === true;
       const status = String(checked.status ?? checked.verification_status ?? "").toLowerCase();
+      const nameMatch = checked.account_name_match === true || checked.name_match === true;
       const verified = eligible && ["verified", "active", "eligible"].includes(status);
       const { error } = await db.from("marketplace_provider_payout_accounts").upsert({
         user_id: userId, provider_name: "escrowpay", provider_environment: "test", provider_party_id: participant.party_id,
         payout_account_id: payoutId, bank_code: bank_code.trim(),
         bank_name: typeof checked.bank_name === "string" ? checked.bank_name : null,
-        account_last4: account_number.slice(-4), account_name_match: verified,
+        account_last4: account_number.slice(-4), account_name_match: nameMatch,
         verification_status: verified ? "verified" : "pending", payout_eligible: eligible, is_default: true,
-        safe_metadata: { status: checked.status ?? checked.verification_status ?? null },
+        safe_metadata: { status: checked.status ?? checked.verification_status ?? null, name_match_reported: checked.account_name_match ?? checked.name_match ?? null },
         updated_at: new Date().toISOString(),
       }, { onConflict: "provider_name,provider_environment,payout_account_id" });
       if (error) throw new HttpError(500, "Could not save the verified payout account.");
