@@ -18,7 +18,7 @@ describe("EscrowPay marketplace payment migration", () => {
   });
 
   it("checks the provider's current funded balance and administrative holds before money movement", () => {
-    expect(edge).toContain('!["funded","partially_released","partially_refunded"].includes(txStatus)');
+    expect(edge).toContain('const allowedStatuses = releaseOperation ? ["funded", "partially_released"] : ["funded", "partially_refunded"]');
     expect(edge).toContain("tx.compliance_hold === true");
     expect(edge).toContain("provider_balance_unverified");
     expect(edge).toContain('source: "escrow_held"');
