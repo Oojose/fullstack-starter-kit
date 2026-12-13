@@ -32,9 +32,11 @@ Deno.serve(async (req) => {
       const { data: order } = await db.from("orders").select("*").eq("id", ins.subject_id).single();
       if (!order) return await fail("Order not found.");
       if (order.status !== "DISPUTED") return await fail(`The order is ${order.status}; funds are not being held for a dispute. A mediator must apply the hold first.`);
-      const { data: providerPayment } = await db.from("payments").select("payment_model")
-        .eq("order_id", order.id).in("payment_model", ["escrowpay_marketplace", "paystack_marketplace_split"]).maybeSingle();
-      if (providerPayment) return await fail("This order uses provider-held escrow. Internal TES ledger settlement is blocked; a platform administrator must resolve it through the guarded provider release/refund workflow.");
+      const { data: providerPayments } = await db.from("payments").select("payment_model,provider_name").eq("order_id", order.id);
+      const providerHeld = (providerPayments ?? []).some((p: { payment_model: string | null; provider_name: string | null }) =>
+        p.provider_name === "paystack" || p.provider_name === "escrowpay" ||
+        p.payment_model === "escrowpay_marketplace" || p.payment_model === "paystack_marketplace_split");
+      if (providerHeld) return await fail("This order uses provider-held escrow. Internal TES ledger settlement is blocked; a platform administrator must resolve it through the guarded provider release/refund workflow.");
       const feeMinor = toMinor(Number(order.delivery_fee ?? 0));
       const buyerShare = order.fee_payer === "buyer_pays" ? feeMinor : order.fee_payer === "split" ? Math.floor(feeMinor / 2) : 0;
       const escrowMinor = toMinor(Number(order.total)) + buyerShare;
