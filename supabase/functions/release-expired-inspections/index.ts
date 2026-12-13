@@ -18,8 +18,26 @@ Deno.serve(async (req) => {
     const providerOrderIds = new Set((providerPayments ?? []).map((p: { order_id: string }) => p.order_id));
     let released = 0; const failures: string[] = [];
     for (const o of due ?? []) {
-      // Provider-held escrow must never be released by TES wallet ledger jobs.
-      if (providerOrderIds.has(o.id)) continue;
+      // Provider-held escrow is released only through EscrowPay after the provider confirms the
+      // transaction is funded, no hold exists, receipt was confirmed, and the inspection window ended.
+      if (providerOrderIds.has(o.id)) {
+        const base = Deno.env.get("SUPABASE_URL");
+        const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+        if (!base || !serviceKey) { failures.push(`${o.id}: platform credentials unavailable`); continue; }
+        try {
+          const response = await fetch(`${base}/functions/v1/escrowpay-marketplace`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${serviceKey}`, apikey: serviceKey, "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "system_release", orderId: o.id }),
+          });
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok) failures.push(`${o.id}: ${String(result.error ?? "provider release not confirmed")}`);
+          else released++;
+        } catch {
+          failures.push(`${o.id}: provider release outcome unknown; reconciliation required`);
+        }
+        continue;
+      }
       const reason = evaluateRelease({ status: o.status, receiptConfirmedAt: new Date(o.receipt_confirmed_at), inspectionActive: isInspectionActive({ buyerAgreedAt: o.inspection_buyer_agreed_at, sellerAgreedAt: o.inspection_seller_agreed_at }), inspectionEndsAt: new Date(o.inspection_ends_at), buyerReleasedEarly: false, now });
       if (reason !== "window_expired") continue;
       try { await settleOrder(o.id, reason, null); await db.from("scheduled_jobs").update({ status: "done" }).eq("idempotency_key", `inspection_release:${o.id}`); released++; }
