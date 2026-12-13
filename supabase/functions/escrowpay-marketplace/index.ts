@@ -144,7 +144,7 @@ Deno.serve(async (req) => {
         db.from("marketplace_provider_participants").select("party_id,verification_status").eq("user_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle(),
         db.from("marketplace_provider_participants").select("party_id,verification_status").eq("user_id", order.seller_id).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle(),
         db.from("marketplace_provider_payout_accounts").select("payout_account_id,payout_eligible,verification_status").eq("user_id", order.seller_id).eq("provider_name", "escrowpay").eq("provider_environment", "test").eq("is_default", true).maybeSingle(),
-        db.from("payments").select("id,status,provider_transaction_id,provider_checkout_url,provider_last_status").eq("order_id", orderId).eq("payer_id", userId).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+        db.from("payments").select("id,status,provider_name,payment_model,provider_transaction_id,provider_checkout_url,provider_last_status").eq("order_id", orderId).eq("payer_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", "test").order("created_at", { ascending: false }).limit(1).maybeSingle(),
       ]);
       if (!buyer || buyer.verification_status !== "verified" || !seller || seller.verification_status !== "verified") throw new HttpError(409, "Both buyer and seller must complete EscrowPay verification.");
       if (!sellerPayout || sellerPayout.verification_status !== "verified" || !sellerPayout.payout_eligible) throw new HttpError(409, "Seller must have a verified, eligible payout account.");
@@ -159,6 +159,7 @@ Deno.serve(async (req) => {
           payer: { party_type: "party", party_id: buyer.party_id },
           beneficiary: { party_type: "party", party_id: seller.party_id },
           payout_account_id: sellerPayout.payout_account_id,
+          payout_preference: "manual",
           release_policy: "manual_only", refund_policy: "manual_only",
           marketplace_commission_bps: commissionBps,
           external_reference: orderId, description: `TES marketplace order ${orderId}`,
@@ -182,10 +183,18 @@ Deno.serve(async (req) => {
         provider_checkout_url: checkoutUrl, provider_last_status: "awaiting_funding",
         payment_model: "escrowpay_marketplace", status: "processing",
       };
-      let update = db.from("payments").update(patch).eq("order_id", orderId).eq("payer_id", userId);
-      if (payment?.id) update = update.eq("id", payment.id);
-      const { error } = await update.select("id").maybeSingle();
-      if (error) throw new HttpError(500, "Checkout was created but TES could not save the payment link. Contact support; do not start another checkout.");
+      if (payment?.id) {
+        const { error } = await db.from("payments").update(patch).eq("id", payment.id);
+        if (error) throw new HttpError(500, "Checkout was created but TES could not save the payment link. Contact support; do not start another checkout.");
+      } else {
+        const { error } = await db.from("payments").insert({
+          order_id: orderId, payer_id: userId, payee_id: order.seller_id, rail: "bank_transfer",
+          amount: Number(order.total), currency: "NGN", status: "processing",
+          ...patch, provider_settlement_status: "pending", refund_status: "not_requested",
+          provider_metadata: { order_reference: orderId },
+        });
+        if (error) throw new HttpError(500, "Checkout was created but TES could not save the payment link. Contact support; do not start another checkout.");
+      }
       return jsonResponse({ checkoutUrl, transactionId, environment: "test" });
     }
 
@@ -209,7 +218,140 @@ Deno.serve(async (req) => {
     }
 
     if (action === "release" || action === "refund") {
-      throw new HttpError(409, "Release and refund execution remain locked until sandbox reconciliation, seller payout routing and the provider's manual payout semantics are validated. No funds operation was sent.");
+      const orderId = body.orderId;
+      if (typeof orderId !== "string") throw new HttpError(400, "orderId is required.");
+      const { data: payment } = await db.from("payments").select("*")
+        .eq("provider_name", "escrowpay").eq("provider_environment", "test")
+        .eq("payment_model", "escrowpay_marketplace").eq("order_id", orderId).maybeSingle();
+      if (!payment?.provider_transaction_id) throw new HttpError(404, "EscrowPay payment was not found.");
+      const { data: order } = await db.from("orders").select("*").eq("id", orderId).maybeSingle();
+      if (!order) throw new HttpError(404, "Order was not found.");
+      const tx = unwrapData(await ep.transaction(payment.provider_transaction_id));
+      const txStatus = String(tx.status ?? "").toLowerCase();
+      const underReview = ["under_review", "compliance_hold", "administrative_hold", "on_hold", "held"].includes(txStatus) ||
+        tx.compliance_hold === true || tx.administrative_hold === true || tx.hold_active === true;
+      if (underReview) throw new HttpError(409, "EscrowPay has placed this transaction under review. No funds operation was sent.", "compliance_hold");
+      if (txStatus !== "funded") throw new HttpError(409, "Provider status is not fully funded. Reconcile the transaction before moving funds.", "funding_not_final");
+
+      const fundedMinor = Number(tx.funded_minor ?? 0);
+      const releasedMinor = Number(tx.released_minor ?? tx.released_amount_minor ?? 0);
+      const refundedMinor = Number(tx.refunded_minor ?? tx.refunded_amount_minor ?? 0);
+      const availableMinor = Number(tx.escrow_held_minor ?? tx.available_minor ?? (fundedMinor - releasedMinor - refundedMinor));
+      if (![fundedMinor, releasedMinor, refundedMinor, availableMinor].every(Number.isSafeInteger) ||
+          fundedMinor <= 0 || releasedMinor < 0 || refundedMinor < 0 || availableMinor <= 0 ||
+          availableMinor > fundedMinor - releasedMinor - refundedMinor) {
+        throw new HttpError(409, "EscrowPay did not return a consistent held-funds balance. No funds operation was sent.", "provider_balance_unverified");
+      }
+
+      if (action === "release") {
+        if (order.buyer_id !== userId) throw new HttpError(403, "Only the buyer can authorize an early or scheduled release.");
+        if (order.status !== "DELIVERED_PENDING_REVIEW" || !order.receipt_confirmed_at || order.marketplace_resolution_status === "open") {
+          throw new HttpError(409, "Release requires confirmed delivery, a valid inspection state and no open dispute.");
+        }
+        const early = body.early === true;
+        const inspectionEnd = order.inspection_ends_at ? new Date(order.inspection_ends_at).getTime() : 0;
+        if (!early && inspectionEnd > Date.now()) throw new HttpError(409, "The inspection period has not ended.");
+        const amountMinor = body.amountMinor === undefined ? availableMinor : Number(body.amountMinor);
+        if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0 || amountMinor > availableMinor) throw new HttpError(400, "Release amount exceeds provider-confirmed held funds.");
+        const operation = amountMinor === availableMinor ? "release" : "partial_release";
+        const idempotencyKey = await stableUuid(`tes:${operation}:${orderId}:${amountMinor}`);
+        const fingerprint = await digest(`${payment.provider_transaction_id}:${operation}:${amountMinor}:NGN`);
+        const { data: prior } = await db.from("marketplace_provider_operations").select("id,status,response_summary")
+          .eq("idempotency_key", idempotencyKey).maybeSingle();
+        if (prior?.status === "succeeded") return jsonResponse({ ok: true, reused: true, operation: prior.response_summary });
+        if (prior && ["processing", "unknown", "under_review"].includes(prior.status)) throw new HttpError(409, "A previous release attempt is unresolved. Reconcile provider status before retrying.");
+        if (!prior) {
+          const { error: journalError } = await db.from("marketplace_provider_operations").insert({
+            order_id: orderId, payment_id: payment.id, provider_name: "escrowpay", operation,
+            idempotency_key: idempotencyKey, request_fingerprint: fingerprint, status: "processing",
+            amount_minor: amountMinor, currency: "NGN", requested_by: userId,
+          });
+          if (journalError) throw new HttpError(409, "A concurrent release operation exists. Reconcile before retrying.");
+        }
+        try {
+          const result = unwrapData(await ep.request<Record<string, unknown>>(
+            `/transactions/${encodeURIComponent(payment.provider_transaction_id)}/releases`,
+            { method: "POST", idempotencyKey, body: { amount_minor: amountMinor, reason: early ? "Buyer confirmed receipt and authorized early release" : "Inspection period ended without a dispute" } },
+          ));
+          const confirmed = unwrapData(await ep.transaction(payment.provider_transaction_id));
+          const nowReleased = Number(confirmed.released_minor ?? confirmed.released_amount_minor ?? 0);
+          if (!Number.isSafeInteger(nowReleased) || nowReleased < releasedMinor + amountMinor) {
+            await db.from("marketplace_provider_operations").update({ status: "unknown", response_summary: { provider_response_received: true, reconciliation_required: true }, updated_at: new Date().toISOString() }).eq("idempotency_key", idempotencyKey);
+            throw new HttpError(503, "Release was accepted but provider reconciliation has not confirmed it. Do not retry manually.");
+          }
+          const totalReleased = nowReleased / 100;
+          const allReleased = nowReleased >= fundedMinor - refundedMinor;
+          await db.from("payments").update({
+            provider_released_amount: totalReleased, provider_released_at: allReleased ? new Date().toISOString() : null,
+            provider_last_status: String(confirmed.status ?? txStatus), provider_settlement_status: allReleased ? "settled" : "pending",
+            status: allReleased ? "settled" : "processing", settled_at: allReleased ? new Date().toISOString() : null,
+          }).eq("id", payment.id);
+          if (allReleased) await db.from("orders").update({ status: "SETTLED", settled_at: new Date().toISOString(), settlement_reason: early ? "receipt_confirmed" : "window_expired" }).eq("id", orderId).eq("status", "DELIVERED_PENDING_REVIEW");
+          const summary = { provider_release_id: result.id ?? result.release_id ?? null, released_minor: nowReleased, fully_released: allReleased };
+          await db.from("marketplace_provider_operations").update({ status: "succeeded", provider_operation_id: String(summary.provider_release_id ?? ""), response_summary: summary, completed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("idempotency_key", idempotencyKey);
+          return jsonResponse({ ok: true, ...summary });
+        } catch (e) {
+          await db.from("marketplace_provider_operations").update({ status: e instanceof EscrowPayError && e.status < 500 ? "failed" : "unknown", response_summary: { outcome: "reconciliation_required" }, updated_at: new Date().toISOString() }).eq("idempotency_key", idempotencyKey);
+          throw e;
+        }
+      }
+
+      const { data: admin } = await db.from("profiles").select("is_platform_admin").eq("id", userId).maybeSingle();
+      if (!admin?.is_platform_admin) throw new HttpError(403, "Only an authorized platform administrator can execute an approved provider refund.");
+      if (order.marketplace_resolution_status !== "approved_for_provider_refund" || !["DISPUTED", "CANCELLED"].includes(order.status)) {
+        throw new HttpError(409, "Refund requires an approved dispute or cancellation outcome.");
+      }
+      if (releasedMinor !== 0) throw new HttpError(409, "Refunds are prohibited after any amount has been released.");
+      const { data: refundRequest } = await db.from("marketplace_refund_requests").select("id,reason,status")
+        .eq("order_id", orderId).eq("payment_id", payment.id).eq("status", "approved_for_provider_refund")
+        .order("requested_at", { ascending: false }).limit(1).maybeSingle();
+      if (!refundRequest) throw new HttpError(409, "No approved refund request exists for this order.");
+      const amountMinor = Number(body.amountMinor ?? availableMinor);
+      if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0 || amountMinor > availableMinor) throw new HttpError(400, "Refund amount exceeds provider-confirmed held funds.");
+      const idempotencyKey = await stableUuid(`tes:refund:${orderId}:${amountMinor}`);
+      const fingerprint = await digest(`${payment.provider_transaction_id}:refund:${amountMinor}:escrow_held:NGN`);
+      const { data: prior } = await db.from("marketplace_provider_operations").select("id,status,response_summary")
+        .eq("idempotency_key", idempotencyKey).maybeSingle();
+      if (prior?.status === "succeeded") return jsonResponse({ ok: true, reused: true, operation: prior.response_summary });
+      if (prior && ["processing", "unknown", "under_review"].includes(prior.status)) throw new HttpError(409, "A previous refund attempt is unresolved. Reconcile provider status before retrying.");
+      if (!prior) {
+        const { error: journalError } = await db.from("marketplace_provider_operations").insert({
+          order_id: orderId, payment_id: payment.id, provider_name: "escrowpay", operation: "refund",
+          idempotency_key: idempotencyKey, request_fingerprint: fingerprint, status: "processing",
+          amount_minor: amountMinor, currency: "NGN", requested_by: userId,
+        });
+        if (journalError) throw new HttpError(409, "A concurrent refund operation exists. Reconcile before retrying.");
+      }
+      try {
+        const result = unwrapData(await ep.request<Record<string, unknown>>(
+          `/transactions/${encodeURIComponent(payment.provider_transaction_id)}/refunds`,
+          { method: "POST", idempotencyKey, body: { amount_minor: amountMinor, source: "escrow_held", reason: String(refundRequest.reason ?? "TES approved refund") } },
+        ));
+        const confirmed = unwrapData(await ep.transaction(payment.provider_transaction_id));
+        const nowRefunded = Number(confirmed.refunded_minor ?? confirmed.refunded_amount_minor ?? 0);
+        if (!Number.isSafeInteger(nowRefunded) || nowRefunded < refundedMinor + amountMinor) {
+          await db.from("marketplace_provider_operations").update({ status: "unknown", response_summary: { provider_response_received: true, reconciliation_required: true }, updated_at: new Date().toISOString() }).eq("idempotency_key", idempotencyKey);
+          throw new HttpError(503, "Refund was accepted but provider reconciliation has not confirmed it. Do not retry manually.");
+        }
+        const allRefunded = nowRefunded >= fundedMinor - releasedMinor;
+        await db.from("payments").update({
+          provider_refunded_amount: nowRefunded / 100, provider_refunded_at: allRefunded ? new Date().toISOString() : null,
+          provider_last_status: String(confirmed.status ?? txStatus), refund_status: allRefunded ? "succeeded" : "processing",
+          status: allRefunded ? "refunded" : "processing",
+        }).eq("id", payment.id);
+        if (allRefunded) await db.from("orders").update({ status: "REFUNDED", marketplace_resolution_status: "provider_refunded" }).eq("id", orderId);
+        await db.from("marketplace_refund_requests").update({
+          status: allRefunded ? "refunded" : "provider_pending", provider_reference: payment.provider_transaction_id,
+          provider_refund_id: String(result.id ?? result.refund_id ?? ""), provider_response: { status: confirmed.status ?? null, refunded_minor: nowRefunded },
+          completed_at: allRefunded ? new Date().toISOString() : null, updated_at: new Date().toISOString(),
+        }).eq("id", refundRequest.id);
+        const summary = { provider_refund_id: result.id ?? result.refund_id ?? null, refunded_minor: nowRefunded, fully_refunded: allRefunded, destination: "original_payer" };
+        await db.from("marketplace_provider_operations").update({ status: "succeeded", provider_operation_id: String(summary.provider_refund_id ?? ""), response_summary: summary, completed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("idempotency_key", idempotencyKey);
+        return jsonResponse({ ok: true, ...summary });
+      } catch (e) {
+        await db.from("marketplace_provider_operations").update({ status: e instanceof EscrowPayError && e.status < 500 ? "failed" : "unknown", response_summary: { outcome: "reconciliation_required" }, updated_at: new Date().toISOString() }).eq("idempotency_key", idempotencyKey);
+        throw e;
+      }
     }
 
     throw new HttpError(400, "Unknown action.");
