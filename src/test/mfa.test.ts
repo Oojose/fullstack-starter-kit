@@ -51,10 +51,13 @@ describe("wiring", () => {
   });
   it("fails closed when the check cannot run", () => expect(readFileSync("supabase/functions/_shared/mfaGuard.ts", "utf8")).toMatch(/if \(error\) throw new HttpError\(503/));
   it("the back office screen is behind the gate", () => expect(readFileSync("src/features/admin/AdminLayout.tsx", "utf8")).toContain("<AdminMfaGate>"));
-  it("the wallet asks for the code and retries when the server wants it", () => {
+  it("legacy wallet withdrawals are removed while the server-side withdrawal gate remains", () => {
     const w = readFileSync("src/features/wallet/pages.tsx", "utf8");
-    expect(w).toContain('r.code === "mfa_verify_required"');
-    expect(w).toContain("submit.mutate()");
+    expect(w).toContain("read-only archive");
+    expect(w).not.toContain("WithdrawForm");
+    const withdrawal = readFileSync("supabase/functions/request-withdrawal/index.ts", "utf8");
+    expect(withdrawal).toContain("requireMfa(");
+    expect(withdrawal.indexOf("requireMfa(")).toBeLessThan(withdrawal.indexOf("enforceRateLimit(db"));
   });
   it("Settings → Security offers set-up", () => expect(readFileSync("src/features/settings/AccountSections.tsx", "utf8")).toMatch(/<TwoStepCard(?:\s+intro="[^"]*")?\s*\/>/));
 });
