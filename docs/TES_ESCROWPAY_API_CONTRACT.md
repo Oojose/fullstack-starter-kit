@@ -42,3 +42,24 @@ This document records only the integration-relevant contract details visible in 
 - Exact live response payloads (the export labels several 200/201 response schemas underspecified).
 - Sandbox proof for the payout preference and bank payout destination mechanics.
 - KYB approval, test credential context, webhook registration and complete sandbox scenarios.
+
+## Sandbox integration implementation status (13 Dec 2026)
+
+- Added server-only `escrowpay-marketplace` Edge Function. It rejects live-key prefixes and verifies `GET /credential-context` reports `environment: test` before each provider API operation.
+- Added buyer/seller participant onboarding UI, seller payout-account registration, bank picker, and buyer hosted-checkout action in the marketplace order page.
+- The function supports participant onboarding, bank listing, payout-account create + verify + read, transaction create + activate + hosted checkout, and provider transaction reconciliation.
+- Raw NIN/BVN/CAC identifiers, dates of birth and full account numbers are sent to EscrowPay for the request only. TES persists provider party IDs, verification outcomes, provider payout-account IDs, masked last four digits and safe status metadata only.
+- Added server-only participant and payout-account mapping tables. RLS is enabled and direct anon/authenticated access is revoked. Supabase-generated TypeScript database types were refreshed.
+- New order funding no longer uses the old internal-ledger `deposit-funds` / `confirm-deposit` path. Paystack provider calls are hard-disabled in the shared provider client; legacy wallet UI is read-only and historical ledger tables are retained.
+- Internal TES ledger settlement is blocked for provider-held escrow payments. The legacy inspection scheduler skips provider-held orders; dispute resolution cannot settle an EscrowPay order through the TES wallet ledger.
+- **Release/refund execution remains deliberately locked.** EscrowPay's API export does not establish whether `payout_preference: manual` pays the verified bank account or retains funds in the business wallet. The current default when omitted is `retain_in_wallet`. Do not enable release or refunds until a sandbox test proves the destination and lifecycle, and confirms original-payer refund behavior. No automatic release/refund has been activated.
+- The sandbox function is deployed with JWT verification enabled. No live credential is accepted, and no live transaction has been created.
+
+### Remaining validation before enabling release/refund
+
+1. Confirm the configured Supabase secret name is one of `ESCROWPAY_API_KEY` or `ESCROWPAY_SECRET_KEY`, and that its key prefix is `ep_test_sk_`. Never expose the value in the client.
+2. Run the test-key identity fixtures for buyer and seller, including failed and under-review cases.
+3. Create and verify a sandbox seller payout account; inspect the returned eligibility and masked destination.
+4. Create, activate and fund a sandbox transaction; reconcile it using `GET /transactions/{id}`, including partial funding, overpayment and administrative hold cases.
+5. In a sandbox-only transaction, prove release payout destination and refund source/recipient behavior. Only then implement scheduled automatic release after inspection expiry and approved refunds after cancellation/dispute resolution.
+6. Keep the legacy ledger and wallet tables as immutable audit history. Drop them only after legal/accounting review and verified zero balances, reservations, pending deposits and withdrawals across the complete historical period.
