@@ -80,6 +80,11 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(disputeTask).toContain("p.provider_name === \"paystack\"");
     expect(disputeTask).toContain("p.provider_name === \"escrowpay\"");
   });
+  it("does not infer identity or bank name-match from generic verification status", () => {
+    expect(edge).toContain("identity.verified_name_match === true || identity.name_match === true");
+    expect(edge).toContain("const nameMatch = checked.account_name_match === true || checked.name_match === true");
+    expect(edge).toContain("account_name_match: nameMatch");
+  });
   it("hard-disables Paystack provider configuration", () => {
     const provider = read("supabase/functions/_shared/paymentProvider.ts");
     expect(provider).toContain("return null;");
