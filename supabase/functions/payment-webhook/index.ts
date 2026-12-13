@@ -21,7 +21,7 @@ import { reportSecurityEvent } from "../_shared/securityEvents.ts";
 Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
   const cfg = providerConfig();
-  if (!cfg) return new Response("Not configured", { status: 503 });
+  if (!cfg) return new Response("Legacy Paystack webhook retired", { status: 200 });
   const raw = await req.text();
   if (!(await verifyWebhookSignature(raw, req.headers.get("x-paystack-signature"), cfg.secretKey))) { await reportSecurityEvent("webhook_signature_failed", { source: "payment-webhook", reason: "invalid signature" }); return new Response("Invalid signature", { status: 401 }); }
 

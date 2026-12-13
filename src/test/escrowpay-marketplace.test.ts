@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+
+const read = (path: string) => readFileSync(path, "utf8");
+
+describe("EscrowPay marketplace payment migration", () => {
+  const edge = read("supabase/functions/escrowpay-marketplace/index.ts");
+  const client = read("supabase/functions/_shared/escrowpayClient.ts");
+  const scheduler = read("supabase/functions/release-expired-inspections/index.ts");
+  const receipt = read("supabase/functions/confirm-delivery/index.ts");
+
+  it("pins every transaction to the test credential book and explicit manual provider controls", () => {
+    expect(client).toContain('apiKey.startsWith("ep_test_sk_")');
+    expect(client).toContain('"/credential-context"');
+    expect(edge).toContain('payout_preference: "manual"');
+    expect(edge).toContain('release_policy: "manual_only"');
+    expect(edge).toContain('refund_policy: "manual_only"');
+  });
+
+  it("checks the provider's current funded balance and administrative holds before money movement", () => {
+    expect(edge).toContain('const allowedStatuses = releaseOperation ? ["funded", "partially_released"] : ["funded", "partially_refunded"]');
+    expect(edge).toContain("tx.compliance_hold === true");
+    expect(edge).toContain("provider_balance_unverified");
+    expect(edge).toContain('source: "escrow_held"');
+  });
+
+  it("uses an idempotent operation journal and verifies releases/refunds with a fresh provider read", () => {
+    expect(edge).toContain("marketplace_provider_operations");
+    expect(edge).toContain("baseline_released_minor");
+    expect(edge).toContain("baseline_refunded_minor");
+    expect(edge).toContain("await ep.transaction(payment.provider_transaction_id)");
+    expect(edge).toContain('action === "system_release"');
+    expect(edge).toContain('action === "system_refund"');
+    expect(edge).toContain("requireServiceRole(req");
+    expect(edge).toContain("requireMfa(req");
+  });
+
+  it("runs automatic release only through the provider path after the inspection deadline", () => {
+    expect(scheduler).toContain("ESCROWPAY_AUTOMATIC_RELEASE_ENABLED");
+    expect(scheduler).toContain('action: "system_release"');
+    expect(scheduler).toContain('eq("status", "DELIVERED_PENDING_REVIEW")');
+    expect(scheduler).toContain("marketplace_provider_webhook_events");
+    expect(scheduler).toContain("marketplace_provider_operations");
+    expect(scheduler).toContain("baseline_released_minor");
+    expect(scheduler).toContain("baseline_refunded_minor");
+  });
+
+  it("routes buyer receipt confirmation to the provider and never the internal TES wallet settlement", () => {
+    expect(receipt).toContain("functions/v1/escrowpay-marketplace");
+    expect(receipt).toContain('action: "release"');
+    expect(receipt).toContain('eq("provider_name", "escrowpay")');
+    expect(receipt).toContain('eq("payment_model", "escrowpay_marketplace")');
+    expect(receipt).toContain("Legacy wallet/Paystack settlement is retired");
+  });
+
+  it("does not create a legacy payment row before the EscrowPay checkout is created", () => {
+    const createOrder = read("supabase/functions/create-order/index.ts");
+    expect(createOrder).not.toContain('from("payments").insert');
+    expect(createOrder).toContain('status: "SUBMITTED"');
+  });
+
+  it("keeps release/refund execution behind explicit sandbox verification flags", () => {
+    expect(edge).toContain('Deno.env.get("ESCROWPAY_RELEASE_DESTINATION_VERIFIED") !== "true"');
+    expect(edge).toContain('Deno.env.get("ESCROWPAY_REFUND_SANDBOX_VERIFIED") !== "true"');
+  });
+
+  it("limits admin dispute resolution to explicit full refund or full seller release outcomes", () => {
+    const dispute = read("supabase/functions/resolve-dispute/index.ts");
+    expect(dispute).toContain("[0,100].includes(sellerPercent)");
+    expect(dispute).toContain('sellerPercent === 0 ? "refund" : "admin_release"');
+    expect(dispute).toContain("Administrator two-step verification is required");
+    expect(dispute).toContain("approved_for_provider_refund");
+  });
+
+  it("blocks all historical provider payments from internal settlement and dispute tasks", () => {
+    const settle = read("supabase/functions/_shared/settleOrder.ts");
+    expect(settle).toContain("p.provider_name === \"paystack\"");
+    expect(settle).toContain("p.provider_name === \"escrowpay\"");
+    const disputeTask = read("supabase/functions/execute-dispute-task/index.ts");
+    expect(disputeTask).toContain("p.provider_name === \"paystack\"");
+    expect(disputeTask).toContain("p.provider_name === \"escrowpay\"");
+  });
+  it("does not infer identity or bank name-match from generic verification status", () => {
+    expect(edge).toContain("identity.verified_name_match === true || identity.name_match === true");
+    expect(edge).toContain("const nameMatch = checked.account_name_match === true || checked.name_match === true");
+    expect(edge).toContain("account_name_match: nameMatch");
+    expect(edge).toContain("payout?.account_name_match === true");
+    expect(edge).toContain("sellerPayout.account_name_match !== true");
+  });
+  it("hard-disables Paystack provider configuration", () => {
+    const provider = read("supabase/functions/_shared/paymentProvider.ts");
+    expect(provider).toContain("return null;");
+  });
+});

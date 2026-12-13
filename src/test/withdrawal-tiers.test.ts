@@ -79,11 +79,14 @@ describe("wired into the withdrawal", () => {
 });
 
 describe("the screen and the withdrawal share one calculation", () => {
-  it("both go through loadWithdrawalLevel, so the card cannot disagree with what is enforced", () => {
+  it("keeps server-side tier calculations while removing the retired withdrawal UI", () => {
     const helper = readFileSync("supabase/functions/_shared/withdrawalLevel.ts", "utf8");
     expect(helper).toContain("export async function loadWithdrawalLevel");
-    for (const f of ["request-withdrawal", "my-withdrawal-level"]) expect(readFileSync(`supabase/functions/${f}/index.ts`, "utf8")).toContain("loadWithdrawalLevel(");
-    expect(readFileSync("src/features/wallet/pages.tsx", "utf8")).toContain("<WithdrawalLevelCard />");
+    for (const f of ["request-withdrawal", "my-withdrawal-level"]) expect(readFileSync("supabase/functions/" + f + "/index.ts", "utf8")).toContain("loadWithdrawalLevel(");
+    const wallet = readFileSync("src/features/wallet/pages.tsx", "utf8");
+    expect(wallet).toContain("read-only archive");
+    expect(wallet).not.toContain("<WithdrawalLevelCard />");
+    expect(wallet).not.toContain("<WithdrawForm");
   });
   it("an unreadable fact means the strictest level", () => {
     const helper = readFileSync("supabase/functions/_shared/withdrawalLevel.ts", "utf8");

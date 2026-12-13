@@ -14,6 +14,9 @@ Deno.serve(async (req) => {
     const db = serviceClient();
     const { data: order } = await db.from("orders").select("*").eq("id", orderId).single();
     if (!order) throw new HttpError(404, "Order not found.");
+    const { data: providerPayment } = await db.from("payments").select("id")
+      .eq("order_id", orderId).eq("provider_name", "escrowpay").eq("payment_model", "escrowpay_marketplace").maybeSingle();
+    if (providerPayment) throw new HttpError(409, "Transporter allocation is not enabled for this EscrowPay transaction. Do not add a transporter after funding until a separate verified delivery transaction is available.");
     if (order.seller_id !== sellerId) throw new HttpError(403, "Only the seller can choose the transporter.");
     const { data: live } = await db.from("delivery_matches").select("id").eq("order_id", orderId).eq("status", "offered").gt("expires_at", new Date().toISOString()).limit(1);
     const gate = canReassign({ status: order.status, hasAgent: Boolean(order.agent_id), liveOfferExists: (live ?? []).length > 0 });

@@ -12,6 +12,9 @@ Deno.serve(async (req) => {
     const db = serviceClient();
     const { data: order } = await db.from("orders").select("*").eq("id", orderId).single();
     if (!order || order.buyer_id !== buyerId) throw new HttpError(403, "Only the buyer can answer this.");
+    const { data: providerPayment } = await db.from("payments").select("id")
+      .eq("order_id", orderId).eq("provider_name", "escrowpay").eq("payment_model", "escrowpay_marketplace").maybeSingle();
+    if (providerPayment) throw new HttpError(409, "Transporter allocation is not enabled for this EscrowPay transaction. Do not add a transporter after funding until a separate verified delivery transaction is available.");
     if (order.status !== "FUNDED" || order.delivery_selection_mode !== "buyer_seller_agree" || !order.selected_delivery_agent_id) throw new HttpError(409, "There's no transporter waiting for your agreement.");
     if (order.delivery_agent_agreed_by_buyer) throw new HttpError(409, "You've already agreed to this transporter.");
     const decision = afterBuyerDecision({ buyerAgrees: Boolean(agree), sellerAgreed: Boolean(order.delivery_agent_agreed_by_seller) });

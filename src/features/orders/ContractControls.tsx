@@ -62,22 +62,14 @@ export function InspectionAgreementCard({ order, role }: { order: Order; role: "
 const RAILS: { id: PaymentRail; label: string }[] = [{ id: "bank_transfer", label: "Bank transfer" }, { id: "card", label: "Card" }, { id: "mobile_money", label: "Mobile money" }];
 
 /** Buyer owes a share of the delivery fee (buyer_pays / split) → it must be paid in before the goods can ship. */
-export function FeeShareControl({ order, role }: { order: Order; role: "buyer" | "seller" }) {
-  const refresh = useRefresh(order.id);
-  const [rail, setRail] = useState<PaymentRail>("bank_transfer");
-  const pay = useMutation({ mutationFn: () => ordersRepository.payFeeShare(order.id, rail), onSuccess: () => { refresh(); pushToast("success", "Delivery fee share paid — the seller can ship."); }, onError: (e: Error) => pushToast("error", errMsg(e)) });
+export function FeeShareControl({ order }: { order: Order; role: "buyer" | "seller" }) {
   const s = feeShareStatus({ feeMinor: toMinor(order.deliveryFee ?? 0), payer: order.feePayer ?? "seller_pays", paidAt: order.feeSharePaidAt ?? null });
   if (s.status === "not_required" || !["FUNDED", "IN_FULFILLMENT", "SHIPPED", "AT_RISK"].includes(order.status)) return null;
-  if (s.status === "paid") return role === "buyer" ? <p className="rounded-control bg-success-subtle px-3 py-2 text-[13px] text-body">Your share of the delivery fee is paid.</p> : null;
-  if (role === "seller") return <p role="status" className="rounded-control bg-warning-subtle px-3 py-2 text-[13px]">Waiting for the buyer to pay their share of the delivery fee ({money(s.dueMinor / 100, order.currency)}). You can ship once it's paid.</p>;
+  if (s.status === "paid") return <p className="rounded-control bg-success-subtle px-3 py-2 text-[13px] text-body">The delivery fee share was recorded in the historical order record.</p>;
   return (
-    <Card className="space-y-3">
-      <h2>Pay your delivery fee share</h2>
-      <p className="text-[13px] text-body">You owe {money(s.dueMinor / 100, order.currency)} of the delivery fee. The seller can't ship until it's paid. It's held in escrow with the rest of your payment.</p>
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Payment method">
-        {RAILS.map((r) => <button key={r.id} type="button" aria-pressed={rail === r.id} onClick={() => setRail(r.id)} className={`min-h-10 rounded-control border px-3 text-[13px] font-medium ${rail === r.id ? "border-primary/40 bg-primary-subtle text-primary" : "border-border bg-surface text-body hover:bg-canvas"}`}>{r.label}</button>)}
-      </div>
-      <Button loading={pay.isPending} onClick={() => pay.mutate()}>Pay {money(s.dueMinor / 100, order.currency)}</Button>
+    <Card className="space-y-2">
+      <h2>Delivery fee payment unavailable</h2>
+      <p className="text-[13px] text-body">TES has retired wallet-based delivery-fee collection. This order needs a separate EscrowPay delivery transaction before delivery can proceed. Do not transfer money to an old TES virtual account or pay off-platform.</p>
     </Card>
   );
 }

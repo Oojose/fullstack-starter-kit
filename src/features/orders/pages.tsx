@@ -39,6 +39,7 @@ import { useRealtimeOrders } from "@/lib/realtime/hooks";
 import { routeBase } from "@/app/nav";
 import { InAppNotice } from "@/components/ui/InAppNotice";
 import { MarketplaceCheckoutControl } from "@/features/orders/MarketplaceCheckoutControl";
+import { EscrowPaySetupPanel } from "@/features/orders/EscrowPaySetupPanel";
 
 const STATUS_TONE: Record<OrderStatus, StatusTone> = {
   DRAFT: "neutral", SUBMITTED: "pending", APPROVED: "active", FUNDED: "active",
@@ -152,14 +153,14 @@ function InspectionBanner({ endsAt, role, onExpired }: { endsAt: string; role: s
   const left = useCountdown(endsAt);
   useEffect(() => { if (left === 0) onExpired(); }, [left === 0]); // eslint-disable-line react-hooks/exhaustive-deps
   const h = Math.floor(left / 3_600_000), m = Math.floor((left % 3_600_000) / 60_000), sec = Math.floor((left % 60_000) / 1000);
-  const text = left === 0 ? "Window closed — releasing funds" : `${h}h ${String(m).padStart(2, "0")}m ${String(sec).padStart(2, "0")}s left`;
+  const text = left === 0 ? "Window closed — provider release verification required" : `${h}h ${String(m).padStart(2, "0")}m ${String(sec).padStart(2, "0")}s left`;
   return (
     <div role="status" className="rounded-card border border-warning/30 bg-warning-subtle p-3 text-[13px]">
       <p className="font-medium text-ink">24-hour inspection · {text}</p>
       <p className="mt-0.5 text-body">
         {role === "buyer"
-          ? "Receipt confirmed. Release the funds now if you're satisfied, or report a problem before the timer ends. If you do nothing, payment releases automatically at zero."
-          : "The buyer is inspecting the delivery. Payment releases when they approve, or automatically when the timer ends if no problem is reported."}
+          ? "Receipt confirmed. Report a problem before the timer ends. At zero, TES checks EscrowPay funding and dispute status. Automatic payout remains disabled until the sandbox confirms the seller bank destination; funds remain held until then."
+          : "The buyer is inspecting the delivery. EscrowPay-held funds remain locked until the inspection period ends without a dispute and the sandbox-verified payout route is enabled."}
       </p>
     </div>
   );
@@ -276,9 +277,10 @@ export function OrderDetailPage() {
       {(isParty || role === "agent") && data.status !== "REJECTED" && data.status !== "CANCELLED" && <MoneyBreakdown breakdown={orderBreakdown(data)} stage={orderStage(data)} currency={data.currency} />}
       {isParty && !preFunding && data.status !== "REJECTED" && data.status !== "CANCELLED" && <ContractClause order={data} />}
 
-      {awaitingTerms && <p role="status" className="rounded-control bg-warning-subtle px-3 py-2 text-[13px]">Waiting for {data.sellerName} to accept this order. Paystack checkout becomes available after they accept.</p>}
+      {awaitingTerms && <p role="status" className="rounded-control bg-warning-subtle px-3 py-2 text-[13px]">Waiting for {data.sellerName} to accept this order. EscrowPay checkout becomes available after they accept.</p>}
       {role === "seller" && data.status === "SUBMITTED" && !data.termsAcceptedAt && <p role="status" className="rounded-control bg-warning-subtle px-3 py-2 text-[13px]">Accept this order from <b>Requests</b> after reviewing the exact specifications and seller marketplace terms.</p>}
-      {role === "seller" && data.status === "SUBMITTED" && data.termsAcceptedAt && <p role="status" className="rounded-control bg-canvas px-3 py-2 text-[13px] text-body">You accepted this order and the marketplace terms. The buyer can now complete Paystack checkout.</p>}
+      {role === "seller" && data.status === "SUBMITTED" && data.termsAcceptedAt && <p role="status" className="rounded-control bg-canvas px-3 py-2 text-[13px] text-body">You accepted this order and the marketplace terms. The buyer can now complete EscrowPay sandbox checkout.</p>}
+      {isParty && data.status === "SUBMITTED" && (role === "buyer" || role === "seller") && <EscrowPaySetupPanel role={role} />}
       {role === "buyer" && data.status === "SUBMITTED" && data.termsAcceptedAt && <MarketplaceCheckoutControl orderId={data.id} />}
 
       {role === "buyer" && data.status === "FUNDED" && data.deliverySelectionMode === "buyer_seller_agree" && data.selectedDeliveryAgentId && !data.deliveryAgentAgreedByBuyer && <AgreeAgentPanel order={data} />}

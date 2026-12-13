@@ -1,17 +1,7 @@
-import { getCallerId, jsonResponse, errorResponse } from "../_shared/client.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
+import { jsonResponse } from "../_shared/client.ts";
 
-/**
- * Managed off-platform transporter accounts are intentionally disabled.
- * Only existing TES transporters can be saved in a user's private address book.
- * Bank-entry and automatic-payout flows require separate financial approval.
- */
-Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
-  try {
-    await getCallerId(req);
-    return jsonResponse({ error: "Off-platform transporter bank payouts are disabled. TES transporters manage their own payout accounts." }, 409);
-  } catch (error) {
-    return errorResponse(error);
-  }
+Deno.serve((req: Request) => {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
+  return jsonResponse({ error: "Legacy transporter wallet and Paystack payout settings are retired. No payout destination is changed.", code: "PAYSTACK_RETIRED" }, 410);
 });

@@ -3649,6 +3649,388 @@ export type Database = {
         }
         Relationships: []
       }
+      marketplace_provider_operations: {
+        Row: {
+          amount_minor: number | null
+          completed_at: string | null
+          created_at: string
+          currency: string
+          id: string
+          idempotency_key: string
+          operation: string
+          order_id: string
+          payment_id: string
+          provider_name: string
+          provider_operation_id: string | null
+          request_fingerprint: string
+          requested_by: string | null
+          response_code: number | null
+          response_summary: NonNullable<Json>
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_minor?: number | null
+          completed_at?: string | null
+          created_at?: string
+          currency?: string
+          id?: string
+          idempotency_key: string
+          operation: string
+          order_id: string
+          payment_id: string
+          provider_name: string
+          provider_operation_id?: string | null
+          request_fingerprint: string
+          requested_by?: string | null
+          response_code?: number | null
+          response_summary?: NonNullable<Json>
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          amount_minor?: number | null
+          completed_at?: string | null
+          created_at?: string
+          currency?: string
+          id?: string
+          idempotency_key?: string
+          operation?: string
+          order_id?: string
+          payment_id?: string
+          provider_name?: string
+          provider_operation_id?: string | null
+          request_fingerprint?: string
+          requested_by?: string | null
+          response_code?: number | null
+          response_summary?: NonNullable<Json>
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "marketplace_provider_operations_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "order_extras"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "marketplace_provider_operations_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "order_summaries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "marketplace_provider_operations_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "marketplace_provider_operations_payment_id_fkey"
+            columns: ["payment_id"]
+            isOneToOne: false
+            referencedRelation: "payments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      marketplace_provider_participants: {
+        Row: {
+          created_at: string
+          expires_at: string | null
+          id: string
+          last_checked_at: string | null
+          party_id: string
+          provider_environment: string
+          provider_name: string
+          safe_metadata: NonNullable<Json>
+          subject_type: string
+          updated_at: string
+          user_id: string
+          verification_status: string
+          verified_at: string | null
+          verified_name_match: boolean | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          expires_at?: string | null
+          id?: string
+          last_checked_at?: string | null
+          party_id: string
+          provider_environment?: string
+          provider_name: string
+          safe_metadata?: NonNullable<Json>
+          subject_type: string
+          updated_at?: string
+          user_id: string
+          verification_status?: string
+          verified_at?: string | null
+          verified_name_match?: boolean | null
+        }
+        Update: {
+          created_at?: string
+          expires_at?: string | null
+          id?: string
+          last_checked_at?: string | null
+          party_id?: string
+          provider_environment?: string
+          provider_name?: string
+          safe_metadata?: NonNullable<Json>
+          subject_type?: string
+          updated_at?: string
+          user_id?: string
+          verification_status?: string
+          verified_at?: string | null
+          verified_name_match?: boolean | null
+        }
+        Relationships: []
+      }
+      marketplace_provider_payout_accounts: {
+        Row: {
+          account_last4: string
+          account_name_match: boolean | null
+          bank_code: string
+          bank_name: string | null
+          created_at: string
+          id: string
+          is_default: boolean
+          payout_account_id: string
+          payout_eligible: boolean
+          provider_environment: string
+          provider_name: string
+          provider_party_id: string
+          safe_metadata: NonNullable<Json>
+          updated_at: string
+          user_id: string
+          verification_status: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_last4: string
+          account_name_match?: boolean | null
+          bank_code: string
+          bank_name?: string | null
+          created_at?: string
+          id?: string
+          is_default?: boolean
+          payout_account_id: string
+          payout_eligible?: boolean
+          provider_environment?: string
+          provider_name: string
+          provider_party_id: string
+          safe_metadata?: NonNullable<Json>
+          updated_at?: string
+          user_id: string
+          verification_status?: string
+        }
+        Update: {
+          account_last4?: string
+          account_name_match?: boolean | null
+          bank_code?: string
+          bank_name?: string | null
+          created_at?: string
+          id?: string
+          is_default?: boolean
+          payout_account_id?: string
+          payout_eligible?: boolean
+          provider_environment?: string
+          provider_name?: string
+          provider_party_id?: string
+          safe_metadata?: NonNullable<Json>
+          updated_at?: string
+          user_id?: string
+          verification_status?: string
+        }
+        Relationships: []
+      }
+      marketplace_provider_verifications: {
+        Row: {
+          created_at: string
+          expires_at: string | null
+          id: string
+          last_checked_at: string | null
+          provider_name: string
+          provider_subject_reference: string | null
+          safe_metadata: NonNullable<Json>
+          status: string
+          subject_type: string
+          updated_at: string
+          user_id: string
+          verification_method: string | null
+          verified_at: string | null
+          verified_name_match: boolean | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          expires_at?: string | null
+          id?: string
+          last_checked_at?: string | null
+          provider_name: string
+          provider_subject_reference?: string | null
+          safe_metadata?: NonNullable<Json>
+          status?: string
+          subject_type: string
+          updated_at?: string
+          user_id: string
+          verification_method?: string | null
+          verified_at?: string | null
+          verified_name_match?: boolean | null
+        }
+        Update: {
+          created_at?: string
+          expires_at?: string | null
+          id?: string
+          last_checked_at?: string | null
+          provider_name?: string
+          provider_subject_reference?: string | null
+          safe_metadata?: NonNullable<Json>
+          status?: string
+          subject_type?: string
+          updated_at?: string
+          user_id?: string
+          verification_method?: string | null
+          verified_at?: string | null
+          verified_name_match?: boolean | null
+        }
+        Relationships: []
+      }
+      marketplace_provider_webhook_events: {
+        Row: {
+          error_code: string | null
+          event_type: string
+          id: string
+          payload_digest: string
+          processed_at: string | null
+          processing_status: string
+          provider_event_id: string | null
+          provider_name: string
+          provider_transaction_id: string | null
+          received_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          error_code?: string | null
+          event_type: string
+          id?: string
+          payload_digest: string
+          processed_at?: string | null
+          processing_status?: string
+          provider_event_id?: string | null
+          provider_name: string
+          provider_transaction_id?: string | null
+          received_at?: string
+        }
+        Update: {
+          error_code?: string | null
+          event_type?: string
+          id?: string
+          payload_digest?: string
+          processed_at?: string | null
+          processing_status?: string
+          provider_event_id?: string | null
+          provider_name?: string
+          provider_transaction_id?: string | null
+          received_at?: string
+        }
+        Relationships: []
+      }
+      marketplace_refund_requests: {
+        Row: {
+          completed_at: string | null
+          evidence: NonNullable<Json>
+          id: string
+          order_id: string
+          payment_id: string
+          provider_reference: string | null
+          provider_refund_id: string | null
+          provider_response: Json | null
+          reason: string
+          requested_at: string
+          requested_by: string
+          review_note: string | null
+          reviewed_by: string | null
+          seller_responded_at: string | null
+          seller_response: string | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          completed_at?: string | null
+          evidence?: NonNullable<Json>
+          id?: string
+          order_id: string
+          payment_id: string
+          provider_reference?: string | null
+          provider_refund_id?: string | null
+          provider_response?: Json | null
+          reason: string
+          requested_at?: string
+          requested_by: string
+          review_note?: string | null
+          reviewed_by?: string | null
+          seller_responded_at?: string | null
+          seller_response?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          completed_at?: string | null
+          evidence?: NonNullable<Json>
+          id?: string
+          order_id?: string
+          payment_id?: string
+          provider_reference?: string | null
+          provider_refund_id?: string | null
+          provider_response?: Json | null
+          reason?: string
+          requested_at?: string
+          requested_by?: string
+          review_note?: string | null
+          reviewed_by?: string | null
+          seller_responded_at?: string | null
+          seller_response?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "marketplace_refund_requests_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "order_extras"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "marketplace_refund_requests_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "order_summaries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "marketplace_refund_requests_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "marketplace_refund_requests_payment_id_fkey"
+            columns: ["payment_id"]
+            isOneToOne: false
+            referencedRelation: "payments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       markets: {
         Row: {
           aliases: string[]
@@ -4228,7 +4610,12 @@ export type Database = {
         Row: {
           accepted_at: string | null
           agent_id: string | null
+          buyer_acceptance_at: string | null
           buyer_id: string
+          buyer_purchase_terms_accepted_at: string | null
+          buyer_purchase_terms_version: string | null
+          buyer_rejection_at: string | null
+          buyer_rejection_reason: string | null
           cancelled_at: string | null
           category: string | null
           contract_snapshot: Json | null
@@ -4264,6 +4651,7 @@ export type Database = {
           inspection_released_early_at: string | null
           inspection_seller_agreed_at: string | null
           item_summary: string
+          marketplace_resolution_status: string
           platform_commission_amount: number | null
           platform_commission_pct: number
           ready_at: string | null
@@ -4273,6 +4661,9 @@ export type Database = {
           route_duration_minutes: number | null
           selected_delivery_agent_id: string | null
           seller_id: string
+          seller_purchase_terms_accepted_at: string | null
+          seller_purchase_terms_version: string | null
+          seller_return_confirmation_at: string | null
           settled_at: string | null
           settlement_reason: string | null
           shipped_at: string | null
@@ -4281,6 +4672,13 @@ export type Database = {
           subtotal: number
           terms_accepted_at: string | null
           total: number
+          transporter_agreed_at: string | null
+          transporter_agreed_by_buyer: boolean
+          transporter_agreed_by_seller: boolean
+          transporter_agreement_note: string | null
+          transporter_agreement_status: string
+          transporter_mode: string
+          transporter_payer: string | null
           updated_at: string
           is_agent_of_order: boolean | null
           is_buyer_of_order: boolean | null
@@ -4293,7 +4691,12 @@ export type Database = {
         Insert: {
           accepted_at?: string | null
           agent_id?: string | null
+          buyer_acceptance_at?: string | null
           buyer_id: string
+          buyer_purchase_terms_accepted_at?: string | null
+          buyer_purchase_terms_version?: string | null
+          buyer_rejection_at?: string | null
+          buyer_rejection_reason?: string | null
           cancelled_at?: string | null
           category?: string | null
           contract_snapshot?: Json | null
@@ -4329,6 +4732,7 @@ export type Database = {
           inspection_released_early_at?: string | null
           inspection_seller_agreed_at?: string | null
           item_summary: string
+          marketplace_resolution_status?: string
           platform_commission_amount?: number | null
           platform_commission_pct?: number
           ready_at?: string | null
@@ -4338,6 +4742,9 @@ export type Database = {
           route_duration_minutes?: number | null
           selected_delivery_agent_id?: string | null
           seller_id: string
+          seller_purchase_terms_accepted_at?: string | null
+          seller_purchase_terms_version?: string | null
+          seller_return_confirmation_at?: string | null
           settled_at?: string | null
           settlement_reason?: string | null
           shipped_at?: string | null
@@ -4346,12 +4753,24 @@ export type Database = {
           subtotal: number
           terms_accepted_at?: string | null
           total: number
+          transporter_agreed_at?: string | null
+          transporter_agreed_by_buyer?: boolean
+          transporter_agreed_by_seller?: boolean
+          transporter_agreement_note?: string | null
+          transporter_agreement_status?: string
+          transporter_mode?: string
+          transporter_payer?: string | null
           updated_at?: string
         }
         Update: {
           accepted_at?: string | null
           agent_id?: string | null
+          buyer_acceptance_at?: string | null
           buyer_id?: string
+          buyer_purchase_terms_accepted_at?: string | null
+          buyer_purchase_terms_version?: string | null
+          buyer_rejection_at?: string | null
+          buyer_rejection_reason?: string | null
           cancelled_at?: string | null
           category?: string | null
           contract_snapshot?: Json | null
@@ -4387,6 +4806,7 @@ export type Database = {
           inspection_released_early_at?: string | null
           inspection_seller_agreed_at?: string | null
           item_summary?: string
+          marketplace_resolution_status?: string
           platform_commission_amount?: number | null
           platform_commission_pct?: number
           ready_at?: string | null
@@ -4396,6 +4816,9 @@ export type Database = {
           route_duration_minutes?: number | null
           selected_delivery_agent_id?: string | null
           seller_id?: string
+          seller_purchase_terms_accepted_at?: string | null
+          seller_purchase_terms_version?: string | null
+          seller_return_confirmation_at?: string | null
           settled_at?: string | null
           settlement_reason?: string | null
           shipped_at?: string | null
@@ -4404,6 +4827,13 @@ export type Database = {
           subtotal?: number
           terms_accepted_at?: string | null
           total?: number
+          transporter_agreed_at?: string | null
+          transporter_agreed_by_buyer?: boolean
+          transporter_agreed_by_seller?: boolean
+          transporter_agreement_note?: string | null
+          transporter_agreement_status?: string
+          transporter_mode?: string
+          transporter_payer?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -4472,15 +4902,40 @@ export type Database = {
       payments: {
         Row: {
           amount: number
+          checkout_url: string | null
           created_at: string
           currency: string
           id: string
           order_id: string
           payee_id: string | null
           payer_id: string
+          payment_model: string
+          paystack_reference: string | null
+          paystack_subaccount_code: string | null
+          platform_commission_minor: number | null
           provider: string | null
+          provider_checkout_expires_at: string | null
+          provider_checkout_reference: string | null
+          provider_checkout_url: string | null
+          provider_environment: string | null
+          provider_funded_amount: number | null
+          provider_funded_at: string | null
+          provider_funding_instructions_expires_at: string | null
+          provider_hold_expires_at: string | null
+          provider_last_status: string | null
+          provider_metadata: NonNullable<Json>
+          provider_name: string
           provider_reference: string | null
+          provider_refunded_amount: number | null
+          provider_refunded_at: string | null
+          provider_released_amount: number | null
+          provider_released_at: string | null
+          provider_settlement_status: string
+          provider_transaction_id: string | null
+          provider_verified_at: string | null
           rail: Database["public"]["Enums"]["payment_rail"]
+          refund_status: string
+          seller_share_minor: number | null
           settled_at: string | null
           status: Database["public"]["Enums"]["payment_status"]
           updated_at: string
@@ -4488,30 +4943,80 @@ export type Database = {
         ComputedFields: never
         Insert: {
           amount: number
+          checkout_url?: string | null
           created_at?: string
           currency?: string
           id?: string
           order_id: string
           payee_id?: string | null
           payer_id: string
+          payment_model?: string
+          paystack_reference?: string | null
+          paystack_subaccount_code?: string | null
+          platform_commission_minor?: number | null
           provider?: string | null
+          provider_checkout_expires_at?: string | null
+          provider_checkout_reference?: string | null
+          provider_checkout_url?: string | null
+          provider_environment?: string | null
+          provider_funded_amount?: number | null
+          provider_funded_at?: string | null
+          provider_funding_instructions_expires_at?: string | null
+          provider_hold_expires_at?: string | null
+          provider_last_status?: string | null
+          provider_metadata?: NonNullable<Json>
+          provider_name?: string
           provider_reference?: string | null
+          provider_refunded_amount?: number | null
+          provider_refunded_at?: string | null
+          provider_released_amount?: number | null
+          provider_released_at?: string | null
+          provider_settlement_status?: string
+          provider_transaction_id?: string | null
+          provider_verified_at?: string | null
           rail: Database["public"]["Enums"]["payment_rail"]
+          refund_status?: string
+          seller_share_minor?: number | null
           settled_at?: string | null
           status?: Database["public"]["Enums"]["payment_status"]
           updated_at?: string
         }
         Update: {
           amount?: number
+          checkout_url?: string | null
           created_at?: string
           currency?: string
           id?: string
           order_id?: string
           payee_id?: string | null
           payer_id?: string
+          payment_model?: string
+          paystack_reference?: string | null
+          paystack_subaccount_code?: string | null
+          platform_commission_minor?: number | null
           provider?: string | null
+          provider_checkout_expires_at?: string | null
+          provider_checkout_reference?: string | null
+          provider_checkout_url?: string | null
+          provider_environment?: string | null
+          provider_funded_amount?: number | null
+          provider_funded_at?: string | null
+          provider_funding_instructions_expires_at?: string | null
+          provider_hold_expires_at?: string | null
+          provider_last_status?: string | null
+          provider_metadata?: NonNullable<Json>
+          provider_name?: string
           provider_reference?: string | null
+          provider_refunded_amount?: number | null
+          provider_refunded_at?: string | null
+          provider_released_amount?: number | null
+          provider_released_at?: string | null
+          provider_settlement_status?: string
+          provider_transaction_id?: string | null
+          provider_verified_at?: string | null
           rail?: Database["public"]["Enums"]["payment_rail"]
+          refund_status?: string
+          seller_share_minor?: number | null
           settled_at?: string | null
           status?: Database["public"]["Enums"]["payment_status"]
           updated_at?: string
@@ -5040,8 +5545,13 @@ export type Database = {
           created_at: string
           description: string | null
           lead_time_days: number
+          marketplace_onboarding_status: string
+          marketplace_terms_accepted_at: string | null
+          marketplace_terms_version: string | null
           offerings: string[]
           on_time_rate: number
+          paystack_subaccount_code: string | null
+          paystack_subaccount_verified_at: string | null
           pickup_city: string | null
           pickup_latitude: number | null
           pickup_longitude: number | null
@@ -5058,8 +5568,13 @@ export type Database = {
           created_at?: string
           description?: string | null
           lead_time_days?: number
+          marketplace_onboarding_status?: string
+          marketplace_terms_accepted_at?: string | null
+          marketplace_terms_version?: string | null
           offerings?: string[]
           on_time_rate?: number
+          paystack_subaccount_code?: string | null
+          paystack_subaccount_verified_at?: string | null
           pickup_city?: string | null
           pickup_latitude?: number | null
           pickup_longitude?: number | null
@@ -5075,8 +5590,13 @@ export type Database = {
           created_at?: string
           description?: string | null
           lead_time_days?: number
+          marketplace_onboarding_status?: string
+          marketplace_terms_accepted_at?: string | null
+          marketplace_terms_version?: string | null
           offerings?: string[]
           on_time_rate?: number
+          paystack_subaccount_code?: string | null
+          paystack_subaccount_verified_at?: string | null
           pickup_city?: string | null
           pickup_latitude?: number | null
           pickup_longitude?: number | null
