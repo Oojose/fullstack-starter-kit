@@ -159,8 +159,8 @@ function InspectionBanner({ endsAt, role, onExpired }: { endsAt: string; role: s
       <p className="font-medium text-ink">24-hour inspection · {text}</p>
       <p className="mt-0.5 text-body">
         {role === "buyer"
-          ? "Receipt confirmed. Report a problem before the timer ends. At zero, TES must reconcile the provider-held funds and confirm release eligibility; this sandbox flow does not auto-release money."
-          : "The buyer is inspecting the delivery. Provider-held funds remain locked until TES confirms the transaction state, checks for disputes and runs the approved release workflow."}
+          ? "Receipt confirmed. Report a problem before the timer ends. At zero, TES checks the EscrowPay funding status and dispute state, then requests payout to the seller’s verified bank account. A provider review or hold stops release."
+          : "The buyer is inspecting the delivery. EscrowPay-held funds are released only after the inspection period ends without a dispute and the provider confirms the funds are eligible."}
       </p>
     </div>
   );
