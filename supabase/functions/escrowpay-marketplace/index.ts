@@ -26,6 +26,22 @@ Deno.serve(async (req) => {
     if (!key) throw new HttpError(503, "EscrowPay test credentials are not configured.");
     const ep = createEscrowPayClient(key);
 
+    if (action === "get_setup_status") {
+      const [{ data: participant }, { data: payout }] = await Promise.all([
+        db.from("marketplace_provider_participants").select("verification_status,subject_type").eq("user_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle(),
+        db.from("marketplace_provider_payout_accounts").select("verification_status,payout_eligible,account_last4,bank_name").eq("user_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", "test").eq("is_default", true).maybeSingle(),
+      ]);
+      return jsonResponse({
+        participantVerified: participant?.verification_status === "verified",
+        participantStatus: participant?.verification_status ?? "not_started",
+        subjectType: participant?.subject_type ?? null,
+        payoutAccountVerified: payout?.verification_status === "verified" && payout?.payout_eligible === true,
+        payoutStatus: payout?.verification_status ?? "not_started",
+        accountLast4: payout?.account_last4 ?? null,
+        bankName: payout?.bank_name ?? null,
+      });
+    }
+
     if (action === "list_banks") {
       const response = unwrapData(await ep.request<Record<string, unknown>>("/banks"));
       const banks = Array.isArray(response.banks) ? response.banks : Array.isArray(response.items) ? response.items : [];
