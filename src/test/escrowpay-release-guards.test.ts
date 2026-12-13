@@ -18,6 +18,10 @@ describe("EscrowPay provider-money movement safety gates", () => {
     expect(edge).toContain("if (underReview)");
     expect(edge).toContain("provider_balance_unverified");
   });
+  it("does not allow a refund after any amount has been released and uses operation-specific provider states", () => {
+    expect(edge).toContain('const allowedStatuses = releaseOperation ? ["funded", "partially_released"] : ["funded", "partially_refunded"]');
+    expect(edge).toContain("if (releasedMinor !== 0) throw new HttpError(409, \"Refunds are prohibited after any amount has been released.\")");
+  });
   it("retires the legacy Paystack seller subaccount endpoint", () => {
     const legacy = readFileSync("supabase/functions/create-seller-subaccount/index.ts", "utf8");
     expect(legacy).toContain('status: 410');
