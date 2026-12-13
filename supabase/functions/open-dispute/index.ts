@@ -33,7 +33,7 @@ Deno.serve(async (req) => {
     await db.from("orders").update({ status: "DISPUTED" }).eq("id", orderId);
     await db.from("scheduled_jobs").update({ status: "done" }).eq("idempotency_key", `inspection_release:${orderId}`);
     await recordOrderTransition({ orderId, actorUserId: buyerId, eventType: "DISPUTE_OPENED", fromStatus: order.status, toStatus: "DISPUTED",
-      notify: [{ userId: order.seller_id, title: "Dispute opened", body: `${order.item_summary}: ${reason}. TES has recorded the dispute for review. A dispute does not hold or reverse a Paystack settlement.` }] });
+      notify: [{ userId: order.seller_id, title: "Dispute opened", body: `${order.item_summary}: ${reason}. TES has recorded the dispute for review. A dispute blocks TES release actions while EscrowPay-held funds remain subject to provider status checks.` }] });
     return jsonResponse({ ok: true });
   } catch (e) { return errorResponse(e); }
 });
