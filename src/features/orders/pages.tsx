@@ -153,14 +153,14 @@ function InspectionBanner({ endsAt, role, onExpired }: { endsAt: string; role: s
   const left = useCountdown(endsAt);
   useEffect(() => { if (left === 0) onExpired(); }, [left === 0]); // eslint-disable-line react-hooks/exhaustive-deps
   const h = Math.floor(left / 3_600_000), m = Math.floor((left % 3_600_000) / 60_000), sec = Math.floor((left % 60_000) / 1000);
-  const text = left === 0 ? "Window closed — releasing funds" : `${h}h ${String(m).padStart(2, "0")}m ${String(sec).padStart(2, "0")}s left`;
+  const text = left === 0 ? "Window closed — provider release review pending" : `${h}h ${String(m).padStart(2, "0")}m ${String(sec).padStart(2, "0")}s left`;
   return (
     <div role="status" className="rounded-card border border-warning/30 bg-warning-subtle p-3 text-[13px]">
       <p className="font-medium text-ink">24-hour inspection · {text}</p>
       <p className="mt-0.5 text-body">
         {role === "buyer"
-          ? "Receipt confirmed. Release the funds now if you're satisfied, or report a problem before the timer ends. If you do nothing, payment releases automatically at zero."
-          : "The buyer is inspecting the delivery. Payment releases when they approve, or automatically when the timer ends if no problem is reported."}
+          ? "Receipt confirmed. Report a problem before the timer ends. At zero, TES must reconcile the provider-held funds and confirm release eligibility; this sandbox flow does not auto-release money."
+          : "The buyer is inspecting the delivery. Provider-held funds remain locked until TES confirms the transaction state, checks for disputes and runs the approved release workflow."}
       </p>
     </div>
   );
