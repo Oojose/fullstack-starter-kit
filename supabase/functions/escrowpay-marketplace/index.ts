@@ -1,5 +1,6 @@
 import { serviceClient, getCallerId, jsonResponse, errorResponse, HttpError } from "../_shared/client.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
+import { requireServiceRole } from "../_shared/client.ts";
 import { createEscrowPayClient, EscrowPayError, unwrapData } from "../_shared/escrowpayClient.ts";
 
 const apiKey = () => Deno.env.get("ESCROWPAY_API_KEY") ?? Deno.env.get("ESCROWPAY_SECRET_KEY") ?? "";
@@ -26,9 +27,11 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   try {
     if (req.method !== "POST") throw new HttpError(405, "Method not allowed.");
-    const userId = await getCallerId(req);
     const body = await req.json();
     const action = body?.action;
+    const systemRelease = action === "system_release";
+    if (systemRelease) requireServiceRole(req, "Automatic EscrowPay release");
+    const userId = systemRelease ? "system" : await getCallerId(req);
     const db = serviceClient();
     const key = apiKey();
     if (!key) throw new HttpError(503, "EscrowPay test credentials are not configured.");
@@ -217,7 +220,7 @@ Deno.serve(async (req) => {
       return jsonResponse({ status, fundedMinor, transactionId, providerUpdatedAt: tx.updated_at ?? null });
     }
 
-    if (action === "release" || action === "refund") {
+    if (action === "release" || action === "refund" || action === "system_release") {
       const orderId = body.orderId;
       if (typeof orderId !== "string") throw new HttpError(400, "orderId is required.");
       const { data: payment } = await db.from("payments").select("*")
@@ -243,12 +246,12 @@ Deno.serve(async (req) => {
         throw new HttpError(409, "EscrowPay did not return a consistent held-funds balance. No funds operation was sent.", "provider_balance_unverified");
       }
 
-      if (action === "release") {
-        if (order.buyer_id !== userId) throw new HttpError(403, "Only the buyer can authorize an early or scheduled release.");
+      if (action === "release" || action === "system_release") {
+        if (!systemRelease && order.buyer_id !== userId) throw new HttpError(403, "Only the buyer can authorize an early or scheduled release.");
         if (order.status !== "DELIVERED_PENDING_REVIEW" || !order.receipt_confirmed_at || order.marketplace_resolution_status === "open") {
           throw new HttpError(409, "Release requires confirmed delivery, a valid inspection state and no open dispute.");
         }
-        const early = body.early === true;
+        const early = !systemRelease && body.early === true;
         const inspectionEnd = order.inspection_ends_at ? new Date(order.inspection_ends_at).getTime() : 0;
         if (!early && inspectionEnd > Date.now()) throw new HttpError(409, "The inspection period has not ended.");
         const amountMinor = body.amountMinor === undefined ? availableMinor : Number(body.amountMinor);
@@ -264,7 +267,7 @@ Deno.serve(async (req) => {
           const { error: journalError } = await db.from("marketplace_provider_operations").insert({
             order_id: orderId, payment_id: payment.id, provider_name: "escrowpay", operation,
             idempotency_key: idempotencyKey, request_fingerprint: fingerprint, status: "processing",
-            amount_minor: amountMinor, currency: "NGN", requested_by: userId,
+            amount_minor: amountMinor, currency: "NGN", requested_by: systemRelease ? null : userId,
           });
           if (journalError) throw new HttpError(409, "A concurrent release operation exists. Reconcile before retrying.");
         }
