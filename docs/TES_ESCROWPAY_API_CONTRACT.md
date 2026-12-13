@@ -63,3 +63,15 @@ This document records only the integration-relevant contract details visible in 
 4. Create, activate and fund a sandbox transaction; reconcile it using `GET /transactions/{id}`, including partial funding, overpayment and administrative hold cases.
 5. In a sandbox-only transaction, prove release payout destination and refund source/recipient behavior. Only then implement scheduled automatic release after inspection expiry and approved refunds after cancellation/dispute resolution.
 6. Keep the legacy ledger and wallet tables as immutable audit history. Drop them only after legal/accounting review and verified zero balances, reservations, pending deposits and withdrawals across the complete historical period.
+
+## Provider-money movement safety gates
+
+- The marketplace function now refuses all release operations unless `ESCROWPAY_RELEASE_DESTINATION_VERIFIED=true` is explicitly set after a sandbox release confirms the verified seller bank destination. It refuses refund operations unless `ESCROWPAY_REFUND_SANDBOX_VERIFIED=true` is explicitly set after a sandbox refund confirms original-payer return from `escrow_held`.
+- Both flags are intentionally absent/false until provider behaviour is observed and documented. Do not set either flag based only on the OpenAPI export.
+- Paystack seller subaccount creation now returns HTTP 410. Existing Paystack DVA, top-up, deposit, withdrawal, payout and reconciliation endpoints are retired at the deployed Edge Function layer; Paystack webhooks are acknowledged and ignored.
+- `confirm-delivery` no longer tells users that release will automatically happen before the provider payout route has been validated.
+- A real sandbox end-to-end transaction still requires an authenticated TES buyer and seller, successful EscrowPay test identity fixtures, a verified sandbox seller bank account and a funded sandbox checkout. The current production database had no marketplace orders/payments at the last check, so there was no existing order suitable for a safe test run.
+
+## Live mode gate
+
+- The current server client rejects live key prefixes and requires the provider credential context to say `test`. Do not remove this guard or create a live transaction until KYB approval, settlement/custody role, contract, fee, dispute and data-processing obligations are confirmed and the exact buyer, seller, order and amount are approved.
