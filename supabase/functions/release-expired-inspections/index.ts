@@ -11,8 +11,15 @@ Deno.serve(async (req) => {
     requireCronSecret(req, "This job");
     const db = serviceClient(); const now = new Date();
     const { data: due } = await db.from("orders").select("*").eq("status", "DELIVERED_PENDING_REVIEW").not("receipt_confirmed_at", "is", null).lte("inspection_ends_at", now.toISOString()).limit(100);
+    const dueIds = (due ?? []).map((o: { id: string }) => o.id);
+    const { data: providerPayments } = dueIds.length
+      ? await db.from("payments").select("order_id").in("order_id", dueIds).in("payment_model", ["escrowpay_marketplace", "paystack_marketplace_split"])
+      : { data: [] };
+    const providerOrderIds = new Set((providerPayments ?? []).map((p: { order_id: string }) => p.order_id));
     let released = 0; const failures: string[] = [];
     for (const o of due ?? []) {
+      // Provider-held escrow must never be released by TES wallet ledger jobs.
+      if (providerOrderIds.has(o.id)) continue;
       const reason = evaluateRelease({ status: o.status, receiptConfirmedAt: new Date(o.receipt_confirmed_at), inspectionActive: isInspectionActive({ buyerAgreedAt: o.inspection_buyer_agreed_at, sellerAgreedAt: o.inspection_seller_agreed_at }), inspectionEndsAt: new Date(o.inspection_ends_at), buyerReleasedEarly: false, now });
       if (reason !== "window_expired") continue;
       try { await settleOrder(o.id, reason, null); await db.from("scheduled_jobs").update({ status: "done" }).eq("idempotency_key", `inspection_release:${o.id}`); released++; }
