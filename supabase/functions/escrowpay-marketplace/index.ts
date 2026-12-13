@@ -44,13 +44,13 @@ Deno.serve(async (req) => {
     if (action === "get_setup_status") {
       const [{ data: participant }, { data: payout }] = await Promise.all([
         db.from("marketplace_provider_participants").select("verification_status,subject_type").eq("user_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle(),
-        db.from("marketplace_provider_payout_accounts").select("verification_status,payout_eligible,account_last4,bank_name").eq("user_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", "test").eq("is_default", true).maybeSingle(),
+        db.from("marketplace_provider_payout_accounts").select("verification_status,payout_eligible,account_name_match,account_last4,bank_name").eq("user_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", "test").eq("is_default", true).maybeSingle(),
       ]);
       return jsonResponse({
         participantVerified: participant?.verification_status === "verified",
         participantStatus: participant?.verification_status ?? "not_started",
         subjectType: participant?.subject_type ?? null,
-        payoutAccountVerified: payout?.verification_status === "verified" && payout?.payout_eligible === true,
+        payoutAccountVerified: payout?.verification_status === "verified" && payout?.payout_eligible === true && payout?.account_name_match === true,
         payoutStatus: payout?.verification_status ?? "not_started",
         accountLast4: payout?.account_last4 ?? null,
         bankName: payout?.bank_name ?? null,
@@ -125,7 +125,7 @@ Deno.serve(async (req) => {
       const eligible = checked.payout_eligible === true || checked.eligible === true;
       const status = String(checked.status ?? checked.verification_status ?? "").toLowerCase();
       const nameMatch = checked.account_name_match === true || checked.name_match === true;
-      const verified = eligible && ["verified", "active", "eligible"].includes(status);
+      const verified = eligible && nameMatch && ["verified", "active", "eligible"].includes(status);
       const { error } = await db.from("marketplace_provider_payout_accounts").upsert({
         user_id: userId, provider_name: "escrowpay", provider_environment: "test", provider_party_id: participant.party_id,
         payout_account_id: payoutId, bank_code: bank_code.trim(),
@@ -154,11 +154,11 @@ Deno.serve(async (req) => {
       const [{ data: buyer }, { data: seller }, { data: sellerPayout }, { data: payment }] = await Promise.all([
         db.from("marketplace_provider_participants").select("party_id,verification_status").eq("user_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle(),
         db.from("marketplace_provider_participants").select("party_id,verification_status").eq("user_id", order.seller_id).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle(),
-        db.from("marketplace_provider_payout_accounts").select("payout_account_id,payout_eligible,verification_status").eq("user_id", order.seller_id).eq("provider_name", "escrowpay").eq("provider_environment", "test").eq("is_default", true).maybeSingle(),
+        db.from("marketplace_provider_payout_accounts").select("payout_account_id,payout_eligible,verification_status,account_name_match").eq("user_id", order.seller_id).eq("provider_name", "escrowpay").eq("provider_environment", "test").eq("is_default", true).maybeSingle(),
         db.from("payments").select("id,status,provider_name,payment_model,provider_transaction_id,provider_checkout_url,provider_last_status").eq("order_id", orderId).eq("payer_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", "test").order("created_at", { ascending: false }).limit(1).maybeSingle(),
       ]);
       if (!buyer || buyer.verification_status !== "verified" || !seller || seller.verification_status !== "verified") throw new HttpError(409, "Both buyer and seller must complete EscrowPay verification.");
-      if (!sellerPayout || sellerPayout.verification_status !== "verified" || !sellerPayout.payout_eligible) throw new HttpError(409, "Seller must have a verified, eligible payout account.");
+      if (!sellerPayout || sellerPayout.verification_status !== "verified" || !sellerPayout.payout_eligible || sellerPayout.account_name_match !== true) throw new HttpError(409, "Seller must have a verified, eligible payout account with a provider-confirmed account-name match.");
       if (payment?.provider_transaction_id && payment.provider_checkout_url) return jsonResponse({ checkoutUrl: payment.provider_checkout_url, transactionId: payment.provider_transaction_id, reused: true });
       const amountMinor = minor(order.total);
       const commissionBps = Math.round(Number(order.platform_commission_pct ?? 0) * 100);
