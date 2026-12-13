@@ -28,9 +28,10 @@ Deno.serve(async (req) => {
           if (!payment) continue; // Payment row may be saved just after webhook delivery; retry next sweep.
           const { data: order } = await db.from("orders").select("id,buyer_id,seller_id,status,marketplace_resolution_status")
             .eq("id", payment.order_id).maybeSingle();
-          const expectedReference = String(tx.external_reference ?? tx.metadata?.tes_order_id ?? "");
+          const txMetadata = tx.metadata && typeof tx.metadata === "object" ? tx.metadata as Record<string, unknown> : {};
+          const expectedReference = String(tx.external_reference ?? txMetadata.tes_order_id ?? "");
           const amountMinor = Math.round(Number(payment.amount) * 100);
-          const providerAmountMinor = Number(tx.amount_minor ?? tx.amount ?? 0);
+          const providerAmountMinor = Number(tx.amount_minor ?? 0);
           if (!order || (expectedReference && expectedReference !== payment.order_id) ||
               (Number.isSafeInteger(providerAmountMinor) && providerAmountMinor > 0 && providerAmountMinor !== amountMinor) ||
               String(tx.currency ?? "NGN").toUpperCase() !== String(payment.currency).toUpperCase()) {
@@ -73,6 +74,32 @@ Deno.serve(async (req) => {
           }).eq("id", event.id);
         } catch {
           // Keep the event received so the next cron run retries a transient provider/API failure.
+        }
+      }
+    }
+    // Execute only refunds that a platform administrator has explicitly approved and recorded.
+    // The service-role route independently checks the approved request, held balance and original-payer source.
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    const baseUrl = Deno.env.get("SUPABASE_URL");
+    if (serviceKey && baseUrl && escrowKey.startsWith("ep_test_sk_")) {
+      const { data: approvedRefunds } = await db.from("marketplace_refund_requests")
+        .select("id,order_id").eq("status", "approved_for_provider_refund")
+        .order("requested_at", { ascending: true }).limit(25);
+      for (const refund of approvedRefunds ?? []) {
+        try {
+          const { data: order } = await db.from("orders").select("status,marketplace_resolution_status").eq("id", refund.order_id).maybeSingle();
+          if (!order || !["DISPUTED","CANCELLED"].includes(order.status) || order.marketplace_resolution_status !== "approved_for_provider_refund") continue;
+          const response = await fetch(`${baseUrl}/functions/v1/escrowpay-marketplace`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${serviceKey}`, apikey: serviceKey, "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "system_refund", orderId: refund.order_id }),
+          });
+          if (!response.ok) {
+            const result = await response.json().catch(() => ({}));
+            console.error("approved EscrowPay refund requires review", refund.id, String(result.error ?? response.status));
+          }
+        } catch {
+          console.error("approved EscrowPay refund outcome unknown; provider reconciliation required", refund.id);
         }
       }
     }
