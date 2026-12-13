@@ -275,12 +275,14 @@ Deno.serve(async (req) => {
         const { data: prior } = await db.from("marketplace_provider_operations").select("id,status,response_summary")
           .eq("idempotency_key", idempotencyKey).maybeSingle();
         if (prior?.status === "succeeded") return jsonResponse({ ok: true, reused: true, operation: prior.response_summary });
-        if (prior && ["processing", "unknown", "under_review"].includes(prior.status)) throw new HttpError(409, "A previous release attempt is unresolved. Reconcile provider status before retrying.");
+        if (prior && ["processing", "under_review"].includes(prior.status)) throw new HttpError(409, "A previous release attempt is unresolved. Reconcile provider status before retrying.");
+        if (prior?.status === "unknown") await db.from("marketplace_provider_operations").update({ status: "processing", updated_at: new Date().toISOString() }).eq("id", prior.id);
         if (!prior) {
           const { error: journalError } = await db.from("marketplace_provider_operations").insert({
             order_id: orderId, payment_id: payment.id, provider_name: "escrowpay", operation,
             idempotency_key: idempotencyKey, request_fingerprint: fingerprint, status: "processing",
             amount_minor: amountMinor, currency: "NGN", requested_by: systemRelease ? null : userId,
+            response_summary: { baseline_released_minor: releasedMinor, baseline_refunded_minor: refundedMinor },
           });
           if (journalError) throw new HttpError(409, "A concurrent release operation exists. Reconcile before retrying.");
         }
@@ -340,12 +342,14 @@ Deno.serve(async (req) => {
       const { data: prior } = await db.from("marketplace_provider_operations").select("id,status,response_summary")
         .eq("idempotency_key", idempotencyKey).maybeSingle();
       if (prior?.status === "succeeded") return jsonResponse({ ok: true, reused: true, operation: prior.response_summary });
-      if (prior && ["processing", "unknown", "under_review"].includes(prior.status)) throw new HttpError(409, "A previous refund attempt is unresolved. Reconcile provider status before retrying.");
+      if (prior && ["processing", "under_review"].includes(prior.status)) throw new HttpError(409, "A previous refund attempt is unresolved. Reconcile provider status before retrying.");
+      if (prior?.status === "unknown") await db.from("marketplace_provider_operations").update({ status: "processing", updated_at: new Date().toISOString() }).eq("id", prior.id);
       if (!prior) {
         const { error: journalError } = await db.from("marketplace_provider_operations").insert({
           order_id: orderId, payment_id: payment.id, provider_name: "escrowpay", operation: "refund",
           idempotency_key: idempotencyKey, request_fingerprint: fingerprint, status: "processing",
           amount_minor: amountMinor, currency: "NGN", requested_by: systemRefund ? null : userId,
+          response_summary: { baseline_released_minor: releasedMinor, baseline_refunded_minor: refundedMinor },
         });
         if (journalError) throw new HttpError(409, "A concurrent refund operation exists. Reconcile before retrying.");
       }
