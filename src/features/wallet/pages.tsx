@@ -22,6 +22,7 @@ export function WalletPage() {
         <h2 className="font-semibold">No new wallet activity</h2>
         <p className="text-[13px] text-body">Paystack top-ups, dedicated virtual accounts, wallet deposits and withdrawals are disabled. Do not send money to an old virtual account or attempt an off-platform payment.</p>
         <p className="text-[13px] text-body">Historical balance and ledger records are retained for reconciliation, audit and any required customer account resolution. They are not a new stored-value service and cannot be used to fund an order.</p>
+        <p className="text-[12px] text-body">Any future payout feature remains subject to identity verification before total withdrawals exceed ₦50,000 in any rolling 24 hours, and controls that flag attempts to split withdrawals to avoid this check. Withdrawals are currently disabled.</p>
         <p className="text-[12px] text-body">For new marketplace orders, use the EscrowPay sandbox checkout shown on the order page. Sandbox transactions do not move real money.</p>
       </Card>
       {history.isLoading ? <Skeleton className="h-24" /> : history.isError ? (
