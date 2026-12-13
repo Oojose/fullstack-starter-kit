@@ -397,6 +397,7 @@ Deno.serve(async (req) => {
         await db.from("payments").update({
           provider_refunded_amount: nowRefunded / 100, provider_refunded_at: allRefunded ? new Date().toISOString() : null,
           provider_last_status: String(confirmed.status ?? txStatus), refund_status: allRefunded ? "succeeded" : "processing",
+          provider_settlement_status: allRefunded && releasedMinor > 0 ? "settled" : "pending",
           status: allRefunded && !mixedResolution ? "refunded" : allRefunded ? "settled" : "processing",
         }).eq("id", payment.id);
         if (allRefunded) await db.from("orders").update({
