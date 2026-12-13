@@ -2,6 +2,7 @@ import { serviceClient, jsonResponse, errorResponse, requireCronSecret } from ".
 import { CORS_HEADERS } from "../_shared/cors.ts";
 import { evaluateRelease, isInspectionActive } from "../_shared/inspection.ts";
 import { settleOrder } from "../_shared/settleOrder.ts";
+import { createEscrowPayClient, unwrapData } from "../_shared/escrowpayClient.ts";
 
 /** Cron (~every 5 min). Does not depend on any browser being open. Releases ONLY orders whose buyer confirmed receipt,
  *  whose agreed inspection window has ended, with no dispute. Re-running is safe: execute_settlement allows one settlement per order. */
@@ -10,6 +11,71 @@ Deno.serve(async (req) => {
   try {
     requireCronSecret(req, "This job");
     const db = serviceClient(); const now = new Date();
+    // Reconcile the signature-verified webhook inbox against the provider's current transaction state.
+    // Webhook bodies are never treated as proof of funding or payout.
+    const escrowKey = Deno.env.get("ESCROWPAY_API_KEY") ?? Deno.env.get("ESCROWPAY_SECRET_KEY") ?? "";
+    if (escrowKey.startsWith("ep_test_sk_")) {
+      const ep = createEscrowPayClient(escrowKey);
+      const { data: inbox } = await db.from("marketplace_provider_webhook_events").select("id,provider_transaction_id,event_type")
+        .eq("provider_name", "escrowpay").eq("processing_status", "received")
+        .not("provider_transaction_id", "is", null).order("received_at", { ascending: true }).limit(50);
+      for (const event of inbox ?? []) {
+        try {
+          const tx = unwrapData(await ep.transaction(event.provider_transaction_id));
+          const status = String(tx.status ?? "").toLowerCase();
+          const { data: payment } = await db.from("payments").select("id,order_id,amount,currency")
+            .eq("provider_name", "escrowpay").eq("provider_transaction_id", event.provider_transaction_id).maybeSingle();
+          if (!payment) continue; // Payment row may be saved just after webhook delivery; retry next sweep.
+          const { data: order } = await db.from("orders").select("id,buyer_id,seller_id,status,marketplace_resolution_status")
+            .eq("id", payment.order_id).maybeSingle();
+          const expectedReference = String(tx.external_reference ?? tx.metadata?.tes_order_id ?? "");
+          const amountMinor = Math.round(Number(payment.amount) * 100);
+          const providerAmountMinor = Number(tx.amount_minor ?? tx.amount ?? 0);
+          if (!order || (expectedReference && expectedReference !== payment.order_id) ||
+              (Number.isSafeInteger(providerAmountMinor) && providerAmountMinor > 0 && providerAmountMinor !== amountMinor) ||
+              String(tx.currency ?? "NGN").toUpperCase() !== String(payment.currency).toUpperCase()) {
+            await db.from("marketplace_provider_webhook_events").update({ processing_status: "failed", error_code: "transaction_mismatch", processed_at: new Date().toISOString() }).eq("id", event.id);
+            continue;
+          }
+          const funded = Number(tx.funded_minor ?? 0);
+          const released = Number(tx.released_minor ?? tx.released_amount_minor ?? 0);
+          const refunded = Number(tx.refunded_minor ?? tx.refunded_amount_minor ?? 0);
+          const held = Number(tx.escrow_held_minor ?? tx.available_minor ?? (funded - released - refunded));
+          const complianceHold = ["under_review","compliance_hold","administrative_hold","on_hold","held"].includes(status) ||
+            tx.compliance_hold === true || tx.administrative_hold === true || tx.hold_active === true;
+          const allReleased = Number.isSafeInteger(funded) && funded > 0 && Number.isSafeInteger(released) && released >= funded - refunded;
+          const allRefunded = Number.isSafeInteger(funded) && funded > 0 && Number.isSafeInteger(refunded) && refunded >= funded - released;
+          const paymentPatch: Record<string, unknown> = {
+            provider_last_status: status,
+            provider_funded_amount: Number.isSafeInteger(funded) ? funded / 100 : null,
+            provider_released_amount: Number.isSafeInteger(released) ? released / 100 : null,
+            provider_refunded_amount: Number.isSafeInteger(refunded) ? refunded / 100 : null,
+            provider_funded_at: funded > 0 ? (tx.funded_at ?? new Date().toISOString()) : null,
+            provider_released_at: allReleased ? (tx.released_at ?? new Date().toISOString()) : null,
+            provider_refunded_at: allRefunded ? (tx.refunded_at ?? new Date().toISOString()) : null,
+            provider_settlement_status: complianceHold ? "pending" : allReleased ? "settled" : ["failed","cancelled","expired"].includes(status) ? "failed" : "pending",
+            refund_status: allRefunded ? "succeeded" : refunded > 0 ? "processing" : "not_requested",
+            provider_metadata: { last_reconciled_at: new Date().toISOString(), compliance_hold: complianceHold, held_minor: Number.isSafeInteger(held) ? held : null },
+            ...(allReleased ? { status: "settled", settled_at: new Date().toISOString() } : allRefunded ? { status: "refunded" } : funded > 0 ? { status: "processing" } : {}),
+          };
+          await db.from("payments").update(paymentPatch).eq("id", payment.id);
+          if (!complianceHold && status === "funded") {
+            await db.from("orders").update({ status: "FUNDED" }).eq("id", order.id).in("status", ["SUBMITTED","APPROVED","ACCEPTED"]);
+          }
+          if (allReleased) {
+            await db.from("orders").update({ status: "SETTLED", settled_at: new Date().toISOString(), settlement_reason: "provider_reconciled_release" }).eq("id", order.id).neq("status", "REFUNDED");
+          } else if (allRefunded) {
+            await db.from("orders").update({ status: "REFUNDED", marketplace_resolution_status: "provider_refunded" }).eq("id", order.id);
+          }
+          await db.from("marketplace_provider_webhook_events").update({
+            processing_status: "processed", processed_at: new Date().toISOString(),
+            error_code: complianceHold ? "compliance_hold" : null,
+          }).eq("id", event.id);
+        } catch {
+          // Keep the event received so the next cron run retries a transient provider/API failure.
+        }
+      }
+    }
     const { data: due } = await db.from("orders").select("*").eq("status", "DELIVERED_PENDING_REVIEW").not("receipt_confirmed_at", "is", null).lte("inspection_ends_at", now.toISOString()).limit(100);
     const dueIds = (due ?? []).map((o: { id: string }) => o.id);
     const { data: providerPayments } = dueIds.length
