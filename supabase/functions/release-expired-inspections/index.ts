@@ -75,7 +75,7 @@ Deno.serve(async (req) => {
               Number.isSafeInteger(refunded) && refunded >= baselineRefunded + target;
             const completed = releaseDone || refundDone;
             await db.from("marketplace_provider_operations").update({
-              status: complianceHold && !completed ? "under_review" : completed ? "succeeded" : operation.status,
+              status: complianceHold && !completed ? "under_review" : completed ? "succeeded" : operation.status === "under_review" ? "unknown" : operation.status,
               response_summary: { ...baseline, reconciled_released_minor: released, reconciled_refunded_minor: refunded, provider_status: status },
               ...(completed ? { completed_at: new Date().toISOString() } : {}),
               updated_at: new Date().toISOString(),
