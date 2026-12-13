@@ -14,7 +14,6 @@ Deno.serve(idempotent("create-order", async (req) => {
     await enforceRateLimit(serviceClient(), buyerId, "create_order", { limit: 30, windowMs: 3600000 }, "creating orders");   // abuse / cost control
     const body = await req.json();
     const { sellerId, quantity, unitPrice, currency = "NGN", deliveryDeadline, acceptedMarketplaceTerms } = body;
-    const rail = "bank_transfer";
     const itemSummary = cleanFreeText(body.itemSummary, 200);          // free text: any product or service, trimmed and length-capped
     const category = resolveCategoryId(body.category);                  // a catalogue id, or "other" — never free text
 
