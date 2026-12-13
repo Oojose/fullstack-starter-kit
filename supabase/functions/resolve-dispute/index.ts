@@ -35,14 +35,28 @@ Deno.serve(async (req) => {
       .select("id,payment_model").eq("order_id", orderId)
       .in("payment_model", ["paystack_marketplace_split", "escrowpay_marketplace"]).maybeSingle();
     if (marketplacePayment?.payment_model === "escrowpay_marketplace") {
-      if (sellerPercent !== 0 && sellerPercent !== 100) {
-        throw new HttpError(409, "Split dispute outcomes are not enabled for provider-held escrow yet. Select a full buyer refund or full seller release; partial splits require separate provider fee and payout reconciliation.");
+      if (Number(order.delivery_fee ?? 0) > 0 || order.agent_id || order.deal_agent_id) {
+        throw new HttpError(409, "This order has additional delivery or agent allocations that are not supported by this provider dispute split. Keep funds held and escalate for manual provider review.");
       }
       const base = Deno.env.get("SUPABASE_URL");
       const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
       const authorization = req.headers.get("Authorization");
       if (!base || !anonKey || !authorization) throw new HttpError(503, "Provider resolution could not be started.");
-      if (sellerPercent === 0) {
+
+      // EscrowPay deducts the snapshotted marketplace commission from the amount released.
+      // Allocate the gross seller portion so the provider's commission deduction yields the
+      // intended net seller amount; refund the buyer's remaining share from escrow_held.
+      const escrowMinor = toMinor(Number(order.total));
+      const sellerBps = Math.round(sellerPercent * 100);
+      const allocation = allocateDisputeResolution({
+        escrowMinor, deliveryFeeMinor: 0, sellerBps,
+        commissionBps: Math.round(Number(order.platform_commission_pct) * 100),
+      });
+      const sellerReleaseMinor = allocation.sellerMinor + allocation.platformMinor;
+      const buyerRefundMinor = allocation.buyerMinor;
+      if (sellerReleaseMinor + buyerRefundMinor !== escrowMinor) throw new HttpError(409, "Provider dispute allocation failed its conservation check.");
+
+      if (buyerRefundMinor > 0) {
         const { data: approved } = await db.from("marketplace_refund_requests").select("id")
           .eq("order_id", orderId).eq("payment_id", marketplacePayment.id)
           .eq("status", "approved_for_provider_refund").limit(1).maybeSingle();
@@ -55,28 +69,45 @@ Deno.serve(async (req) => {
           });
           if (requestError) throw new HttpError(409, "The approved refund decision could not be recorded.");
         }
-        await db.from("orders").update({ marketplace_resolution_status: "approved_for_provider_refund" }).eq("id", orderId).eq("status", "DISPUTED");
-      } else {
-        await db.from("orders").update({ marketplace_resolution_status: "closed_no_refund" }).eq("id", orderId).eq("status", "DISPUTED");
       }
-      const action = sellerPercent === 0 ? "refund" : "admin_release";
-      const response = await fetch(`${base}/functions/v1/escrowpay-marketplace`, {
-        method: "POST",
-        headers: { Authorization: authorization, apikey: anonKey, "Content-Type": "application/json" },
-        body: JSON.stringify({ action, orderId }),
+      await db.from("orders").update({
+        marketplace_resolution_status: buyerRefundMinor > 0 ? "approved_for_provider_refund" : "closed_no_refund",
+      }).eq("id", orderId).eq("status", "DISPUTED");
+
+      const providerOperations: Record<string, unknown> = {};
+      if (sellerReleaseMinor > 0) {
+        const response = await fetch(`${base}/functions/v1/escrowpay-marketplace`, {
+          method: "POST",
+          headers: { Authorization: authorization, apikey: anonKey, "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "admin_release", orderId, amountMinor: sellerReleaseMinor }),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new HttpError(response.status, typeof result.error === "string" ? result.error : "EscrowPay has not confirmed the seller release.");
+        providerOperations.release = result;
+      }
+      if (buyerRefundMinor > 0) {
+        const response = await fetch(`${base}/functions/v1/escrowpay-marketplace`, {
+          method: "POST",
+          headers: { Authorization: authorization, apikey: anonKey, "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "refund", orderId, amountMinor: buyerRefundMinor }),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new HttpError(response.status, typeof result.error === "string" ? result.error : "EscrowPay has not confirmed the buyer refund.");
+        providerOperations.refund = result;
+      }
+      const finalStatus = sellerPercent === 0 ? "REFUNDED" : sellerPercent === 100 ? "SETTLED" : "RESOLVED";
+      await db.from("audit_log").insert({
+        actor_user_id: adminId, action: "ESCROWPAY_DISPUTE_RESOLVED", entity_type: "order", entity_id: orderId,
+        after_state: { sellerPercent, note, allocation, provider: providerOperations },
       });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new HttpError(response.status, typeof result.error === "string" ? result.error : "EscrowPay has not confirmed the dispute resolution.");
-      const finalStatus = sellerPercent === 0 ? "REFUNDED" : "SETTLED";
-      await db.from("audit_log").insert({ actor_user_id: adminId, action: "ESCROWPAY_DISPUTE_RESOLVED", entity_type: "order", entity_id: orderId, after_state: { sellerPercent, note, provider: result } });
       await recordOrderTransition({
         orderId, actorUserId: adminId, eventType: "DISPUTE_RESOLVED", fromStatus: "DISPUTED", toStatus: finalStatus,
         notify: [
-          { userId: order.buyer_id, title: "Dispute resolved", body: sellerPercent === 0 ? `${order.item_summary}: EscrowPay confirmed a refund to your original paying bank account.` : `${order.item_summary}: the dispute was resolved in the seller's favour and EscrowPay confirmed release.` },
-          { userId: order.seller_id, title: "Dispute resolved", body: sellerPercent === 0 ? `${order.item_summary}: the order was refunded to the buyer.` : `${order.item_summary}: EscrowPay confirmed release to your verified payout bank account.` },
+          { userId: order.buyer_id, title: "Dispute resolved", body: `${order.item_summary}: EscrowPay confirmed ${buyerRefundMinor / 100} NGN returned to your original paying bank account.` },
+          { userId: order.seller_id, title: "Dispute resolved", body: `${order.item_summary}: EscrowPay confirmed ${allocation.sellerMinor / 100} NGN payable to your verified bank account.` },
         ],
       });
-      return jsonResponse({ ok: true, finalStatus, provider: result });
+      return jsonResponse({ ok: true, finalStatus, allocation, provider: providerOperations });
     }
     if (marketplacePayment?.payment_model === "paystack_marketplace_split") {
       throw new HttpError(409, "This historical Paystack order cannot be settled through the TES internal ledger. It requires manual provider reconciliation.");
