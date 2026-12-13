@@ -30,11 +30,15 @@ describe("what to do with a key we have seen", () => {
 
 describe("wiring", () => {
   it("the money- and record-creating endpoints are wrapped", () => {
-    for (const fn of ["create-order", "deposit-funds", "create-deal", "initiate-topup", "create-sourcing-request"]) {
+    for (const fn of ["create-order", "deposit-funds", "create-deal", "create-sourcing-request"]) {
       const src = read(`../../supabase/functions/${fn}/index.ts`);
       expect(src).toContain(`Deno.serve(idempotent("${fn}", async (req) => {`);
       expect(src.trimEnd().endsWith("}));")).toBe(true);
     }
+    const retiredTopup = read("../../supabase/functions/initiate-topup/index.ts");
+    expect(retiredTopup).toContain("PAYSTACK_RETIRED");
+    expect(retiredTopup).toContain("}, 410)");
+
   });
   it("browsers may send the header, and the table is closed to every client", () => {
     expect(read("../../supabase/functions/_shared/cors.ts")).toContain("idempotency-key");
