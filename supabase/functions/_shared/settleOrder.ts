@@ -13,9 +13,11 @@ export async function settleOrder(orderId: string, reason: ReleaseReason | "disp
   const db = serviceClient();
   const { data: order } = await db.from("orders").select("*").eq("id", orderId).single();
   if (!order) throw new HttpError(404, "Order not found.");
-  const { data: providerPayment } = await db.from("payments").select("payment_model")
-    .eq("order_id", orderId).in("payment_model", ["escrowpay_marketplace", "paystack_marketplace_split"]).maybeSingle();
-  if (providerPayment) {
+  const { data: providerPayments } = await db.from("payments").select("payment_model,provider_name").eq("order_id", orderId);
+  const providerHeld = (providerPayments ?? []).some((p: { payment_model: string | null; provider_name: string | null }) =>
+    p.provider_name === "paystack" || p.provider_name === "escrowpay" ||
+    p.payment_model === "escrowpay_marketplace" || p.payment_model === "paystack_marketplace_split");
+  if (providerHeld) {
     throw new HttpError(409, "This order is funded through a payment provider. TES internal-ledger settlement is blocked; provider reconciliation and an approved provider release are required.");
   }
   const feeMinor = toMinor(Number(order.delivery_fee ?? 0));
