@@ -60,6 +60,27 @@ Deno.serve(async (req) => {
             ...(allReleased ? { status: "settled", settled_at: new Date().toISOString() } : allRefunded ? { status: "refunded" } : funded > 0 ? { status: "processing" } : {}),
           };
           await db.from("payments").update(paymentPatch).eq("id", payment.id);
+          const { data: pendingOperations } = await db.from("marketplace_provider_operations")
+            .select("id,operation,amount_minor,response_summary")
+            .eq("payment_id", payment.id).in("status", ["processing","unknown","under_review"]).limit(50);
+          for (const operation of pendingOperations ?? []) {
+            const baseline = operation.response_summary && typeof operation.response_summary === "object"
+              ? operation.response_summary as Record<string, unknown> : {};
+            const baselineReleased = Number(baseline.baseline_released_minor ?? 0);
+            const baselineRefunded = Number(baseline.baseline_refunded_minor ?? 0);
+            const target = Number(operation.amount_minor ?? 0);
+            const releaseDone = ["release","partial_release"].includes(operation.operation) &&
+              Number.isSafeInteger(released) && released >= baselineReleased + target;
+            const refundDone = operation.operation === "refund" &&
+              Number.isSafeInteger(refunded) && refunded >= baselineRefunded + target;
+            const completed = releaseDone || refundDone;
+            await db.from("marketplace_provider_operations").update({
+              status: complianceHold && !completed ? "under_review" : completed ? "succeeded" : operation.status,
+              response_summary: { ...baseline, reconciled_released_minor: released, reconciled_refunded_minor: refunded, provider_status: status },
+              ...(completed ? { completed_at: new Date().toISOString() } : {}),
+              updated_at: new Date().toISOString(),
+            }).eq("id", operation.id);
+          }
           if (!complianceHold && status === "funded") {
             await db.from("orders").update({ status: "FUNDED" }).eq("id", order.id).in("status", ["SUBMITTED","APPROVED","ACCEPTED"]);
           }
