@@ -13,16 +13,14 @@ Deno.serve(idempotent("create-order", async (req) => {
     const buyerId = await getCallerId(req);
     await enforceRateLimit(serviceClient(), buyerId, "create_order", { limit: 30, windowMs: 3600000 }, "creating orders");   // abuse / cost control
     const body = await req.json();
-    const { sellerId, quantity, unitPrice, currency = "NGN", deliveryDeadline, rail, acceptedMarketplaceTerms } = body;
+    const { sellerId, quantity, unitPrice, currency = "NGN", deliveryDeadline, acceptedMarketplaceTerms } = body;
+    const rail = "bank_transfer";
     const itemSummary = cleanFreeText(body.itemSummary, 200);          // free text: any product or service, trimmed and length-capped
     const category = resolveCategoryId(body.category);                  // a catalogue id, or "other" — never free text
 
     if (acceptedMarketplaceTerms !== true) throw new HttpError(400, "Buyer marketplace terms must be accepted before an order is submitted.");
     if (!sellerId || !itemSummary || !(quantity > 0) || !(unitPrice > 0)) {
       throw new HttpError(400, "sellerId, itemSummary, quantity and unitPrice are all required.");
-    }
-    if (!["bank_transfer", "card", "mobile_money", "escrow_ton"].includes(rail)) {
-      throw new HttpError(400, "Unrecognized payment rail.");
     }
 
     // Confirm caller is actually a buyer, and the seller exists — never trust the client's framing.
@@ -53,7 +51,6 @@ Deno.serve(idempotent("create-order", async (req) => {
     if (error) throw new HttpError(500, "Could not create the order.");
 
     await db.from("order_items").insert({ order_id: order.id, description: itemSummary, quantity, unit_price: unitPrice, currency });
-    await db.from("payments").insert({ order_id: order.id, payer_id: buyerId, payee_id: sellerId, rail, amount: total, currency, status: "pending" });
 
     await recordOrderTransition({
       orderId: order.id, actorUserId: buyerId, eventType: "ORDER_CREATED", fromStatus: null, toStatus: "SUBMITTED",
