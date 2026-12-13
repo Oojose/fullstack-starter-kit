@@ -75,3 +75,12 @@ This document records only the integration-relevant contract details visible in 
 ## Live mode gate
 
 - The current server client rejects live key prefixes and requires the provider credential context to say `test`. Do not remove this guard or create a live transaction until KYB approval, settlement/custody role, contract, fee, dispute and data-processing obligations are confirmed and the exact buyer, seller, order and amount are approved.
+
+## Deployed migration verification (13 Dec 2026)
+
+Supabase deployment check:
+- `escrowpay-marketplace` v4 (JWT required), `escrowpay-webhook` v3 (HMAC-only), `confirm-delivery` v15 (JWT required), `resolve-dispute` v15 (JWT required), `release-expired-inspections` v14 (cron secret required), and `reconcile-ledger` v8 (cron secret required) are active.
+- Legacy Paystack top-up, DVA, deposit, withdrawal, bank picker, seller-subaccount and transporter payout endpoints are deployed as fail-closed 410 handlers. The old Paystack payment/payout webhooks acknowledge and ignore events. The legacy Paystack ledger balance check is disabled at the provider layer while preserving the daily internal ledger integrity snapshot.
+- Latest database verification: zero marketplace orders/payments, zero wallet balances/deposits/reservations/withdrawal requests/ledger rows, zero EscrowPay participant/payout-account/operation/webhook/refund rows; one profile/auth user and no seller profiles.
+- No sandbox E2E transaction could be created because there is no test seller, order, EscrowPay party or verified sandbox payout account in the project. This must be performed with two test users and EscrowPay's documented sandbox identity fixtures; no real NIN/BVN or live customer funds should be used for the test.
+- No live credential is accepted by the deployed marketplace function. No live transaction has been created. The release and refund feature flags remain off until provider outcomes have been observed and evidenced in the sandbox.
