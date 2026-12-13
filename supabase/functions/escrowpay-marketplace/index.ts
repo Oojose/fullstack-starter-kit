@@ -236,6 +236,16 @@ Deno.serve(async (req) => {
       if (!payment?.provider_transaction_id) throw new HttpError(404, "EscrowPay payment was not found.");
       const { data: order } = await db.from("orders").select("*").eq("id", orderId).maybeSingle();
       if (!order) throw new HttpError(404, "Order was not found.");
+      if (action === "release" || action === "system_release" || action === "admin_release") {
+        if (Deno.env.get("ESCROWPAY_RELEASE_DESTINATION_VERIFIED") !== "true") {
+          throw new HttpError(503, "Provider payout destination has not been verified in sandbox. No release was sent.", "release_destination_unverified");
+        }
+      }
+      if (action === "refund" || action === "system_refund") {
+        if (Deno.env.get("ESCROWPAY_REFUND_SANDBOX_VERIFIED") !== "true") {
+          throw new HttpError(503, "Provider refund-to-original-payer behaviour has not been verified in sandbox. No refund was sent.", "refund_behaviour_unverified");
+        }
+      }
       const tx = unwrapData(await ep.transaction(payment.provider_transaction_id));
       const txStatus = String(tx.status ?? "").toLowerCase();
       const underReview = ["under_review", "compliance_hold", "administrative_hold", "on_hold", "held"].includes(txStatus) ||
