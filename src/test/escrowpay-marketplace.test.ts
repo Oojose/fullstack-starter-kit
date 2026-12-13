@@ -36,16 +36,18 @@ describe("EscrowPay marketplace payment migration", () => {
   });
 
   it("runs automatic release only through the provider path after the inspection deadline", () => {
+    expect(scheduler).toContain("ESCROWPAY_AUTOMATIC_RELEASE_ENABLED");
     expect(scheduler).toContain('action: "system_release"');
     expect(scheduler).toContain('eq("status", "DELIVERED_PENDING_REVIEW")');
     expect(scheduler).toContain("marketplace_provider_webhook_events");
-    expect(scheduler).toContain("ep.transaction(event.provider_transaction_id)");
   });
 
   it("routes buyer receipt confirmation to the provider and never the internal TES wallet settlement", () => {
     expect(receipt).toContain("functions/v1/escrowpay-marketplace");
     expect(receipt).toContain('action: "release"');
-    expect(receipt).toContain("providerPayment");
+    expect(receipt).toContain('eq("provider_name", "escrowpay")');
+    expect(receipt).toContain('eq("payment_model", "escrowpay_marketplace")');
+    expect(receipt).toContain("Legacy wallet/Paystack settlement is retired");
   });
 
   it("does not create a legacy payment row before the EscrowPay checkout is created", () => {
