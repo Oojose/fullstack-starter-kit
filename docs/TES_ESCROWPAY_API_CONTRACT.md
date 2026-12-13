@@ -84,3 +84,13 @@ Supabase deployment check:
 - Latest database verification: zero marketplace orders/payments, zero wallet balances/deposits/reservations/withdrawal requests/ledger rows, zero EscrowPay participant/payout-account/operation/webhook/refund rows; one profile/auth user and no seller profiles.
 - No sandbox E2E transaction could be created because there is no test seller, order, EscrowPay party or verified sandbox payout account in the project. This must be performed with two test users and EscrowPay's documented sandbox identity fixtures; no real NIN/BVN or live customer funds should be used for the test.
 - No live credential is accepted by the deployed marketplace function. No live transaction has been created. The release and refund feature flags remain off until provider outcomes have been observed and evidenced in the sandbox.
+
+### Automatic reconciliation schedule
+
+- The existing `edge-release-expired-inspections` pg_cron job is active every five minutes and invokes the deployed `release-expired-inspections` Edge Function through the Vault-backed `invoke_edge_cron` helper. The latest inspected cron executions succeeded.
+- The job now reconciles webhook inbox events and pending provider-operation journals using fresh EscrowPay transaction reads. It will not release or refund while the explicit sandbox-verification and automatic-operation flags are unset.
+- The function validates the cron secret against the Vault-backed `verify_cron_secret` RPC. It does not log or return the secret itself.
+
+### Payout account name-match rule
+
+- A seller payout account is not treated as checkout-eligible merely because the provider returns a generic verified/eligible status. TES records the provider's explicit `account_name_match`/`name_match` signal separately and requires it to be true before allowing checkout. The OpenAPI response schema is underspecified, so a missing name-match field leaves the payout account pending rather than assuming a match.
