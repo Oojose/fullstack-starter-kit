@@ -32,6 +32,15 @@ describe("provider dispute resolution", () => {
   });
 });
 
+describe("provider-held dispute resolution", () => {
+  it("records a provider decision without using the internal ledger receipt issuer", () => {
+    const src = fn("resolve-dispute");
+    expect(src).toContain("ESCROWPAY_DISPUTE_RESOLUTION_REQUESTED");
+    expect(src).toContain("functions/v1/escrowpay-marketplace");
+    expect(src).not.toContain("execute_settlement");
+  });
+});
+
 describe("receipts migration", () => {
   const sql = readFileSync("supabase/migrations/20261106120000_receipts_for_disputes_and_sourcing.sql", "utf8");
   it("requires exactly one subject", () => expect(sql).toMatch(/receipts_subject_chk[\s\S]*num_nonnulls\(order_id, sourcing_request_id\) = 1/));
