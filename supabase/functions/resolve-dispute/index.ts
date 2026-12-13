@@ -34,8 +34,52 @@ Deno.serve(async (req) => {
     const { data: marketplacePayment } = await db.from("payments")
       .select("id,payment_model").eq("order_id", orderId)
       .in("payment_model", ["paystack_marketplace_split", "escrowpay_marketplace"]).maybeSingle();
-    if (marketplacePayment) {
-      throw new HttpError(409, "This order uses provider-held escrow. Internal TES ledger settlement is prohibited; use the guarded provider release/refund workflow after sandbox payout semantics are validated.");
+    if (marketplacePayment?.payment_model === "escrowpay_marketplace") {
+      if (sellerPercent !== 0 && sellerPercent !== 100) {
+        throw new HttpError(409, "Split dispute outcomes are not enabled for provider-held escrow yet. Select a full buyer refund or full seller release; partial splits require separate provider fee and payout reconciliation.");
+      }
+      const base = Deno.env.get("SUPABASE_URL");
+      const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+      const authorization = req.headers.get("Authorization");
+      if (!base || !anonKey || !authorization) throw new HttpError(503, "Provider resolution could not be started.");
+      if (sellerPercent === 0) {
+        const { data: approved } = await db.from("marketplace_refund_requests").select("id")
+          .eq("order_id", orderId).eq("payment_id", marketplacePayment.id)
+          .eq("status", "approved_for_provider_refund").limit(1).maybeSingle();
+        if (!approved) {
+          const { error: requestError } = await db.from("marketplace_refund_requests").insert({
+            order_id: orderId, payment_id: marketplacePayment.id, requested_by: order.buyer_id,
+            reason: String(note).trim(), evidence: [], status: "approved_for_provider_refund",
+            reviewed_by: adminId, review_note: String(note).trim(), requested_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          });
+          if (requestError) throw new HttpError(409, "The approved refund decision could not be recorded.");
+        }
+        await db.from("orders").update({ marketplace_resolution_status: "approved_for_provider_refund" }).eq("id", orderId).eq("status", "DISPUTED");
+      } else {
+        await db.from("orders").update({ marketplace_resolution_status: "closed_no_refund" }).eq("id", orderId).eq("status", "DISPUTED");
+      }
+      const action = sellerPercent === 0 ? "refund" : "admin_release";
+      const response = await fetch(`${base}/functions/v1/escrowpay-marketplace`, {
+        method: "POST",
+        headers: { Authorization: authorization, apikey: anonKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ action, orderId }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new HttpError(response.status, typeof result.error === "string" ? result.error : "EscrowPay has not confirmed the dispute resolution.");
+      const finalStatus = sellerPercent === 0 ? "REFUNDED" : "SETTLED";
+      await db.from("audit_log").insert({ actor_user_id: adminId, action: "ESCROWPAY_DISPUTE_RESOLVED", entity_type: "order", entity_id: orderId, after_state: { sellerPercent, note, provider: result } });
+      await recordOrderTransition({
+        orderId, actorUserId: adminId, eventType: "DISPUTE_RESOLVED", fromStatus: "DISPUTED", toStatus: finalStatus,
+        notify: [
+          { userId: order.buyer_id, title: "Dispute resolved", body: sellerPercent === 0 ? `${order.item_summary}: EscrowPay confirmed a refund to your original paying bank account.` : `${order.item_summary}: the dispute was resolved in the seller's favour and EscrowPay confirmed release.` },
+          { userId: order.seller_id, title: "Dispute resolved", body: sellerPercent === 0 ? `${order.item_summary}: the order was refunded to the buyer.` : `${order.item_summary}: EscrowPay confirmed release to your verified payout bank account.` },
+        ],
+      });
+      return jsonResponse({ ok: true, finalStatus, provider: result });
+    }
+    if (marketplacePayment?.payment_model === "paystack_marketplace_split") {
+      throw new HttpError(409, "This historical Paystack order cannot be settled through the TES internal ledger. It requires manual provider reconciliation.");
     }
 
     const feeMinor = toMinor(Number(order.delivery_fee ?? 0));
