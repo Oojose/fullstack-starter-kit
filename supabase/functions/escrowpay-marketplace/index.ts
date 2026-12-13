@@ -141,11 +141,14 @@ Deno.serve(async (req) => {
     if (action === "create_checkout") {
       const orderId = body.orderId;
       if (typeof orderId !== "string") throw new HttpError(400, "orderId is required.");
-      const { data: order } = await db.from("orders").select("id,buyer_id,seller_id,status,total,currency,terms_accepted_at,buyer_purchase_terms_accepted_at,platform_commission_pct,marketplace_resolution_status").eq("id", orderId).maybeSingle();
+      const { data: order } = await db.from("orders").select("id,buyer_id,seller_id,status,total,currency,terms_accepted_at,buyer_purchase_terms_accepted_at,platform_commission_pct,marketplace_resolution_status,delivery_fee,agent_id,deal_agent_id").eq("id", orderId).maybeSingle();
       if (!order) throw new HttpError(404, "Order not found.");
       if (order.buyer_id !== userId) throw new HttpError(403, "Only the buyer can start checkout.");
       if (!["SUBMITTED", "APPROVED"].includes(order.status) || (!order.terms_accepted_at && !order.buyer_purchase_terms_accepted_at)) throw new HttpError(409, "The order and its terms must be accepted before checkout.");
       if (order.currency !== "NGN") throw new HttpError(409, "Only NGN orders are supported.");
+      if (Number(order.delivery_fee ?? 0) > 0 || order.agent_id || order.deal_agent_id) {
+        throw new HttpError(409, "This order has a delivery fee or additional payee. The separate EscrowPay multi-beneficiary delivery transaction is not enabled yet; checkout is blocked rather than misdirecting those funds.");
+      }
       if (order.marketplace_resolution_status === "open") throw new HttpError(409, "This order is under dispute.");
       const [{ data: buyer }, { data: seller }, { data: sellerPayout }, { data: payment }] = await Promise.all([
         db.from("marketplace_provider_participants").select("party_id,verification_status").eq("user_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle(),
