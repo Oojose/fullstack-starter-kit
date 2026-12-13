@@ -99,8 +99,8 @@ describe("transporter and payout rules (static checks)", () => {
   });
   it("off-platform payout entry remains disabled until separately approved", () => {
     const source = fn("set-transporter-payout/index.ts");
-    expect(source).toContain("await getCallerId(req)");
-    expect(source).toMatch(/return jsonResponse\(\{ error: .*payouts are disabled.*\}, 409\)/i);
+    expect(source).toContain("PAYSTACK_RETIRED");
+    expect(source).toContain("}, 410)");
     expect(source).not.toMatch(/resolveAccount\(|initiateTransfer\(|ledger_post_batch/);
   });
   it("settlement starts the payout but can never be broken by it", () => {
