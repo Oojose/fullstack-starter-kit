@@ -4,7 +4,6 @@ import { useIdempotencyKey } from "@/lib/useIdempotencyKey";
 import { ServiceChargeNotice } from "@/components/ui/ServiceChargeNotice";
 import { useSearchParams, useNavigate, Link } from "@/lib/router-compat";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Landmark, CreditCard, Smartphone } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { Button } from "@/components/ui/Button";
@@ -12,16 +11,9 @@ import { ordersRepository, sellersRepository, type PartyMatch } from "@/lib/repo
 import { PartyFinder } from "@/components/ui/PartyFinder";
 import { pushToast } from "@/lib/toast-store";
 import { money } from "@/lib/format";
-import type { PaymentRail } from "@/types/domain";
 import { InAppNotice } from "@/components/ui/InAppNotice";
 import { CategorySelect } from "@/components/ui/CategoryPicker";
 import { cleanFreeText } from "@/shared/catalog";
-
-const RAILS: { id: PaymentRail; label: string; icon: typeof Landmark }[] = [
-  { id: "bank_transfer", label: "Bank transfer", icon: Landmark },
-  { id: "card", label: "Card", icon: CreditCard },
-  { id: "mobile_money", label: "Mobile money", icon: Smartphone },
-];
 
 /** §7.1 steps 7–8. Buyer identity comes from the session, server-side. */
 export function CreateOrderPage() {
@@ -36,7 +28,6 @@ export function CreateOrderPage() {
   const [qty, setQty] = useDraftState("order.qty", 1);
   const [unitPrice, setUnitPrice] = useDraftState("order.price", 0);
   const [deadline, setDeadline] = useDraftState("order.deadline", "");
-  const [rail, setRail] = useDraftState<PaymentRail>("order.rail", "bank_transfer");
   const [acceptedMarketplaceTerms, setAcceptedMarketplaceTerms] = useState(false);
   const clearDraft = useClearDrafts("order.");
 
@@ -48,7 +39,7 @@ export function CreateOrderPage() {
 
   const key = useIdempotencyKey();
   const submit = useMutation({
-    mutationFn: () => ordersRepository.create({ sellerId, itemSummary: cleanFreeText(item, 200), category: category || undefined, quantity: qty, unitPrice, currency: "NGN", deliveryDeadline: deadline, rail, acceptedMarketplaceTerms }, key.current()),
+    mutationFn: () => ordersRepository.create({ sellerId, itemSummary: cleanFreeText(item, 200), category: category || undefined, quantity: qty, unitPrice, currency: "NGN", deliveryDeadline: deadline, rail: "bank_transfer", acceptedMarketplaceTerms }, key.current()),
     onSuccess: (order) => {
       key.renew(); clearDraft();
       qc.invalidateQueries({ queryKey: ["orders"] });
@@ -92,18 +83,6 @@ export function CreateOrderPage() {
           <input id="deadline" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} className="w-full rounded-control border border-border px-3 py-2 text-[13.5px]" />
         </div>
 
-        <div>
-          <p className="mb-1.5 text-[13px] font-medium">Payment method</p>
-          <div className="grid grid-cols-2 gap-2">
-            {RAILS.map((r) => (
-              <button key={r.id} type="button" onClick={() => setRail(r.id)}
-                className={`flex items-center gap-2 rounded-control border px-3 py-2 text-[13px] font-medium transition-colors duration-local ${rail === r.id ? "border-primary/40 bg-primary-subtle text-primary" : "border-border text-body hover:bg-canvas"}`}>
-                <r.icon className="h-4 w-4" />{r.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
         <div className="rounded-[14px] border border-primary/15 bg-primary-subtle/50 p-4 text-[13.5px]">
           <div className="flex justify-between"><span className="text-body">Order total</span><span className="font-semibold">{money(total || 0, "NGN")}</span></div>
           {seller && <div className="mt-1 flex justify-between text-[12.5px] text-body"><span>Estimated lead time</span><span>{seller.leadTimeDays} days</span></div>}
@@ -118,7 +97,7 @@ export function CreateOrderPage() {
         </div>
 
         <Button className="w-full justify-center" loading={submit.isPending} onClick={() => { if (!sellerId) return pushToast("error", "Choose a seller."); if (cleanFreeText(item).length < 2) return pushToast("error", "Say what you need."); if (!category) return pushToast("error", "Choose a category, or “Something else”."); if (!(qty > 0) || !(unitPrice > 0)) return pushToast("error", "Enter a quantity and a unit price."); if (!acceptedMarketplaceTerms) return pushToast("error", "Please confirm that you have reviewed and accepted the marketplace terms."); submit.mutate(); }}>Review &amp; submit order</Button>
-        <p className="text-[12px] text-body">The seller must accept the exact order terms before Paystack checkout becomes available. Transport is optional and arranged separately by the buyer and seller.</p>
+        <p className="text-[12px] text-body">The seller must accept the exact order terms before EscrowPay bank-transfer checkout becomes available. Transport is optional, but a separate EscrowPay delivery transaction is required before any transporter can be paid.</p>
       </Card>
     </div>
   );
