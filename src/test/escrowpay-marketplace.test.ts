@@ -84,6 +84,8 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(edge).toContain("identity.verified_name_match === true || identity.name_match === true");
     expect(edge).toContain("const nameMatch = checked.account_name_match === true || checked.name_match === true");
     expect(edge).toContain("account_name_match: nameMatch");
+    expect(edge).toContain("payout?.account_name_match === true");
+    expect(edge).toContain("sellerPayout.account_name_match !== true");
   });
   it("hard-disables Paystack provider configuration", () => {
     const provider = read("supabase/functions/_shared/paymentProvider.ts");
