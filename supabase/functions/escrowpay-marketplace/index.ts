@@ -3,7 +3,10 @@ import { CORS_HEADERS } from "../_shared/cors.ts";
 import { createEscrowPayClient, EscrowPayError, unwrapData } from "../_shared/escrowpayClient.ts";
 
 const apiKey = () => Deno.env.get("ESCROWPAY_API_KEY") ?? Deno.env.get("ESCROWPAY_SECRET_KEY") ?? "";
-const uuid = () => crypto.randomUUID();
+const digest = async (value: string) => {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
+};
 const minor = (value: unknown) => {
   const n = Number(value);
   const result = Math.round(n * 100);
@@ -22,6 +25,12 @@ Deno.serve(async (req) => {
     const key = apiKey();
     if (!key) throw new HttpError(503, "EscrowPay test credentials are not configured.");
     const ep = createEscrowPayClient(key);
+
+    if (action === "list_banks") {
+      const response = unwrapData(await ep.request<Record<string, unknown>>("/banks"));
+      const banks = Array.isArray(response.banks) ? response.banks : Array.isArray(response.items) ? response.items : [];
+      return jsonResponse({ banks });
+    }
 
     if (action === "onboard_participant") {
       const { type, identifier, date_of_birth, company_type, email, consent, consent_reference } = body;
@@ -72,8 +81,9 @@ Deno.serve(async (req) => {
       const { data: participant } = await db.from("marketplace_provider_participants").select("party_id,verification_status")
         .eq("user_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle();
       if (!participant || participant.verification_status !== "verified") throw new HttpError(409, "Complete EscrowPay participant verification first.");
+      const accountFingerprint = (await digest(account_number)).slice(0, 24);
       const created = await ep.request<Record<string, unknown>>("/payout-accounts", {
-        method: "POST", idempotencyKey: `tes-payout-${userId}-${bank_code}-${account_number.slice(-4)}`,
+        method: "POST", idempotencyKey: `tes-payout-${userId}-${bank_code}-${accountFingerprint}`,
         body: { owner_type: "party", owner_id: participant.party_id, bank_code: bank_code.trim(), account_number, is_default: true },
       });
       const account = unwrapData(created);
@@ -103,7 +113,7 @@ Deno.serve(async (req) => {
       const { data: order } = await db.from("orders").select("id,buyer_id,seller_id,status,total,currency,terms_accepted_at,buyer_purchase_terms_accepted_at,platform_commission_pct,marketplace_resolution_status").eq("id", orderId).maybeSingle();
       if (!order) throw new HttpError(404, "Order not found.");
       if (order.buyer_id !== userId) throw new HttpError(403, "Only the buyer can start checkout.");
-      if (!["SUBMITTED", "ACCEPTED"].includes(order.status) || (!order.terms_accepted_at && !order.buyer_purchase_terms_accepted_at)) throw new HttpError(409, "The order and its terms must be accepted before checkout.");
+      if (!["SUBMITTED", "APPROVED"].includes(order.status) || (!order.terms_accepted_at && !order.buyer_purchase_terms_accepted_at)) throw new HttpError(409, "The order and its terms must be accepted before checkout.");
       if (order.currency !== "NGN") throw new HttpError(409, "Only NGN orders are supported.");
       if (order.marketplace_resolution_status === "open") throw new HttpError(409, "This order is under dispute.");
       const [{ data: buyer }, { data: seller }, { data: sellerPayout }, { data: payment }] = await Promise.all([
@@ -140,7 +150,7 @@ Deno.serve(async (req) => {
       const session = unwrapData(await ep.request<Record<string, unknown>>(`/transactions/${encodeURIComponent(transactionId)}/checkout-sessions`, {
         method: "POST", idempotencyKey: `tes-order-${orderId}-checkout-v1`, body: { allowed_channels: ["bank_transfer"] },
       }));
-      const checkoutUrl = typeof session.checkout_url === "string" ? session.checkout_url : typeof session.url === "string" ? session.url : null;
+      const checkoutUrl = typeof session.checkout_url === "string" ? session.checkout_url : null;
       if (!checkoutUrl) throw new HttpError(502, "EscrowPay created the checkout session but returned no recognized hosted checkout URL. Do not create another payment.");
       const patch = {
         provider: "escrowpay", provider_name: "escrowpay", provider_environment: "test",
@@ -171,7 +181,7 @@ Deno.serve(async (req) => {
       }).eq("id", payment.id);
       if (error) throw new HttpError(500, "Could not save provider status.");
       if (status === "funded") await db.from("orders").update({ status: "FUNDED" }).eq("id", payment.order_id).in("status", ["SUBMITTED", "ACCEPTED"]);
-      return jsonResponse({ status, fundedMinor, transaction: tx });
+      return jsonResponse({ status, fundedMinor, transactionId, providerUpdatedAt: tx.updated_at ?? null });
     }
 
     if (action === "release" || action === "refund") {
