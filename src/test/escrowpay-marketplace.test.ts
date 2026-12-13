@@ -39,7 +39,7 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(scheduler).toContain('action: "system_release"');
     expect(scheduler).toContain('eq("status", "DELIVERED_PENDING_REVIEW")');
     expect(scheduler).toContain("marketplace_provider_webhook_events");
-    expect(scheduler).toContain("GET /transactions");
+    expect(scheduler).toContain("ep.transaction(event.provider_transaction_id)");
   });
 
   it("routes buyer receipt confirmation to the provider and never the internal TES wallet settlement", () => {
