@@ -9,19 +9,17 @@ export type EscrowPayClient = {
 };
 
 export function createEscrowPayClient(apiKey: string, fetcher: typeof fetch = fetch): EscrowPayClient {
-  // Hard fail before any request: this integration is sandbox-only. Never infer the
-  // credential environment from /health or from the API host.
+  // Hard fail before any request: this integration is sandbox-only.
   if (!apiKey.startsWith("ep_test_sk_")) throw new EscrowPayError("EscrowPay live credentials are disabled in this integration.", 403, "live_disabled");
 
-  async function request<T = Record<string, unknown>>(path: string, options: { method?: string; body?: unknown; idempotencyKey?: string } = {}): Promise<T> {
+  async function rawRequest<T = Record<string, unknown>>(path: string, options: { method?: string; body?: unknown; idempotencyKey?: string } = {}): Promise<T> {
     const headers: Record<string, string> = { Accept: "application/json", "X-API-Key": apiKey };
     if (options.body !== undefined) headers["Content-Type"] = "application/json";
     if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
     let response: Response;
     try {
       response = await fetcher(`${BASE}${path}`, {
-        method: options.method ?? "GET",
-        headers,
+        method: options.method ?? "GET", headers,
         ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
       });
     } catch {
@@ -35,22 +33,24 @@ export function createEscrowPayClient(apiKey: string, fetcher: typeof fetch = fe
     return (payload ?? {}) as T;
   }
 
+  async function assertTestBook(): Promise<void> {
+    const context = await rawRequest<Record<string, unknown>>("/credential-context");
+    const data = (context.data && typeof context.data === "object" ? context.data : context) as Record<string, unknown>;
+    if (data.environment !== "test") throw new EscrowPayError("The EscrowPay credential is not confirmed as test. No operation was sent.", 403, "environment_mismatch");
+  }
+
   return {
-    request,
+    async request<T = Record<string, unknown>>(path: string, options: { method?: string; body?: unknown; idempotencyKey?: string } = {}): Promise<T> {
+      // The merchant credential context is checked before every non-context API call.
+      if (path !== "/credential-context") await assertTestBook();
+      return rawRequest<T>(path, options);
+    },
     async transaction(id: string) {
-      const context = await request<Record<string, unknown>>("/credential-context");
-      const data = (context.data ?? context) as Record<string, unknown>;
-      if (data.environment !== "test") throw new EscrowPayError("The EscrowPay credential is not confirmed as test. No operation was sent.", 403, "environment_mismatch");
-      return request<Record<string, unknown>>(`/transactions/${encodeURIComponent(id)}`);
+      return unwrapData(await this.request<Record<string, unknown>>(`/transactions/${encodeURIComponent(id)}`));
     },
   };
 }
 
 export function unwrapData(payload: Record<string, unknown>): Record<string, unknown> {
   return (payload.data && typeof payload.data === "object" ? payload.data : payload) as Record<string, unknown>;
-}
-export function extractProviderId(payload: Record<string, unknown>, keys: string[]): string | null {
-  const data = unwrapData(payload);
-  for (const key of keys) if (typeof data[key] === "string" && data[key]) return data[key] as string;
-  return null;
 }
