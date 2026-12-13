@@ -32,9 +32,10 @@ Deno.serve(async (req) => {
     const body = await req.json();
     const action = body?.action;
     const systemRelease = action === "system_release";
+    const systemRefund = action === "system_refund";
     const adminRelease = action === "admin_release";
-    if (systemRelease) requireServiceRole(req, "Automatic EscrowPay release");
-    const userId = systemRelease ? "system" : await getCallerId(req);
+    if (systemRelease || systemRefund) requireServiceRole(req, "Automatic EscrowPay operation");
+    const userId = systemRelease || systemRefund ? "system" : await getCallerId(req);
     const db = serviceClient();
     const key = apiKey();
     if (!key) throw new HttpError(503, "EscrowPay test credentials are not configured.");
@@ -223,7 +224,7 @@ Deno.serve(async (req) => {
       return jsonResponse({ status, fundedMinor, transactionId, providerUpdatedAt: tx.updated_at ?? null });
     }
 
-    if (action === "release" || action === "refund" || action === "system_release" || action === "admin_release") {
+    if (action === "release" || action === "refund" || action === "system_release" || action === "system_refund" || action === "admin_release") {
       const orderId = body.orderId;
       if (typeof orderId !== "string") throw new HttpError(400, "orderId is required.");
       const { data: payment } = await db.from("payments").select("*")
@@ -319,9 +320,11 @@ Deno.serve(async (req) => {
         }
       }
 
-      const { data: admin } = await db.from("profiles").select("is_platform_admin").eq("id", userId).maybeSingle();
-      if (!admin?.is_platform_admin) throw new HttpError(403, "Only an authorized platform administrator can execute an approved provider refund.");
-      await requireMfa(req, db, userId, parseAdminRequirement(Deno.env.get("MFA_ADMIN_POLICY")));
+      if (!systemRefund) {
+        const { data: admin } = await db.from("profiles").select("is_platform_admin").eq("id", userId).maybeSingle();
+        if (!admin?.is_platform_admin) throw new HttpError(403, "Only an authorized platform administrator can execute an approved provider refund.");
+        await requireMfa(req, db, userId, parseAdminRequirement(Deno.env.get("MFA_ADMIN_POLICY")));
+      }
       if (order.marketplace_resolution_status !== "approved_for_provider_refund" || !["DISPUTED", "CANCELLED"].includes(order.status)) {
         throw new HttpError(409, "Refund requires an approved dispute or cancellation outcome.");
       }
@@ -342,7 +345,7 @@ Deno.serve(async (req) => {
         const { error: journalError } = await db.from("marketplace_provider_operations").insert({
           order_id: orderId, payment_id: payment.id, provider_name: "escrowpay", operation: "refund",
           idempotency_key: idempotencyKey, request_fingerprint: fingerprint, status: "processing",
-          amount_minor: amountMinor, currency: "NGN", requested_by: userId,
+          amount_minor: amountMinor, currency: "NGN", requested_by: systemRefund ? null : userId,
         });
         if (journalError) throw new HttpError(409, "A concurrent refund operation exists. Reconcile before retrying.");
       }
