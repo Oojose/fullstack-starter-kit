@@ -14,8 +14,11 @@ Deno.serve(async (req: Request) => {
   const cron = req.headers.get("x-cron-secret") ?? "";
   const { data: cronAuthorized, error: cronError } = await db.rpc("verify_cron_secret", { p_secret: cron });
   if (cronError || cronAuthorized !== true) return json({ error: "Forbidden" }, 403);
-  const key = Deno.env.get("ESCROWPAY_API_KEY") ?? Deno.env.get("ESCROWPAY_SECRET_KEY") ?? "";
-  if (!key.startsWith("ep_test_sk_")) return json({ error: "Sandbox provider configuration is not available" }, 503);
+  const apiKey = Deno.env.get("ESCROWPAY_API_KEY") ?? "";
+  const secretKey = Deno.env.get("ESCROWPAY_SECRET_KEY") ?? "";
+  const key = apiKey || secretKey;
+  const credentialType = !key ? "missing" : key.startsWith("ep_test_sk_") ? "test" : key.startsWith("ep_live_sk_") ? "live" : "unrecognized";
+  if (credentialType !== "test") return json({ error: "Sandbox provider configuration is not available", credentialType, apiKeyPresent: Boolean(apiKey), secretKeyPresent: Boolean(secretKey) }, 503);
   const contextRes = await fetch(base + "/credential-context", { headers: headers(key) });
   const context = unwrap(await contextRes.json().catch(() => ({})));
   if (!contextRes.ok || context.environment !== "test") return json({ error: "EscrowPay credential context is not confirmed as test" }, 503);
