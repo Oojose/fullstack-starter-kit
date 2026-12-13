@@ -62,7 +62,7 @@ Deno.serve(async (req) => {
       }
       await db.from("scheduled_jobs").upsert({ job_type: "inspection_release", run_at: decision.endsAt.toISOString(), payload: { orderId }, idempotency_key: `inspection_release:${orderId}` }, { onConflict: "idempotency_key" });
       await recordOrderTransition({ orderId, actorUserId: buyerId, eventType: "INSPECTION_PERIOD_STARTED", fromStatus: order.status, toStatus: order.status,
-        notify: [{ userId: order.seller_id, title: "Receipt confirmed", body: `${order.item_summary}: funds release automatically at ${decision.endsAt.toUTCString()} unless a dispute is opened.` }] });
+        notify: [{ userId: order.seller_id, title: "Receipt confirmed", body: `${order.item_summary}: the inspection window ends at ${decision.endsAt.toUTCString()}. TES will reconcile EscrowPay and release only after the verified payout route is enabled.` }] });
       return jsonResponse({ ok: true, settled: false, inspectionEndsAt: decision.endsAt.toISOString() });
     }
     // receipt already confirmed + inspection running -> explicit early release by the buyer
