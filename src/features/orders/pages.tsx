@@ -153,14 +153,14 @@ function InspectionBanner({ endsAt, role, onExpired }: { endsAt: string; role: s
   const left = useCountdown(endsAt);
   useEffect(() => { if (left === 0) onExpired(); }, [left === 0]); // eslint-disable-line react-hooks/exhaustive-deps
   const h = Math.floor(left / 3_600_000), m = Math.floor((left % 3_600_000) / 60_000), sec = Math.floor((left % 60_000) / 1000);
-  const text = left === 0 ? "Window closed — provider release review pending" : `${h}h ${String(m).padStart(2, "0")}m ${String(sec).padStart(2, "0")}s left`;
+  const text = left === 0 ? "Window closed — provider release verification required" : `${h}h ${String(m).padStart(2, "0")}m ${String(sec).padStart(2, "0")}s left`;
   return (
     <div role="status" className="rounded-card border border-warning/30 bg-warning-subtle p-3 text-[13px]">
       <p className="font-medium text-ink">24-hour inspection · {text}</p>
       <p className="mt-0.5 text-body">
         {role === "buyer"
-          ? "Receipt confirmed. Report a problem before the timer ends. At zero, TES checks the EscrowPay funding status and dispute state, then requests payout to the seller’s verified bank account. A provider review or hold stops release."
-          : "The buyer is inspecting the delivery. EscrowPay-held funds are released only after the inspection period ends without a dispute and the provider confirms the funds are eligible."}
+          ? "Receipt confirmed. Report a problem before the timer ends. At zero, TES checks EscrowPay funding and dispute status. Automatic payout remains disabled until the sandbox confirms the seller bank destination; funds remain held until then."
+          : "The buyer is inspecting the delivery. EscrowPay-held funds remain locked until the inspection period ends without a dispute and the sandbox-verified payout route is enabled."}
       </p>
     </div>
   );
