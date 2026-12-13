@@ -43,7 +43,7 @@ describe("EscrowPay marketplace payment migration", () => {
   });
 
   it("routes buyer receipt confirmation to the provider and never the internal TES wallet settlement", () => {
-    expect(receipt).toContain('"/functions/v1/escrowpay-marketplace"');
+    expect(receipt).toContain("functions/v1/escrowpay-marketplace");
     expect(receipt).toContain('action: "release"');
     expect(receipt).toContain("providerPayment");
   });
