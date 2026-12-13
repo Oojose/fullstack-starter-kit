@@ -22,6 +22,7 @@ export function EscrowPaySetupPanel({ role }: Props) {
   const [consent, setConsent] = useState(false);
   const [bankCode, setBankCode] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
+  const [onboardKey, setOnboardKey] = useState(() => crypto.randomUUID());
 
   useEffect(() => {
     let active = true;
@@ -49,7 +50,8 @@ export function EscrowPaySetupPanel({ role }: Props) {
       const { data, error: invokeError } = await supabase.functions.invoke("escrowpay-marketplace", {
         body: {
           action: "onboard_participant", type, identifier, email, consent,
-          consent_reference: `tes-marketplace-consent-${crypto.randomUUID()}`,
+          consent_reference: `tes-marketplace-consent-${onboardKey}`,
+          idempotencyKey: onboardKey,
           ...(type === "business_registration" ? { company_type: companyType } : { date_of_birth: dob }),
         },
       });
@@ -98,26 +100,26 @@ export function EscrowPaySetupPanel({ role }: Props) {
       {!participantVerified && (
         <div className="space-y-2">
           <label className="block text-[12.5px]">Verification type
-            <select value={type} onChange={(e) => setType(e.target.value as typeof type)} className="mt-1 min-h-10 w-full rounded-control border border-border bg-surface px-3 text-[13px]">
+            <select value={type} onChange={(e) => { setType(e.target.value as typeof type); setOnboardKey(crypto.randomUUID()); }} className="mt-1 min-h-10 w-full rounded-control border border-border bg-surface px-3 text-[13px]">
               <option value="nin">NIN</option><option value="bvn">BVN</option><option value="business_registration">CAC business registration</option>
             </select>
           </label>
           <label className="block text-[12.5px]">{type === "business_registration" ? "CAC RC / BN number" : type.toUpperCase() + " number"}
-            <input value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoComplete="off" inputMode="numeric" className="mt-1 min-h-10 w-full rounded-control border border-border px-3 text-[13px]" />
+            <input value={identifier} onChange={(e) => { setIdentifier(e.target.value); setOnboardKey(crypto.randomUUID()); }} autoComplete="off" inputMode="numeric" className="mt-1 min-h-10 w-full rounded-control border border-border px-3 text-[13px]" />
           </label>
           {type !== "business_registration" ? (
             <label className="block text-[12.5px]">Date of birth
-              <input type="date" value={dob} onChange={(e) => setDob(e.target.value)} className="mt-1 min-h-10 w-full rounded-control border border-border px-3 text-[13px]" />
+              <input type="date" value={dob} onChange={(e) => { setDob(e.target.value); setOnboardKey(crypto.randomUUID()); }} className="mt-1 min-h-10 w-full rounded-control border border-border px-3 text-[13px]" />
             </label>
           ) : (
             <label className="block text-[12.5px]">CAC company type
-              <select value={companyType} onChange={(e) => setCompanyType(e.target.value)} className="mt-1 min-h-10 w-full rounded-control border border-border bg-surface px-3 text-[13px]">
+              <select value={companyType} onChange={(e) => { setCompanyType(e.target.value); setOnboardKey(crypto.randomUUID()); }} className="mt-1 min-h-10 w-full rounded-control border border-border bg-surface px-3 text-[13px]">
                 <option value="rc">RC</option><option value="bn">BN</option><option value="it">Incorporated Trustee</option><option value="lp">LP</option><option value="llp">LLP</option>
               </select>
             </label>
           )}
           <label className="block text-[12.5px]">Email (must match CAC registry email for business verification)
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" className="mt-1 min-h-10 w-full rounded-control border border-border px-3 text-[13px]" />
+            <input type="email" value={email} onChange={(e) => { setEmail(e.target.value); setOnboardKey(crypto.randomUUID()); }} autoComplete="email" className="mt-1 min-h-10 w-full rounded-control border border-border px-3 text-[13px]" />
           </label>
           <label className="flex items-start gap-2 text-[12px] text-body">
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5" />
