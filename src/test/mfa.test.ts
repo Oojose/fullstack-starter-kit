@@ -43,7 +43,10 @@ describe("policy settings", () => {
 describe("wiring", () => {
   const read = (f: string) => readFileSync(`supabase/functions/${f}/index.ts`, "utf8");
   it("admin dispute decisions need the second step", () => {
-    for (const f of ["resolve-dispute", "resolve-sourcing-dispute", "add-dispute-entry"]) expect(read(f)).toContain("requireMfa(");
+    for (const f of ["resolve-sourcing-dispute", "add-dispute-entry"]) expect(read(f)).toContain("requireMfa(");
+    const providerDispute = read("resolve-dispute");
+    expect(providerDispute).toContain("auth.admin.mfa.listFactors");
+    expect(providerDispute).toContain('jwtAal(authorization) !== "aal2"');
   });
   it("withdrawals check it before anything else", () => {
     const s = read("request-withdrawal");
