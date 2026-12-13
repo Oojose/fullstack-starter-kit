@@ -54,6 +54,20 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(createOrder).toContain('status: "SUBMITTED"');
   });
 
+  it("keeps release/refund execution behind explicit sandbox verification flags", () => {
+    expect(edge).toContain('Deno.env.get("ESCROWPAY_RELEASE_DESTINATION_VERIFIED") !== "true"');
+    expect(edge).toContain('Deno.env.get("ESCROWPAY_REFUND_SANDBOX_VERIFIED") !== "true"');
+  });
+
+  it("supports partial dispute resolutions only through provider release plus held-funds refund", () => {
+    const dispute = read("supabase/functions/resolve-dispute/index.ts");
+    expect(dispute).toContain("sellerReleaseMinor = allocation.sellerMinor + allocation.platformMinor");
+    expect(dispute).toContain('action: "admin_release"');
+    expect(dispute).toContain('action: "refund"');
+    expect(dispute).toContain('sellerPercent === 100 ? "SETTLED" : "RESOLVED"');
+    expect(dispute).toContain("delivery_fee");
+  });
+
   it("hard-disables Paystack provider configuration", () => {
     const provider = read("supabase/functions/_shared/paymentProvider.ts");
     expect(provider).toContain("return null;");
