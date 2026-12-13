@@ -40,6 +40,9 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(scheduler).toContain('action: "system_release"');
     expect(scheduler).toContain('eq("status", "DELIVERED_PENDING_REVIEW")');
     expect(scheduler).toContain("marketplace_provider_webhook_events");
+    expect(scheduler).toContain("marketplace_provider_operations");
+    expect(scheduler).toContain("baseline_released_minor");
+    expect(scheduler).toContain("baseline_refunded_minor");
   });
 
   it("routes buyer receipt confirmation to the provider and never the internal TES wallet settlement", () => {
@@ -69,6 +72,14 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(dispute).toContain("approved_for_provider_refund");
   });
 
+  it("blocks all historical provider payments from internal settlement and dispute tasks", () => {
+    const settle = read("supabase/functions/_shared/settleOrder.ts");
+    expect(settle).toContain("p.provider_name === \"paystack\"");
+    expect(settle).toContain("p.provider_name === \"escrowpay\"");
+    const disputeTask = read("supabase/functions/execute-dispute-task/index.ts");
+    expect(disputeTask).toContain("p.provider_name === \"paystack\"");
+    expect(disputeTask).toContain("p.provider_name === \"escrowpay\"");
+  });
   it("hard-disables Paystack provider configuration", () => {
     const provider = read("supabase/functions/_shared/paymentProvider.ts");
     expect(provider).toContain("return null;");
