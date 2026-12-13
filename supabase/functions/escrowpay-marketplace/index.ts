@@ -3,6 +3,14 @@ import { CORS_HEADERS } from "../_shared/cors.ts";
 import { createEscrowPayClient, EscrowPayError, unwrapData } from "../_shared/escrowpayClient.ts";
 
 const apiKey = () => Deno.env.get("ESCROWPAY_API_KEY") ?? Deno.env.get("ESCROWPAY_SECRET_KEY") ?? "";
+const stableUuid = async (value: string) => {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  const hex = [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 32).split("");
+  hex[12] = "4";
+  hex[16] = ((parseInt(hex[16], 16) & 3) | 8).toString(16);
+  const raw = hex.join("");
+  return `${raw.slice(0, 8)}-${raw.slice(8, 12)}-${raw.slice(12, 16)}-${raw.slice(16, 20)}-${raw.slice(20)}`;
+};
 const digest = async (value: string) => {
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -51,7 +59,7 @@ Deno.serve(async (req) => {
     if (action === "onboard_participant") {
       const { type, identifier, date_of_birth, company_type, email, consent, consent_reference } = body;
       if (!["nin", "bvn", "business_registration"].includes(type) || typeof identifier !== "string" || !identifier.trim() ||
-          typeof email !== "string" || !email.includes("@") || consent !== true || typeof consent_reference !== "string" || !consent_reference.trim()) {
+          typeof email !== "string" || !email.includes("@") || consent !== true || typeof consent_reference !== "string" || !consent_reference.trim() || typeof body.idempotencyKey !== "string" || !/^[0-9a-f-]{36}$/i.test(body.idempotencyKey)) {
         throw new HttpError(400, "Valid identity details, email, explicit consent and consent reference are required.");
       }
       if (type !== "business_registration" && !/^\d{4}-\d{2}-\d{2}$/.test(String(date_of_birth ?? ""))) {
@@ -68,7 +76,7 @@ Deno.serve(async (req) => {
         consent: true, consent_reference: consent_reference.trim(), country_code: "NG",
         ...(type === "business_registration" ? { company_type } : { date_of_birth }),
       };
-      const response = await ep.request<Record<string, unknown>>("/parties/onboard", { method: "POST", body: requestBody, idempotencyKey: `tes-onboard-${userId}-v1` });
+      const response = await ep.request<Record<string, unknown>>("/parties/onboard", { method: "POST", body: requestBody, idempotencyKey: await stableUuid(`onboard:${userId}:${body.idempotencyKey}`) });
       const data = unwrapData(response);
       const party = (data.party && typeof data.party === "object" ? data.party : data) as Record<string, unknown>;
       const identity = (data.identity && typeof data.identity === "object" ? data.identity : {}) as Record<string, unknown>;
@@ -99,13 +107,13 @@ Deno.serve(async (req) => {
       if (!participant || participant.verification_status !== "verified") throw new HttpError(409, "Complete EscrowPay participant verification first.");
       const accountFingerprint = (await digest(account_number)).slice(0, 24);
       const created = await ep.request<Record<string, unknown>>("/payout-accounts", {
-        method: "POST", idempotencyKey: `tes-payout-${userId}-${bank_code}-${accountFingerprint}`,
+        method: "POST", idempotencyKey: await stableUuid(`payout:${userId}:${bank_code}:${accountFingerprint}`),
         body: { owner_type: "party", owner_id: participant.party_id, bank_code: bank_code.trim(), account_number, is_default: true },
       });
       const account = unwrapData(created);
       const payoutId = typeof account.id === "string" ? account.id : typeof account.payout_account_id === "string" ? account.payout_account_id : null;
       if (!payoutId) throw new HttpError(502, "EscrowPay did not return a payout account identifier.");
-      await ep.request(`/payout-accounts/${encodeURIComponent(payoutId)}/verify`, { method: "POST", idempotencyKey: `tes-payout-verify-${payoutId}` });
+      await ep.request(`/payout-accounts/${encodeURIComponent(payoutId)}/verify`, { method: "POST", idempotencyKey: await stableUuid(`payout-verify:${payoutId}`) });
       const checked = unwrapData(await ep.request<Record<string, unknown>>(`/payout-accounts/${encodeURIComponent(payoutId)}`));
       const eligible = checked.payout_eligible === true || checked.eligible === true;
       const status = String(checked.status ?? checked.verification_status ?? "").toLowerCase();
@@ -145,7 +153,7 @@ Deno.serve(async (req) => {
       const commissionBps = Math.round(Number(order.platform_commission_pct ?? 0) * 100);
       if (!Number.isInteger(commissionBps) || commissionBps < 0 || commissionBps > 10000) throw new HttpError(409, "Marketplace commission is invalid.");
       const transaction = unwrapData(await ep.request<Record<string, unknown>>("/transactions", {
-        method: "POST", idempotencyKey: `tes-order-${orderId}-escrowpay-create-v1`,
+        method: "POST", idempotencyKey: await stableUuid(`order:${orderId}:create`),
         body: {
           type: "standard", amount_minor: amountMinor, currency: "NGN", funding_mode: "exact",
           payer: { party_type: "party", party_id: buyer.party_id },
@@ -162,9 +170,9 @@ Deno.serve(async (req) => {
       const fresh = unwrapData(await ep.transaction(transactionId));
       const version = Number(fresh.version ?? transaction.version);
       if (!Number.isInteger(version)) throw new HttpError(502, "EscrowPay transaction version is unavailable; activation was not attempted.");
-      await ep.request(`/transactions/${encodeURIComponent(transactionId)}/activate`, { method: "POST", idempotencyKey: `tes-order-${orderId}-activate-v1`, body: { version } });
+      await ep.request(`/transactions/${encodeURIComponent(transactionId)}/activate`, { method: "POST", idempotencyKey: await stableUuid(`order:${orderId}:activate`), body: { version } });
       const session = unwrapData(await ep.request<Record<string, unknown>>(`/transactions/${encodeURIComponent(transactionId)}/checkout-sessions`, {
-        method: "POST", idempotencyKey: `tes-order-${orderId}-checkout-v1`, body: { allowed_channels: ["bank_transfer"] },
+        method: "POST", idempotencyKey: await stableUuid(`order:${orderId}:checkout`), body: { allowed_channels: ["bank_transfer"] },
       }));
       const checkoutUrl = typeof session.checkout_url === "string" ? session.checkout_url : null;
       if (!checkoutUrl) throw new HttpError(502, "EscrowPay created the checkout session but returned no recognized hosted checkout URL. Do not create another payment.");
