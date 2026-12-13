@@ -10,10 +10,6 @@ const minor = (value: unknown) => {
   if (!Number.isSafeInteger(result) || result < 1) throw new HttpError(409, "Order amount is invalid.");
   return result;
 };
-const cleanError = (e: unknown) => {
-  if (e instanceof EscrowPayError) throw new HttpError(e.status, e.message, e.code);
-  throw e;
-};
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
@@ -183,5 +179,8 @@ Deno.serve(async (req) => {
     }
 
     throw new HttpError(400, "Unknown action.");
-  } catch (e) { cleanError(e); return errorResponse(e); }
+  } catch (e) {
+    if (e instanceof EscrowPayError) return errorResponse(new HttpError(e.status, e.message, e.code));
+    return errorResponse(e);
+  }
 });
