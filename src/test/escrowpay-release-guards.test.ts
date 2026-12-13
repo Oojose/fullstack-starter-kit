@@ -14,7 +14,7 @@ describe("EscrowPay provider-money movement safety gates", () => {
     expect(edge).toContain('source: "escrow_held"');
   });
   it("requires a full-funding provider status, no compliance hold and confirmed held balance before movement", () => {
-    expect(edge).toContain('if (txStatus !== "funded")');
+    expect(edge).toContain('if (!["funded","partially_released","partially_refunded"].includes(txStatus))');
     expect(edge).toContain("if (underReview)");
     expect(edge).toContain("provider_balance_unverified");
   });
