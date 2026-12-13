@@ -11,10 +11,10 @@
  */
 export interface ProviderConfig { secretKey: string; baseUrl: string }
 
-export function providerConfig(env: { get(k: string): string | undefined } = { get: (k) => (globalThis as { Deno?: { env: { get(k: string): string | undefined } } }).Deno?.env.get(k) }): ProviderConfig | null {
-  if ((env.get("PAYMENT_PROVIDER") ?? "").toLowerCase() !== "paystack") return null;
-  const secretKey = env.get("PAYSTACK_SECRET_KEY");
-  return secretKey ? { secretKey, baseUrl: env.get("PAYSTACK_BASE_URL") ?? "https://api.paystack.co" } : null;
+export function providerConfig(_env?: { get(k: string): string | undefined }): ProviderConfig | null {
+  // TES has retired Paystack. Keep the implementation and historical identifiers for audit/reconciliation,
+  // but fail closed for every new Paystack API call. Do not re-enable this as a workaround.
+  return null;
 }
 
 const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
