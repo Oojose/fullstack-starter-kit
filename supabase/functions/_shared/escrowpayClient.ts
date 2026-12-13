@@ -46,7 +46,8 @@ export function createEscrowPayClient(apiKey: string, fetcher: typeof fetch = fe
       return rawRequest<T>(path, options);
     },
     async transaction(id: string) {
-      return unwrapData(await this.request<Record<string, unknown>>(`/transactions/${encodeURIComponent(id)}`));
+      await assertTestBook();
+      return unwrapData(await rawRequest<Record<string, unknown>>(`/transactions/${encodeURIComponent(id)}`));
     },
   };
 }
