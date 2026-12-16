@@ -39,7 +39,8 @@ export function LandingPage() {
               <Link to="/sign-up" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-control bg-primary px-5 text-[14px] font-semibold text-primary-foreground shadow-lg shadow-black/15 transition-all hover:-translate-y-0.5 hover:bg-primary-hover">Create your account <ArrowRight className="h-4 w-4" aria-hidden /></Link>
               <Link to="/funds-policy" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-control border border-navigation-border px-5 text-[14px] font-medium text-navigation-foreground transition-colors hover:bg-navigation-active">Understand escrow <ArrowUpRight className="h-4 w-4" aria-hidden /></Link>
             </div>
-            <p className="mt-5 flex items-center gap-2 text-[12px] text-navigation-muted"><LockKeyhole className="h-3.5 w-3.5" aria-hidden />Keep agreements and handover evidence inside TES.</p>
+            <p className="mt-4 max-w-xl rounded-control border border-navigation-border bg-navigation-active/70 px-3 py-2 text-[12.5px] text-navigation-muted">Live payments are not available yet. Test checkout does not collect real money.</p>
+            <p className="mt-4 flex items-center gap-2 text-[12px] text-navigation-muted"><LockKeyhole className="h-3.5 w-3.5" aria-hidden />Keep agreements and handover evidence inside TES.</p>
           </div>
 
           <figure aria-label="Illustration of an order moving through escrow" className="relative mx-auto w-full max-w-[510px]">
@@ -47,7 +48,7 @@ export function LandingPage() {
             <div className="relative overflow-hidden rounded-[22px] border border-navigation-border bg-[#151f39] p-5 shadow-2xl shadow-black/25 sm:p-7">
               <figcaption className="flex items-center justify-between gap-3 border-b border-navigation-border pb-5">
                 <div><p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-navigation-muted">THE ORDER JOURNEY</p><p className="mt-1 text-[16px] font-semibold text-navigation-foreground">One clear process</p></div>
-                <span className="rounded-full bg-accent-on-dark-subtle px-3 py-1 text-[11px] font-semibold text-accent-on-dark">ORDER JOURNEY</span>
+                <span className="rounded-full bg-accent-on-dark-subtle px-3 py-1 text-[11px] font-semibold text-accent-on-dark">Illustrative</span>
               </figcaption>
               <ol className="mt-6 space-y-0">
                 {[
