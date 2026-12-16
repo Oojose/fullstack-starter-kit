@@ -5,48 +5,38 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { paymentsRepository } from "@/lib/repositories";
 import { money } from "@/lib/format";
-import { isCryptoEnabled } from "@/lib/payment-prefs";
 import type { PaymentRail } from "@/types/domain";
 
 const RAIL_ICON: Record<PaymentRail, typeof Landmark> = { bank_transfer: Landmark, card: CreditCard, mobile_money: Smartphone, escrow_ton: Link2 };
 const RAIL_LABEL: Record<PaymentRail, string> = { bank_transfer: "Bank transfer", card: "Card", mobile_money: "Mobile money", escrow_ton: "Crypto escrow (TON)" };
 
 export function PaymentsHomePage({ embedded = false }: { embedded?: boolean } = {}) {
-  const cryptoOn = isCryptoEnabled();
   const { data, isLoading } = useQuery({ queryKey: ["payments"], queryFn: () => paymentsRepository.listForUser() });
   // Everything on this page is derived from real payment rows — no wallet exists yet, so no "balance".
   const rows = data ?? [];
   const currency = rows[0]?.currency ?? "NGN";
   const sameCcy = rows.filter((p) => p.currency === currency);
   const otherCurrencies = rows.length > sameCcy.length;
-  const held = sameCcy.filter((p) => p.status === "pending" || p.status === "processing").reduce((t, p) => t + p.amount, 0);
+  const pendingTotal = sameCcy.filter((p) => p.status === "pending" || p.status === "processing").reduce((t, p) => t + p.amount, 0);
   const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0);
-  const releasedThisMonth = sameCcy.filter((p) => p.status === "settled" && new Date(p.createdAt) >= monthStart).reduce((t, p) => t + p.amount, 0);
+  const completedThisMonth = sameCcy.filter((p) => p.status === "settled" && new Date(p.createdAt) >= monthStart).reduce((t, p) => t + p.amount, 0);
 
   return (
     <div className="space-y-4">
       {!embedded && <h1>Payments</h1>}
       <div className="grid gap-3 sm:grid-cols-3">
-        <Card><p className="text-meta uppercase text-body">Held in escrow</p><p className="text-[26px] font-semibold">{money(held, currency)}</p><p className="text-[12px] text-body">Locked until delivery is approved</p></Card>
-        <Card><p className="text-meta uppercase text-body">Released this month</p><p className="text-[26px] font-semibold">{money(releasedThisMonth, currency)}</p></Card>
+        <Card><p className="text-meta uppercase text-body">Pending payments</p><p className="text-[26px] font-semibold">{money(pendingTotal, currency)}</p><p className="text-[12px] text-body">Awaiting an update from the payment provider</p></Card>
+        <Card><p className="text-meta uppercase text-body">Completed this month</p><p className="text-[26px] font-semibold">{money(completedThisMonth, currency)}</p></Card>
         <Card><p className="text-meta uppercase text-body">Transactions</p><p className="text-[26px] font-semibold">{(data ?? []).length}</p></Card>
       </div>
       {otherCurrencies && <p className="text-[12.5px] text-body">Totals above are in {currency}; you also have payments in another currency, listed below.</p>}
 
       <div>
         <h2 className="mb-2">Payment methods</h2>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {(["bank_transfer", "card", "mobile_money"] as PaymentRail[]).map((r) => {
-            const Icon = RAIL_ICON[r];
-            return <Card key={r} className="flex items-center gap-3"><Icon className="h-4 w-4 text-primary" /><span className="text-[13.5px]">{RAIL_LABEL[r]}</span></Card>;
-          })}
-          {cryptoOn && (
-            <Card className="flex items-center gap-3 border-primary/20 bg-primary-subtle">
-              <Link2 className="h-4 w-4 text-primary" /><span className="text-[13.5px]">{RAIL_LABEL.escrow_ton}</span><StatusBadge tone="info">Optional</StatusBadge>
-            </Card>
-          )}
-        </div>
-        {!cryptoOn && <p className="mt-2 text-[12.5px] text-body">Want on-chain escrow too? Turn it on in Settings → Payments.</p>}
+        <Card className="space-y-1">
+          <p className="text-[13.5px] font-medium">Available at checkout</p>
+          <p className="text-[12.5px] text-body">Payment options are shown by the provider for each order. Live payments are not enabled; current checkout is for testing only and does not collect real money.</p>
+        </Card>
       </div>
 
       <div>

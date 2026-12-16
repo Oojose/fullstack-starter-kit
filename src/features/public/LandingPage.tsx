@@ -4,9 +4,9 @@ import { PublicLayout } from "./PublicLayout";
 
 const STEPS = [
   { n: "01", title: "Agree on the details", text: "Settle the item, price and delivery with the other party inside the order." },
-  { n: "02", title: "Fund the order", text: "The buyer pays into the protected order flow. The seller can see the funds are secured." },
+  { n: "02", title: "Fund the order", text: "The buyer pays through the provider shown on the order. The order records the payment status." },
   { n: "03", title: "Hand over the goods", text: "A transporter moves the goods and records the handover in TES." },
-  { n: "04", title: "Confirm or raise a concern", text: "The buyer checks the goods. Funds are released according to the order outcome." },
+  { n: "04", title: "Confirm or raise a concern", text: "The buyer checks the goods. The payment provider handles any release under its terms and the order outcome." },
 ];
 const ROLES = [
   { icon: ShoppingCart, who: "Buyers", text: "Find goods, agree terms and pay through an order with a clear record." },
@@ -15,9 +15,9 @@ const ROLES = [
   { icon: ShoppingBasket, who: "Sourcers", text: "Find and purchase goods on a buyer's behalf with the work recorded." },
 ];
 const FAQ = [
-  ["Do I pay TES for the goods?", "No. The price goes to the seller. TES holds the payment while both sides do their part, then releases it according to the order outcome."],
-  ["What if the seller doesn't deliver?", "Funds remain in the order flow. Report a problem on the order so a mediator can review the record and decide the next step."],
-  ["Does TES refund me if I change my mind?", "TES doesn't sell goods and doesn't issue discretionary refunds. Money is returned only through the applicable order, cancellation or dispute process."],
+  ["Do I pay TES for the goods?", "No. You pay through the provider shown on the order. The provider’s terms govern how funds are held and released; TES keeps the order details and outcome on record."],
+  ["What if the seller doesn't deliver?", "Report a problem on the order so a mediator can review the record. The payment provider’s terms and the dispute process determine how the payment is handled while the case is reviewed."],
+  ["Does TES refund me if I change my mind?", "TES doesn't sell goods and doesn't issue discretionary refunds. Any return of funds follows the payment provider’s terms and the applicable order, cancellation or dispute process."],
   ["Why must everything happen inside TES?", "TES can only assess the record it holds. Keep agreements, messages, files and handover evidence inside the order."],
   ["Can I delete my account and data?", "You can make a request under Settings → Privacy. Records that must be retained for financial or legal reasons are handled according to the privacy policy."],
 ];
@@ -34,12 +34,13 @@ export function LandingPage() {
           <div>
             <p className="inline-flex items-center gap-2 rounded-full border border-navigation-border bg-navigation-active/80 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-navigation-muted"><ShieldCheck className="h-3.5 w-3.5 text-accent-on-dark" aria-hidden />Trade with a clear record</p>
             <h1 className="mt-6 max-w-[13ch] !text-[42px] !font-semibold !leading-[1.04] !tracking-[-0.045em] !text-navigation-foreground sm:!text-[58px] lg:!text-[66px]">Good trade starts with trust.</h1>
-            <p className="mt-6 max-w-xl text-[16px] leading-[1.8] text-navigation-muted sm:text-[18px]">Buy, sell, source and deliver with the important details in one place. TES holds payment in the order flow while each side does their part—and keeps a record if something needs review.</p>
+            <p className="mt-6 max-w-xl text-[16px] leading-[1.8] text-navigation-muted sm:text-[18px]">Buy, sell, source and deliver with the important details in one place. Follow the payment steps provided for each order, while TES keeps the agreement, status and handover evidence together.</p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
               <Link to="/sign-up" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-control bg-primary px-5 text-[14px] font-semibold text-primary-foreground shadow-lg shadow-black/15 transition-all hover:-translate-y-0.5 hover:bg-primary-hover">Create your account <ArrowRight className="h-4 w-4" aria-hidden /></Link>
               <Link to="/funds-policy" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-control border border-navigation-border px-5 text-[14px] font-medium text-navigation-foreground transition-colors hover:bg-navigation-active">Understand escrow <ArrowUpRight className="h-4 w-4" aria-hidden /></Link>
             </div>
-            <p className="mt-5 flex items-center gap-2 text-[12px] text-navigation-muted"><LockKeyhole className="h-3.5 w-3.5" aria-hidden />Keep agreements and handover evidence inside TES.</p>
+            <p className="mt-4 max-w-xl rounded-control border border-navigation-border bg-navigation-active/70 px-3 py-2 text-[12.5px] text-navigation-muted">Live payments are not available yet. Test checkout does not collect real money.</p>
+            <p className="mt-4 flex items-center gap-2 text-[12px] text-navigation-muted"><LockKeyhole className="h-3.5 w-3.5" aria-hidden />Keep agreements and handover evidence inside TES.</p>
           </div>
 
           <figure aria-label="Illustration of an order moving through escrow" className="relative mx-auto w-full max-w-[510px]">
@@ -47,7 +48,7 @@ export function LandingPage() {
             <div className="relative overflow-hidden rounded-[22px] border border-navigation-border bg-[#151f39] p-5 shadow-2xl shadow-black/25 sm:p-7">
               <figcaption className="flex items-center justify-between gap-3 border-b border-navigation-border pb-5">
                 <div><p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-navigation-muted">THE ORDER JOURNEY</p><p className="mt-1 text-[16px] font-semibold text-navigation-foreground">One clear process</p></div>
-                <span className="rounded-full bg-accent-on-dark-subtle px-3 py-1 text-[11px] font-semibold text-accent-on-dark">Example flow</span>
+                <span className="rounded-full bg-accent-on-dark-subtle px-3 py-1 text-[11px] font-semibold text-accent-on-dark">Illustrative</span>
               </figcaption>
               <ol className="mt-6 space-y-0">
                 {[

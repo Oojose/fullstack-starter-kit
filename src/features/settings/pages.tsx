@@ -251,7 +251,7 @@ export function SettingsPage({ role }: { role: Role }) {
           <h2>Payments</h2>
           <div className="rounded-control border border-border p-3">
             <p className="mb-2 text-[13px] font-medium text-body">Default rail</p>
-            <p className="text-[13.5px]">Payments run through your TES wallet and the payment provider's checkout (bank transfer, card or mobile money, depending on what the provider offers in your country).</p>
+            <p className="text-[13.5px]">Order payments are processed through the provider shown at checkout. Available payment options depend on the provider and your country. Wallet deposits and withdrawals are currently unavailable.</p>
           </div>
           {FEATURES.ton ? (
             <div className="flex items-center justify-between rounded-control border border-border p-3">
@@ -262,7 +262,7 @@ export function SettingsPage({ role }: { role: Role }) {
               <Toggle on={crypto} onChange={(v) => { setCrypto(v); setCryptoEnabled(v); }} label="Enable crypto payments" />
             </div>
           ) : (
-            <p className="text-[12.5px] text-body">Crypto payments are not available on this deployment.</p>
+            <p className="text-[12.5px] text-body">Crypto payments are not currently supported.</p>
           )}
         </Card>
       )}

@@ -34,7 +34,7 @@ export function ProfileHubPage() {
       </Card>
       <Card className="p-1.5"><RoleSwitcher /></Card>
       <Link to={`/${routeBase(role)}/welcome`} className="flex min-h-12 items-center gap-3 rounded-card border border-border bg-surface px-4 text-[14.5px] hover:bg-canvas">
-        <Sparkles className="h-5 w-5 text-primary" aria-hidden /><span className="flex-1">Set-up guide<span className="block text-[12.5px] text-body">Alerts, payouts and security, one question at a time</span></span><ChevronRight className="h-4 w-4 text-body" aria-hidden />
+        <Sparkles className="h-5 w-5 text-primary" aria-hidden /><span className="flex-1">Account setup<span className="block text-[12.5px] text-body">Manage alerts, payout details and account security</span></span><ChevronRight className="h-4 w-4 text-body" aria-hidden />
       </Link>
       {groups.map((g) => (
         <section key={g.group} aria-labelledby={`pf-${g.group}`}>

@@ -14,7 +14,7 @@ export function LegalDoc({ title, summary, sections, docTitle }: { title: string
           <p className="text-meta font-medium uppercase tracking-wide text-body">Legal</p>
           <h1 className="mt-2 !text-[32px] sm:!text-[40px] !leading-tight !tracking-tight">{title}</h1>
           <p className="mt-4 text-[16px] leading-relaxed text-ink">{summary}</p>
-          <p className="mt-3 text-[13px] text-body">Version {LEGAL.version} · In effect from {LEGAL.effective}</p>
+          <p className="mt-3 text-[13px] text-body">Version {LEGAL.version} · {LEGAL.reviewed ? "In effect from" : "Last updated"} {LEGAL.effective}</p>
           {!LEGAL.reviewed && <p role="note" className="mt-4 rounded-card border border-border bg-warning-subtle px-3.5 py-2.5 text-[13px] text-ink">This document is a working draft and is awaiting legal review. It describes how TES works today.</p>}
         </header>
         <div className="mt-10 grid gap-10 lg:grid-cols-[220px_minmax(0,680px)]">

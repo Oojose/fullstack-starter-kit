@@ -58,7 +58,7 @@ export function EscrowPaySetupPanel({ role }: Props) {
       if (invokeError) throw invokeError;
       setIdentifier(""); setDob(""); setConsent(false);
       setParticipantVerified(data?.verified === true);
-      if (data?.verified !== true) setError("EscrowPay has not marked this identity verified yet. Review the provider response and try again only after resolving any mismatch.");
+      if (data?.verified !== true) setError("We couldn't verify these details. Check that they match your official records, then try again.");
     } catch {
       setError("Verification could not be completed. Check the details and try again; your identity number is not saved by TES.");
     } finally { setBusy(false); }
@@ -90,7 +90,7 @@ export function EscrowPaySetupPanel({ role }: Props) {
   return (
     <Card className="space-y-3">
       <div>
-        <h3 className="font-semibold">EscrowPay sandbox setup</h3>
+        <h3 className="font-semibold">EscrowPay test setup</h3>
         <p className="mt-1 text-[12.5px] text-body">Test environment only. Identity numbers and full bank account numbers are sent directly to EscrowPay and are not stored in TES.</p>
       </div>
       <div className="flex flex-wrap gap-2 text-[12px]">

@@ -9,7 +9,7 @@ describe("onboarding is wired", () => {
   it("the shell opens it for new accounts and lists it in the jump-to menu", () => {
     const shell = read("src/app/AppShell.tsx");
     expect(shell).toContain("useOnboardingAutoOpen();");
-    expect(shell).toContain("Set-up guide");
+    expect(shell).toContain("Account setup");
   });
   it("the profile page links to it, so anyone can come back", () => expect(read("src/features/profile/ProfileHubPage.tsx")).toContain("/welcome"));
   it("auto-open only fires on Home, never on a deep link, and marks itself shown before navigating", () => {
