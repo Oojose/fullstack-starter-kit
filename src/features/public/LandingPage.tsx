@@ -15,7 +15,7 @@ const ROLES = [
   { icon: ShoppingBasket, who: "Sourcers", text: "Find and purchase goods on a buyer's behalf with the work recorded." },
 ];
 const FAQ = [
-  ["Do I pay TES for the goods?", "No. The price goes to the seller. TES holds the payment while both sides do their part, then releases it according to the order outcome."],
+  ["Do I pay TES for the goods?", "No. You pay through the provider shown on the order. The provider’s terms govern how funds are held and released; TES keeps the order details and outcome on record."],
   ["What if the seller doesn't deliver?", "Funds remain in the order flow. Report a problem on the order so a mediator can review the record and decide the next step."],
   ["Does TES refund me if I change my mind?", "TES doesn't sell goods and doesn't issue discretionary refunds. Money is returned only through the applicable order, cancellation or dispute process."],
   ["Why must everything happen inside TES?", "TES can only assess the record it holds. Keep agreements, messages, files and handover evidence inside the order."],
@@ -34,7 +34,7 @@ export function LandingPage() {
           <div>
             <p className="inline-flex items-center gap-2 rounded-full border border-navigation-border bg-navigation-active/80 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-navigation-muted"><ShieldCheck className="h-3.5 w-3.5 text-accent-on-dark" aria-hidden />Trade with a clear record</p>
             <h1 className="mt-6 max-w-[13ch] !text-[42px] !font-semibold !leading-[1.04] !tracking-[-0.045em] !text-navigation-foreground sm:!text-[58px] lg:!text-[66px]">Good trade starts with trust.</h1>
-            <p className="mt-6 max-w-xl text-[16px] leading-[1.8] text-navigation-muted sm:text-[18px]">Buy, sell, source and deliver with the important details in one place. TES holds payment in the order flow while each side does their part—and keeps a record if something needs review.</p>
+            <p className="mt-6 max-w-xl text-[16px] leading-[1.8] text-navigation-muted sm:text-[18px]">Buy, sell, source and deliver with the important details in one place. Follow the payment steps provided for each order, while TES keeps the agreement, status and handover evidence together.</p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
               <Link to="/sign-up" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-control bg-primary px-5 text-[14px] font-semibold text-primary-foreground shadow-lg shadow-black/15 transition-all hover:-translate-y-0.5 hover:bg-primary-hover">Create your account <ArrowRight className="h-4 w-4" aria-hidden /></Link>
               <Link to="/funds-policy" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-control border border-navigation-border px-5 text-[14px] font-medium text-navigation-foreground transition-colors hover:bg-navigation-active">Understand escrow <ArrowUpRight className="h-4 w-4" aria-hidden /></Link>
