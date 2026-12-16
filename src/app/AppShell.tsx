@@ -150,7 +150,7 @@ export function AppShell() {
       <MobileTabBar tabs={tabs} unread={unread} onCreate={() => setCreateOpen(true)} />
       <CreateSheet open={createOpen} onClose={() => setCreateOpen(false)} actions={quickActions} />
 
-      <CommandPalette open={palette} onClose={() => setPalette(false)} items={navItems} extra={[...quickActions, { label: "Set-up guide", href: `/${routeBase(role)}/welcome` }, ...(isAdmin ? [{ label: "Admin console", href: "/admin" }] : [])]} />
+      <CommandPalette open={palette} onClose={() => setPalette(false)} items={navItems} extra={[...quickActions, { label: "Account setup", href: `/${routeBase(role)}/welcome` }, ...(isAdmin ? [{ label: "Admin console", href: "/admin" }] : [])]} />
       <ToastHost />
     </div>
   );
