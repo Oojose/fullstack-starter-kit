@@ -4,8 +4,8 @@
  */
 export const LEGAL = {
   product: "TES",
-  version: "2026-11-03",
-  effective: "3 November 2026",
+  version: "2026-12-16",
+  effective: "16 December 2026",
   reviewed: false,
   governingLaw: "the laws of the Federal Republic of Nigeria",   // confirm with counsel
   minimumAge: 18,
