@@ -58,7 +58,7 @@ export function EscrowPaySetupPanel({ role }: Props) {
       if (invokeError) throw invokeError;
       setIdentifier(""); setDob(""); setConsent(false);
       setParticipantVerified(data?.verified === true);
-      if (data?.verified !== true) setError("EscrowPay has not marked this identity verified yet. Review the provider response and try again only after resolving any mismatch.");
+      if (data?.verified !== true) setError("We couldn't verify these details. Check that they match your official records, then try again.");
     } catch {
       setError("Verification could not be completed. Check the details and try again; your identity number is not saved by TES.");
     } finally { setBusy(false); }
