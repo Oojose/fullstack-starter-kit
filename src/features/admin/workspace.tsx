@@ -116,7 +116,7 @@ export function AdminDisputeWorkspacePage() {
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["staff-disputes", view], queryFn: () => disputeRepository.queue(view) });
   return (
     <div className="space-y-4">
-      <PageHeader title="Dispute workspace" sub="Formal cases with evidence, a proposal each party must explicitly accept, and payments only through approved tasks. The older one-step resolver remains under Disputes (legacy)." />
+      <PageHeader title="Dispute workspace" sub="Review case evidence, proposals that each party must explicitly accept, and payment actions through approved tasks." />
       <Tabs value={view} onChange={(v) => { setView(v); setSel(null); }} items={DISPUTE_VIEWS.map((v) => ({ key: v.key, label: v.label }))} />
       {sel && <CaseWorkspace id={sel} onClose={() => setSel(null)} />}
       {isLoading ? <Skeleton className="h-24 w-full" /> : isError ? <ErrorState message="You may not have the mediator role, or the queue couldn't load." onRetry={() => refetch()} /> : !data?.length ? <EmptyState icon={Inbox} title="No cases in this view" description="Cases appear here as they move through the workflow." /> : (
@@ -233,7 +233,7 @@ export function AdminCountriesPage() {
   return (
     <div className="space-y-5">
       <PageHeader title="Countries and payment methods" sub="A country or payment method is switched on only after its provider is configured and tested. Every change needs a note and is audited." />
-      <Field id="cn" label="Note for the next change (required)"><input id="cn" value={note} onChange={(e) => setNote(e.target.value)} className={inputCls} placeholder="e.g. Provider sandbox test passed on 12 Nov" /></Field>
+      <Field id="cn" label="Note for the next change (required)"><input id="cn" value={note} onChange={(e) => setNote(e.target.value)} className={inputCls} placeholder="Describe the change and the checks completed" /></Field>
       <Card className="space-y-2"><h2 className="text-[15px]">Countries</h2>{countries.data?.map((c) => <div key={c.iso2} className="flex flex-wrap items-center justify-between gap-2 text-[13.5px]"><span>{c.name} · {c.default_currency}</span><Button variant={c.enabled ? "secondary" : "primary"} disabled={note.trim().length < 5} onClick={() => run(moneyRepository.setCountry(c.iso2, !c.enabled, note), c.enabled ? "Country switched off." : "Country switched on.")}>{c.enabled ? "Switch off" : "Switch on"}</Button></div>)}</Card>
       <Card className="space-y-2"><h2 className="text-[15px]">Payment methods</h2>{methods.data?.map((m) => <div key={`${m.country}-${m.method}-${m.provider}`} className="flex flex-wrap items-center justify-between gap-2 text-[13.5px]"><span>{m.country} · {label(m.method)} · {m.provider} <Status value={m.enabled ? "verified" : "draft"} /></span><Button variant={m.enabled ? "secondary" : "primary"} disabled={note.trim().length < 5 || m.provider === "none"} onClick={() => run(moneyRepository.setMethod(m.country, m.method, m.provider, !m.enabled, note), "Updated.")}>{m.enabled ? "Switch off" : "Switch on"}</Button></div>)}<p className="text-[12px] text-body">Methods with no provider can't be switched on.</p></Card>
       <HeldDepositsPanel />
