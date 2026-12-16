@@ -132,7 +132,7 @@ const PRIVACY: Section[] = [
   { id: "keep", title: "How long we keep data", body: <>
     <p>We keep data while your account is open and for as long as needed to resolve disputes and meet financial and legal duties. When you close your account we delete or anonymise what we no longer need. <b>Records we are required or entitled to keep</b> — orders, payments, ledger entries, dispute decisions and the audit trail — are kept, with your personal details minimised where possible.</p></> },
   { id: "safe", title: "Keeping it safe", body: <>
-    <p>Connections are encrypted. Each person can read only their own records; files are stored privately and opened through short-lived links; staff access is limited to administrators and is logged; passwords are handled by our sign-in provider and are never visible to TES. No system is perfectly secure. If a breach affects you we will tell you and the authorities as the law requires.</p></> },
+    <p>Connections are encrypted. Access is controlled by account permissions and order participation; files are stored privately and opened through short-lived links; staff access is restricted by role and logged; passwords are handled by our sign-in provider and are never visible to TES. No system is perfectly secure. If a breach affects you we will tell you and the authorities as the law requires.</p></> },
   { id: "abroad", title: "Data outside Nigeria", body: <>
     <p>Some of our providers store or process data in other countries. We choose providers that protect data to a standard comparable to Nigerian law and rely on their contractual safeguards.</p></> },
   { id: "children", title: "Children", body: <>
