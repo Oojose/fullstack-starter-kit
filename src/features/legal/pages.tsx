@@ -9,7 +9,7 @@ const FUNDS: Section[] = [
   { id: "what", title: "What TES is — and is not", body: <>
     <p>TES provides the marketplace workflow and order record. <b>TES does not sell goods or services and does not itself receive or hold customer funds.</b> Payments are processed by the provider shown at checkout. Where a provider-supported escrow arrangement is available, that provider holds and handles funds under its own terms while TES records the order, payment status and evidence.</p>
     <p>Because TES is not the seller or the payment provider, TES does not issue discretionary refunds or store credit. Any return of funds is handled by the payment provider under its terms and the applicable order, cancellation or dispute process. The current checkout is for testing only and does not move real money.</p></> },
-  { id: "hold", title: "What TES holds and why", body: <>
+  { id: "hold", title: "Who holds funds and why", body: <>
     <p>For a live order using a provider-supported escrow arrangement, the payment provider—not TES—holds and handles the funds under its terms. Funds are not available to the seller until the applicable order conditions are met, and are not returned to the buyer simply on request. <b>The current checkout is test-only; no real money is collected, held or released.</b></p></> },
   { id: "release", title: "When the payment provider may release or return funds", body: <>
     <ul>
@@ -29,7 +29,7 @@ const FUNDS: Section[] = [
     <p>So: agree the details, change them, ask for something or report a problem <b>in the order's messages</b> (or through the TES bridge). If something is said on a call, confirm it in a message straight afterwards. Put photos and documents on the order or dispute, not in another app.</p></> },
   { id: "fees", title: "Fees when funds are returned", body: <>
     <p>When funds go back to a party after a dispute, the fees follow the written decision of the mediator or, for escalated cases, the community panel (jury). The decision states how each fee — TES service fee, delivery fee and any other fee shown on the order — is treated, and TES applies it exactly as decided.</p>
-    <p><b>Every party accepts the decision.</b> By taking part in an order, each buyer, seller, sourcer and transporter agrees in advance to accept the outcome of this process, including how fees are treated. Where the decision can be appealed, funds stay held until the appeal window closes.</p></> },
+    <p><b>Every party accepts the decision.</b> By taking part in an order, each buyer, seller, sourcer and transporter agrees in advance to accept the outcome of this process, including how fees are treated. Where the provider's terms allow an appeal, funds remain subject to the provider's hold until the appeal window closes.</p></> },
   { id: "problem", title: "How to raise a problem", body: <>
     <ol className="list-decimal space-y-1.5 pl-5">
       <li>Open the order and choose <b>Report a problem</b> within the inspection period.</li>
@@ -43,7 +43,7 @@ const FUNDS: Section[] = [
 ];
 export function FundsPolicyPage() {
   return <LegalDoc docTitle="Funds & refunds" title="How TES protects your money — and why there are no refunds"
-    summary={<>TES holds funds until both sides have done their part. It doesn't sell anything, so it doesn't issue refunds. Funds go back to a party only through the outcome of the process described here.</>} sections={FUNDS} />;
+    summary={<>For live provider-supported orders, the payment provider—not TES—holds and handles funds under its terms. TES records the order and dispute outcome. The current checkout is test-only and does not move real money.</>} sections={FUNDS} />;
 }
 
 /* ───────────────────────────── Terms ───────────────────────────── */
@@ -85,7 +85,7 @@ const TERMS: Section[] = [
     <p>We may update these terms; if a change affects you materially we will tell you in the app before it applies. These terms are governed by {LEGAL.governingLaw}. Questions: use <Help />.</p></> },
 ];
 export function TermsPage() {
-  return <LegalDoc docTitle="Terms of use" title="Terms of use" summary={<>The rules for using TES: what it does, what you agree to, and how money is protected. The two rules that matter most: funds are held until both sides deliver, and only what is recorded inside TES counts.</>} sections={TERMS} />;
+  return <LegalDoc docTitle="Terms of use" title="Terms of use" summary={<>The rules for using TES: how orders, provider-managed payments, delivery and disputes work, and why important agreements and evidence must stay in the order record.</>} sections={TERMS} />;
 }
 
 /* ───────────────────────────── Privacy ───────────────────────────── */
