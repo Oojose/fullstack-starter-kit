@@ -159,8 +159,8 @@ function InspectionBanner({ endsAt, role, onExpired }: { endsAt: string; role: s
       <p className="font-medium text-ink">24-hour inspection · {text}</p>
       <p className="mt-0.5 text-body">
         {role === "buyer"
-          ? "Receipt confirmed. Report a problem before the timer ends. At zero, TES checks EscrowPay funding and dispute status. Automatic payout remains disabled until the sandbox confirms the seller bank destination; funds remain held until then."
-          : "The buyer is inspecting the delivery. EscrowPay-held funds remain locked until the inspection period ends without a dispute and the sandbox-verified payout route is enabled."}
+          ? "Receipt confirmed. Report a problem before the timer ends. At zero, the payment provider’s funding status and any open dispute determine the next step. Seller payouts are unavailable in this test environment; no real money is held or released."
+          : "The buyer is inspecting the delivery. This order uses a test payment flow; no real money is held or released, and seller payouts are unavailable."}
       </p>
     </div>
   );
@@ -277,9 +277,9 @@ export function OrderDetailPage() {
       {(isParty || role === "agent") && data.status !== "REJECTED" && data.status !== "CANCELLED" && <MoneyBreakdown breakdown={orderBreakdown(data)} stage={orderStage(data)} currency={data.currency} />}
       {isParty && !preFunding && data.status !== "REJECTED" && data.status !== "CANCELLED" && <ContractClause order={data} />}
 
-      {awaitingTerms && <p role="status" className="rounded-control bg-warning-subtle px-3 py-2 text-[13px]">Waiting for {data.sellerName} to accept this order. EscrowPay checkout becomes available after they accept.</p>}
+      {awaitingTerms && <p role="status" className="rounded-control bg-warning-subtle px-3 py-2 text-[13px]">Waiting for {data.sellerName} to accept this order. The payment step becomes available after they accept.</p>}
       {role === "seller" && data.status === "SUBMITTED" && !data.termsAcceptedAt && <p role="status" className="rounded-control bg-warning-subtle px-3 py-2 text-[13px]">Accept this order from <b>Requests</b> after reviewing the exact specifications and seller marketplace terms.</p>}
-      {role === "seller" && data.status === "SUBMITTED" && data.termsAcceptedAt && <p role="status" className="rounded-control bg-canvas px-3 py-2 text-[13px] text-body">You accepted this order and the marketplace terms. The buyer can now complete EscrowPay sandbox checkout.</p>}
+      {role === "seller" && data.status === "SUBMITTED" && data.termsAcceptedAt && <p role="status" className="rounded-control bg-canvas px-3 py-2 text-[13px] text-body">You accepted this order and the marketplace terms. The buyer can now continue to the order’s payment step.</p>}
       {isParty && data.status === "SUBMITTED" && (role === "buyer" || role === "seller") && <EscrowPaySetupPanel role={role} />}
       {role === "buyer" && data.status === "SUBMITTED" && data.termsAcceptedAt && <MarketplaceCheckoutControl orderId={data.id} />}
 
