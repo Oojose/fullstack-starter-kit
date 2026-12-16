@@ -15,15 +15,15 @@ export const areaCls = "w-full rounded-control border border-border bg-surface p
 
 export function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: { key: T; label: string }[] }) {
   return (
-    <div role="tablist" className="flex gap-1 overflow-x-auto border-b border-border">
-      {items.map((i) => <button key={i.key} role="tab" aria-selected={value === i.key} onClick={() => onChange(i.key)} className={`min-h-10 whitespace-nowrap border-b-2 px-3 text-[13px] font-medium ${value === i.key ? "border-primary text-primary" : "border-transparent text-body hover:text-ink"}`}>{i.label}</button>)}
+    <div role="tablist" className="flex gap-1 overflow-x-auto border-b border-border/80">
+      {items.map((i) => <button key={i.key} role="tab" aria-selected={value === i.key} onClick={() => onChange(i.key)} className={`min-h-11 whitespace-nowrap border-b-[2.5px] px-3.5 text-[13px] font-semibold ${value === i.key ? "border-primary text-primary" : "border-transparent text-body hover:text-ink"}`}>{i.label}</button>)}
     </div>
   );
 }
 export function PageHeader({ title, sub, action }: { title: string; sub?: string; action?: ReactNode }) {
   return (
-    <header className="flex flex-col justify-between gap-4 rounded-[18px] border border-border bg-surface px-4 py-5 shadow-subtle sm:flex-row sm:items-end sm:px-6">
-      <div className="min-w-0"><p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-primary">TRUST &amp; SUPPORT</p><h1 className="mt-1.5 !text-[25px] !font-semibold !leading-tight !tracking-[-0.035em] sm:!text-[29px]">{title}</h1>{sub && <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-body sm:text-[13.5px]">{sub}</p>}</div>
+    <header className="flex flex-col justify-between gap-4 rounded-[20px] border border-border/80 bg-surface px-5 py-6 shadow-subtle sm:flex-row sm:items-end sm:px-6">
+      <div className="min-w-0"><p className="text-[11px] font-semibold uppercase tracking-[0.13em] text-primary">TRUST &amp; SUPPORT</p><h1 className="mt-1.5 !text-[25px] !font-semibold !leading-tight !tracking-[-0.035em] sm:!text-[29px]">{title}</h1>{sub && <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-body sm:text-[13.5px]">{sub}</p>}</div>
       {action && <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div>}
     </header>
   );
