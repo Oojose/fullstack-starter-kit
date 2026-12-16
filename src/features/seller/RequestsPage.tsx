@@ -46,7 +46,7 @@ export function SellerRequestsPage({ embedded = false }: { embedded?: boolean } 
     onSuccess: (order) => {
       qc.invalidateQueries({ queryKey: ["requests"] });
       qc.invalidateQueries({ queryKey: ["orders"] });
-      pushToast("success", `Accepted — ${order.itemSummary}. The buyer can now complete Paystack checkout.`);
+      pushToast("success", `Accepted — ${order.itemSummary}. The buyer can now continue to the payment step for this order.`);
     },
     onError: (e: Error) => pushToast("error", e.message),
   });
