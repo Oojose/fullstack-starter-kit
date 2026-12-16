@@ -4,9 +4,9 @@ import { PublicLayout } from "./PublicLayout";
 
 const STEPS = [
   { n: "01", title: "Agree on the details", text: "Settle the item, price and delivery with the other party inside the order." },
-  { n: "02", title: "Fund the order", text: "The buyer pays into the protected order flow. The seller can see the funds are secured." },
+  { n: "02", title: "Fund the order", text: "The buyer pays through the provider shown on the order. The order records the payment status." },
   { n: "03", title: "Hand over the goods", text: "A transporter moves the goods and records the handover in TES." },
-  { n: "04", title: "Confirm or raise a concern", text: "The buyer checks the goods. Funds are released according to the order outcome." },
+  { n: "04", title: "Confirm or raise a concern", text: "The buyer checks the goods. The payment provider handles any release under its terms and the order outcome." },
 ];
 const ROLES = [
   { icon: ShoppingCart, who: "Buyers", text: "Find goods, agree terms and pay through an order with a clear record." },
@@ -47,7 +47,7 @@ export function LandingPage() {
             <div className="relative overflow-hidden rounded-[22px] border border-navigation-border bg-[#151f39] p-5 shadow-2xl shadow-black/25 sm:p-7">
               <figcaption className="flex items-center justify-between gap-3 border-b border-navigation-border pb-5">
                 <div><p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-navigation-muted">THE ORDER JOURNEY</p><p className="mt-1 text-[16px] font-semibold text-navigation-foreground">One clear process</p></div>
-                <span className="rounded-full bg-accent-on-dark-subtle px-3 py-1 text-[11px] font-semibold text-accent-on-dark">Example flow</span>
+                <span className="rounded-full bg-accent-on-dark-subtle px-3 py-1 text-[11px] font-semibold text-accent-on-dark">ORDER JOURNEY</span>
               </figcaption>
               <ol className="mt-6 space-y-0">
                 {[
