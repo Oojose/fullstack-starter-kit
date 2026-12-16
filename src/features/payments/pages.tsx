@@ -5,15 +5,12 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { paymentsRepository } from "@/lib/repositories";
 import { money } from "@/lib/format";
-import { isCryptoEnabled } from "@/lib/payment-prefs";
-import { FEATURES } from "@/lib/feature-flags";
 import type { PaymentRail } from "@/types/domain";
 
 const RAIL_ICON: Record<PaymentRail, typeof Landmark> = { bank_transfer: Landmark, card: CreditCard, mobile_money: Smartphone, escrow_ton: Link2 };
 const RAIL_LABEL: Record<PaymentRail, string> = { bank_transfer: "Bank transfer", card: "Card", mobile_money: "Mobile money", escrow_ton: "Crypto escrow (TON)" };
 
 export function PaymentsHomePage({ embedded = false }: { embedded?: boolean } = {}) {
-  const cryptoOn = isCryptoEnabled();
   const { data, isLoading } = useQuery({ queryKey: ["payments"], queryFn: () => paymentsRepository.listForUser() });
   // Everything on this page is derived from real payment rows — no wallet exists yet, so no "balance".
   const rows = data ?? [];
@@ -36,18 +33,10 @@ export function PaymentsHomePage({ embedded = false }: { embedded?: boolean } = 
 
       <div>
         <h2 className="mb-2">Payment methods</h2>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {(["bank_transfer", "card", "mobile_money"] as PaymentRail[]).map((r) => {
-            const Icon = RAIL_ICON[r];
-            return <Card key={r} className="flex items-center gap-3"><Icon className="h-4 w-4 text-primary" /><span className="text-[13.5px]">{RAIL_LABEL[r]}</span></Card>;
-          })}
-          {cryptoOn && (
-            <Card className="flex items-center gap-3 border-primary/20 bg-primary-subtle">
-              <Link2 className="h-4 w-4 text-primary" /><span className="text-[13.5px]">{RAIL_LABEL.escrow_ton}</span><StatusBadge tone="info">Optional</StatusBadge>
-            </Card>
-          )}
-        </div>
-        {!cryptoOn && FEATURES.ton && <p className="mt-2 text-[12.5px] text-body">Crypto escrow can be enabled in Settings → Payments.</p>}
+        <Card className="space-y-1">
+          <p className="text-[13.5px] font-medium">Available at checkout</p>
+          <p className="text-[12.5px] text-body">Payment options are shown by the provider for each order. Live payments are not enabled; current checkout is for testing only and does not collect real money.</p>
+        </Card>
       </div>
 
       <div>
