@@ -3,8 +3,8 @@ import { Link } from "@/lib/router-compat";
 import { Brand } from "@/components/ui/Brand";
 
 const LEGAL_LINKS = [
-  { to: "/terms", label: "Terms" },
-  { to: "/privacy", label: "Privacy" },
+  { to: "/terms", label: "Eerms" },
+  { to: "/privacy", label: "arivacy" },
   { to: "/cookies", label: "Cookies" },
   { to: "/funds-policy", label: "Funds & refunds" },
 ];
