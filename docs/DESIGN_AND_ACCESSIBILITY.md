@@ -1,11 +1,11 @@
 # Design system and accessibility notes
 
 ## Direction
-An operations workspace: dense, calm, data-first (Palantir Blueprint / Foundry), with Google's plain language and generous touch targets, Apple-style restraint, Vercel/Cloudflare-style clarity on the public pages. One action blue, neutral cool greys, semantic status colours, a dark navigation rail, a dark theme that follows the device.
+An Apple-inspired, calm marketplace workspace: white and soft system-grey surfaces, near-black typography, system-first typography, one accessible blue action colour, quiet separators, restrained depth and semantic status colours. The signed-in workspace uses a light navigation rail; the public order-journey illustration and staff-only surfaces may use dark contrast where it improves focus. Dark appearance follows the device preference. This is an original TES interface, not an imitation of Apple's product UI.
 No stock photos, no invented numbers, no testimonials, no logos of companies that don't use TES.
 
 ## Tokens (`src/styles.css`)
-Light / dark. Text pairs are **computed** WCAG 2.2 AA (≥ 4.5:1) in both themes, including the action blue as link text on page, card and notice backgrounds. (The first palette failed this on three pairs; corrected.) Type: Inter, 14px body, scale 12 / 14 / 16 / 24, tabular figures for money. Radii 3px controls / 4px cards. Controls 44px on touch, 36px from `sm` up.
+Light / dark semantic tokens. System font stack prioritises SF Pro where available, then platform-native system fonts. Light surfaces use white, #F5F5F7 and near-black; the light action blue is #0066CC. Dark surfaces use system black/charcoal and a brighter accessible blue with dark foreground text on filled buttons. Status colours remain semantically separate from the brand. Money uses tabular figures. Cards use 16–18px radii; controls use 12px radii and shared buttons use pill geometry. Touch controls retain at least 44px height. Contrast values should be revalidated as tokens or component colours evolve; automated and browser-based accessibility checks remain release gates.
 
 ## Screens
 | Screen | What was done |
@@ -54,3 +54,26 @@ Old URLs (`/buyer/payments`, `/seller/requests`, `/seller/shipments`, `/transpor
 - **Grouped by day** (Today / Yesterday / This week / Earlier) with a visible time on each item.
 - **Screen readers:** the old button label replaced the content with just the title (the message body and type were never read). Now the full item is read, with "Unread." prefixed, and the unread count is announced politely. Read items no longer use 70% opacity (it failed contrast); unread are bold with a primary border instead.
 - Tests: `src/test/inbox.test.ts`. Not done: the Messages side of Inbox (conversations with counterparties, calls) — that belongs to the communication work (item 5).
+
+
+## Redesign, slice 4 — Apple-inspired visual foundation (in progress)
+- Replaced the warm-paper/navy brand palette with a system-neutral surface palette, near-black type and an accessible blue primary action. Light and dark mode use the same semantic token names.
+- Preserved the dark public hero and dark staff/navigation token family while moving the signed-in role rail to a light surface; this avoids inverting the public journey illustration or staff-only views.
+- Updated the shared page header, card, button and mobile navigation primitives. These shared primitives propagate consistent visual behaviour across role-specific routes without changing route definitions, permissions, queries or payment logic.
+- Uses a system-first font stack that selects SF Pro on Apple platforms and native system typography elsewhere.
+- This slice is not yet complete: role-specific page review, browser rendering, responsive review, contrast automation, full test/type/lint/build checks, and Vercel preview/production verification remain outstanding.
+
+
+## Redesign, slice 5 — application-wide shared component migration
+- Removed the external Inter web-font dependency from the application shell; the interface now uses the native system font stack defined by the design tokens, reducing third-party font requests and respecting platform typography.
+- Updated browser theme chrome to the neutral light canvas.
+- Refined semantic status pills, empty states, error feedback, URL-backed tabs, toast surfaces and order-progress affordances.
+- These changes are presentation-only. Existing URL tab state, keyboard navigation, status meanings, retry handlers, and order progression calculations remain unchanged.
+- All route families inherit the shared visual foundation; role-specific pages still require a visual sweep and device/browser acceptance review.
+
+
+## Redesign, slice 6 — operations and trust workspaces
+- Brought the staff-only back-office navigation onto the same light neutral system surface, retaining its explicit staff-only warning, allowed-tab filtering, standalone entry behaviour and MFA gate.
+- Aligned trust/support page headers and tabs with the shared page hierarchy and navigation states.
+- The public hero remains intentionally high-contrast and dark; the application, profile, buyer, seller, transporter, sourcing, support and admin workflows inherit the common neutral tokens and shared component primitives.
+- No admin permissions, staff role mapping, MFA gates, dispute decisions, or financial operations were changed.

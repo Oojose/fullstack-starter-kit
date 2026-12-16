@@ -81,33 +81,33 @@ export function AppShell() {
     <div className="min-h-screen bg-canvas pt-[env(safe-area-inset-top,0px)] lg:flex">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-control focus:bg-primary focus:px-3 focus:py-2 focus:text-primary-foreground">Skip to content</a>
 
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 border-r border-navigation-border bg-navigation text-navigation-foreground lg:flex lg:flex-col">
-        <div className="flex h-16 items-center gap-2 border-b border-navigation-border px-5">
-          <Brand inverse />
-          <span className="ml-auto rounded-full bg-navigation-active px-2 py-0.5 text-[11px] font-medium text-navigation-muted">{ROLE_LABEL[role]}</span>
+      <aside className="sticky top-0 hidden h-screen w-[248px] shrink-0 border-r border-border bg-surface text-ink lg:flex lg:flex-col">
+        <div className="flex h-16 items-center gap-2 border-b border-border px-5">
+          <Brand />
+          <span className="ml-auto rounded-full bg-primary-subtle px-2.5 py-1 text-[11px] font-semibold text-primary">{ROLE_LABEL[role]}</span>
         </div>
         <nav className="flex-1 overflow-y-auto px-3 py-4" aria-label="Primary">
           {groupedNav(navItems).map((g, gi) => (
             <div key={g.group} role="group" aria-labelledby={`nav-g-${g.group}`} className={gi > 0 ? "mt-5" : ""}>
-              <p id={`nav-g-${g.group}`} className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.15em] text-navigation-muted">{g.label}</p>
+              <p id={`nav-g-${g.group}`} className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.13em] text-body">{g.label}</p>
               <div className="space-y-0.5">
                 {g.items.map((item) => (
                   <NavLink key={item.href} to={item.href}
                     className={({ isActive }) => clsx("flex min-h-10 items-center gap-3 rounded-control px-3 py-2 text-[13px] font-medium transition-colors duration-local",
-                      isActive ? "bg-navigation-active text-navigation-foreground shadow-[inset_2px_0_0_0_var(--color-accent-on-dark)]" : "text-navigation-muted hover:bg-navigation-active hover:text-navigation-foreground")}>
+                      isActive ? "bg-primary-subtle text-primary shadow-[inset_2px_0_0_0_var(--color-primary)]" : "text-body hover:bg-canvas hover:text-ink")}>
                     <item.icon className="h-[18px] w-[18px]" aria-hidden />
                     <span className="flex-1">{item.label}</span>
-                    {item.label === "Inbox" && unread > 0 && <span className="rounded-full bg-accent-on-dark px-1.5 text-[11px] font-semibold text-navigation" aria-label={`${unread} unread`}>{unread}</span>}
+                    {item.label === "Inbox" && unread > 0 && <span className="rounded-full bg-danger px-1.5 text-[11px] font-semibold text-primary-foreground" aria-label={`${unread} unread`}>{unread}</span>}
                   </NavLink>
                 ))}
               </div>
             </div>
           ))}
         </nav>
-        <nav aria-label="Legal" className="flex flex-wrap gap-x-3 gap-y-1 border-t border-navigation-active px-4 py-3 text-[11.5px] text-navigation-muted">
-          <a href="/terms" target="_blank" rel="noopener" className="hover:text-navigation-foreground hover:underline">Terms</a>
-          <a href="/privacy" target="_blank" rel="noopener" className="hover:text-navigation-foreground hover:underline">Privacy</a>
-          <a href="/funds-policy" target="_blank" rel="noopener" className="hover:text-navigation-foreground hover:underline">Funds &amp; refunds</a>
+        <nav aria-label="Legal" className="flex flex-wrap gap-x-3 gap-y-1 border-t border-border px-4 py-3 text-[11.5px] text-body">
+          <a href="/terms" target="_blank" rel="noopener" className="hover:text-ink hover:underline">Terms</a>
+          <a href="/privacy" target="_blank" rel="noopener" className="hover:text-ink hover:underline">Privacy</a>
+          <a href="/funds-policy" target="_blank" rel="noopener" className="hover:text-ink hover:underline">Funds &amp; refunds</a>
         </nav>
       </aside>
 

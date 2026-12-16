@@ -15,7 +15,7 @@ const TONE: Record<StatusTone, string> = {
 /** §23: Neutral, pending, active, success, warning, danger, informational. */
 export function StatusBadge({ tone = "neutral", children }: { tone?: StatusTone; children: React.ReactNode }) {
   return (
-    <span className={clsx("inline-flex items-center rounded-control border px-1.5 py-0.5 text-[12px] font-medium", TONE[tone])}>
+    <span className={clsx("inline-flex items-center rounded-full border px-2.5 py-1 text-[11.5px] font-semibold tracking-[0.005em]", TONE[tone])}>
       {children}
     </span>
   );

@@ -1,8 +1,8 @@
 import { clsx } from "clsx";
 
 /**
- * TES mark: a tile holding a "T" whose crossbar is split in two (trade between two parties) over a gold block at the foot of the stem (funds held
- * in escrow until delivery). Colours come from design tokens, so it is correct on light, dark and on the dark navigation rail (`inverse`).
+ * TES mark: a tile holding a "T" whose crossbar is split in two (trade between two parties) over a blue block at the foot of the stem (funds held
+ * in escrow until delivery). Colours come from design tokens, so it is correct on light, dark and on the dark public surfaces (`inverse`).
  */
 export function Brand({ compact = false, inverse = false, tagline = false, className }: { compact?: boolean; inverse?: boolean; tagline?: boolean; className?: string }) {
   return (

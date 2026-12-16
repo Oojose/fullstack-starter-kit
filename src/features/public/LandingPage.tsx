@@ -26,7 +26,7 @@ const FAQ = [
 export function LandingPage() {
   if (typeof document !== "undefined") document.title = "TES — Trade with a clear record";
   return (
-    <PublicLayout dark>
+    <PublicLayout>
       <section className="relative isolate overflow-hidden bg-navigation text-navigation-foreground">
         <div aria-hidden className="pointer-events-none absolute -right-40 -top-32 h-[520px] w-[520px] rounded-full border border-navigation-border/70" />
         <div aria-hidden className="pointer-events-none absolute right-[-8rem] top-[-5rem] h-[400px] w-[400px] rounded-full bg-primary/15 blur-3xl" />

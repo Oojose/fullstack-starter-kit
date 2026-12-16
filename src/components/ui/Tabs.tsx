@@ -18,11 +18,11 @@ export function Tabs({ tabs, param = "tab", label }: { tabs: TabDef[]; param?: s
   };
   return (
     <div>
-      <div role="tablist" aria-label={label} className="mb-4 flex gap-1 overflow-x-auto border-b border-border">
+      <div role="tablist" aria-label={label} className="mb-5 flex gap-1 overflow-x-auto border-b border-border/80">
         {tabs.map((t, i) => (
           <button key={t.id} ref={(el) => { refs.current[i] = el; }} role="tab" id={`${uid}-t-${t.id}`} aria-selected={i === current} aria-controls={`${uid}-p-${t.id}`} tabIndex={i === current ? 0 : -1}
             onClick={() => select(i)} onKeyDown={(e) => onKey(e, i)}
-            className={clsx("-mb-px flex min-h-11 items-center gap-2 whitespace-nowrap border-b-2 px-3 text-[13.5px] font-medium", i === current ? "border-primary text-primary" : "border-transparent text-body hover:text-ink")}>
+            className={clsx("-mb-px flex min-h-12 items-center gap-2 whitespace-nowrap border-b-[2.5px] px-3.5 text-[13.5px] font-semibold", i === current ? "border-primary text-primary" : "border-transparent text-body hover:text-ink")}>
             {t.label}{t.badge ? <span className="rounded-full bg-primary-subtle px-1.5 text-[11px] font-semibold text-primary" aria-label={`${t.badge} waiting`}>{t.badge}</span> : null}
           </button>
         ))}
