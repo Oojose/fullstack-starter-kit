@@ -40,7 +40,7 @@ export function PublicLayout({ children, dark = false }: { children: ReactNode; 
       <main id="content" className="flex-1">{children}</main>
       <footer className="border-t border-border bg-canvas">
         <div className="mx-auto flex w-full max-w-[1240px] flex-col gap-8 px-5 py-12 sm:px-8 md:flex-row md:items-start md:justify-between">
-          <div className="max-w-xs"><Brand /><p className="mt-3 text-[13px] text-body">TES holds payment in escrow while buyers and sellers each do their part. It does not sell goods.</p></div>
+          <div className="max-w-xs"><Brand /><p className="mt-3 text-[13px] text-body">Payment is handled by the provider shown on each order. TES keeps the agreement, payment status and handover record together; it does not sell goods.</p></div>
           <nav aria-label="Legal" className="grid grid-cols-2 gap-x-10 gap-y-2 text-[13.5px]">
             {LEGAL_LINKS.map((l) => <Link key={l.to} to={l.to} className="text-body hover:text-ink hover:underline">{l.label}</Link>)}
             <Link to="/sign-in" className="text-body hover:text-ink hover:underline">Sign in</Link>
