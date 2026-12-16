@@ -28,7 +28,7 @@ const FUNDS: Section[] = [
     <p><b>Only what is recorded inside TES is considered.</b> Mediators, the community panel and customer support look at the order's messages, the files uploaded to the order or dispute, delivery handover records and tracking. This includes messages relayed through TES's own WhatsApp and Telegram bridge, which are stored on the order and count as in-app evidence. They do <b>not</b> consider agreements, screenshots, calls, voice notes or messages sent directly outside TES — for example straight on WhatsApp, by SMS, email or phone, without going through the TES bridge.</p>
     <p>So: agree the details, change them, ask for something or report a problem <b>in the order's messages</b> (or through the TES bridge). If something is said on a call, confirm it in a message straight afterwards. Put photos and documents on the order or dispute, not in another app.</p></> },
   { id: "fees", title: "Fees when funds are returned", body: <>
-    <p>When funds go back to a party after a dispute, the fees follow the written decision of the mediator or, for escalated cases, the community panel (jury). The decision states how each fee — TES service fee, delivery fee and any other fee shown on the order — is treated, and TES applies it exactly as decided.</p>
+    <p>When a dispute affects a payment, the written decision of the mediator or, for escalated cases, the community panel (jury) states how each fee — TES service fee, delivery fee and any other fee shown on the order — is treated. TES records the decision; the payment provider carries out any supported payment action under its terms.</p>
     <p><b>Every party accepts the decision.</b> By taking part in an order, each buyer, seller, sourcer and transporter agrees in advance to accept the outcome of this process, including how fees are treated. Where the provider's terms allow an appeal, funds remain subject to the provider's hold until the appeal window closes.</p></> },
   { id: "problem", title: "How to raise a problem", body: <>
     <ol className="list-decimal space-y-1.5 pl-5">
@@ -42,7 +42,7 @@ const FUNDS: Section[] = [
     <p>The timing and availability of any future payment or payout service will depend on the payment provider and the receiving bank.</p></> },
 ];
 export function FundsPolicyPage() {
-  return <LegalDoc docTitle="Funds & refunds" title="How TES protects your money — and why there are no refunds"
+  return <LegalDoc docTitle="Funds & refunds" title="How provider-managed payments and disputes work"
     summary={<>For live provider-supported orders, the payment provider—not TES—holds and handles funds under its terms. TES records the order and dispute outcome. The current checkout is test-only and does not move real money.</>} sections={FUNDS} />;
 }
 
@@ -62,7 +62,7 @@ const TERMS: Section[] = [
   { id: "escrow", title: "Escrow", body: <>
     <p>When a buyer pays through a provider-supported order flow, the payment provider holds and handles any escrow funds under its terms. TES records the order and dispute outcome but does not itself hold customer funds. By using the order flow, you agree to the <Link to="/funds-policy">Funds &amp; refunds policy</Link> and the provider's applicable terms.</p></> },
   { id: "fees", title: "Fees", body: <>
-    <p><b>TES service charge.</b> TES charges one service charge on each completed deal: a percentage of the deal value (3.55% at the time of writing; the current rate is always shown on the screens where you create or accept a deal). It is paid by the <b>seller</b>, and it is taken from the seller's payout at the moment the funds are released. Buyers pay no TES fee. Nothing is deducted from a deposit, so if an order is cancelled, declined or fully refunded, no service charge is taken.</p>
+    <p><b>TES service charge.</b> When live settlement is enabled, the service charge for a completed deal will be shown before the parties confirm the order (currently configured at 3.55%). It is payable by the <b>seller</b> and is intended to be deducted from the seller's payout when the payment provider completes a supported release. Buyers pay no TES service charge. The current test environment does not collect real money or make payouts.</p>
     <p><b>Your first deal is free.</b> A seller's first completed deal carries no service charge. The receipt shows it as "Free".</p>
     <p><b>Other amounts.</b> A delivery fee, where there is one, is shown before you confirm and goes to the transporter; who pays it (buyer, seller or split) is part of the order. A deal agent's commission, where there is one, is shown on the deal and comes out of the seller's payout. TES adds no other charges.</p>
     <p><b>Receipts.</b> When an order is completed, every person involved gets an itemised receipt in TES (Receipts) and by email where the account has an email address. It lists each amount and adds up to exactly what was paid or received.</p>
@@ -78,7 +78,7 @@ const TERMS: Section[] = [
   { id: "money", title: "Deposits and withdrawals", body: <>
     <p>Wallet deposits, virtual-account funding and withdrawals are currently unavailable. Do not send money to previously issued TES account numbers or transfer funds outside an order. Marketplace checkout is test-only and no real money is collected. Any future deposit or payout service will be announced with its applicable provider terms before activation.</p></> },
   { id: "suspension", title: "Suspension and closing accounts", body: <>
-    <p>We may limit or close an account that breaks these terms, puts others at risk, or where the law requires it. Funds held for an open order stay governed by the escrow rules. You can ask for your account to be closed at any time under Settings → Privacy; some records must be kept (see the <Link to="/privacy">Privacy policy</Link>).</p></> },
+    <p>We may limit or close an account that breaks these terms, puts others at risk, or where the law requires it. Any payment associated with an open order remains subject to the payment provider's terms and the applicable order and dispute process. You can ask for your account to be closed at any time under Settings → Privacy; some records must be kept (see the <Link to="/privacy">Privacy policy</Link>).</p></> },
   { id: "liability", title: "Liability", body: <>
     <p>TES provides the service with reasonable care. To the extent the law allows, TES is not liable for losses caused by the other party's conduct, by the quality or legality of goods, by delays in banks, networks or providers, or by anything agreed outside TES. Nothing here limits liability that cannot be limited by law.</p></> },
   { id: "law", title: "Changes and governing law", body: <>
