@@ -82,7 +82,7 @@ export function AppShell() {
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-control focus:bg-primary focus:px-3 focus:py-2 focus:text-primary-foreground">Skip to content</a>
 
       <aside className="sticky top-0 hidden h-screen w-[248px] shrink-0 border-r border-border bg-surface text-ink lg:flex lg:flex-col">
-        <div className="flex h-16 items-center gap-2 border-b border-navigation-border px-5">
+        <div className="flex h-16 items-center gap-2 border-b border-border px-5">
           <Brand />
           <span className="ml-auto rounded-full bg-primary-subtle px-2.5 py-1 text-[11px] font-semibold text-primary">{ROLE_LABEL[role]}</span>
         </div>
@@ -106,8 +106,8 @@ export function AppShell() {
         </nav>
         <nav aria-label="Legal" className="flex flex-wrap gap-x-3 gap-y-1 border-t border-border px-4 py-3 text-[11.5px] text-body">
           <a href="/terms" target="_blank" rel="noopener" className="hover:text-ink hover:underline">Terms</a>
-          <a href="/privacy" target="_blank" rel="noopener" className="hover:text-navigation-foreground hover:underline">Privacy</a>
-          <a href="/funds-policy" target="_blank" rel="noopener" className="hover:text-navigation-foreground hover:underline">Funds &amp; refunds</a>
+          <a href="/privacy" target="_blank" rel="noopener" className="hover:text-ink hover:underline">Privacy</a>
+          <a href="/funds-policy" target="_blank" rel="noopener" className="hover:text-ink hover:underline">Funds &amp; refunds</a>
         </nav>
       </aside>
 
