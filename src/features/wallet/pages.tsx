@@ -21,7 +21,7 @@ export function WalletPage() {
       <Card className="space-y-2">
         <h2 className="font-semibold">No new wallet activity</h2>
         <p className="text-[13px] text-body">Wallet deposits, virtual-account funding and withdrawals are currently unavailable. Do not send money to a previously issued virtual account or pay outside a TES order.</p>
-        <p className="text-[13px] text-body">Historical balance and ledger records are retained for reconciliation, audit and any required customer account resolution. They are not a new stored-value service and cannot be used to fund an order.</p>
+        <p className="text-[13px] text-body">Historical balance and transaction records are retained for reconciliation, audit and customer support. They cannot be used to pay for a new order.</p>
         <p className="text-[12px] text-body">Any future payout feature remains subject to identity verification before total withdrawals exceed ₦50,000 in any rolling 24 hours, and controls that flag attempts to split withdrawals to avoid this check. Withdrawals are currently disabled.</p>
         <p className="text-[12px] text-body">Marketplace checkout is currently in test mode and cannot collect real payments. Do not use it for a live purchase.</p>
       </Card>
