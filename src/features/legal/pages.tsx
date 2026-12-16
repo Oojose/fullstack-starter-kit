@@ -7,17 +7,17 @@ const Help = () => <>the <b>Help</b> section inside TES (open a ticket)</>;
 /* ───────────────────────────── Funds & refunds ───────────────────────────── */
 const FUNDS: Section[] = [
   { id: "what", title: "What TES is — and is not", body: <>
-    <p>TES is a trusted layer between people who trade. <b>TES does not sell goods or services.</b> The price of what you buy is a payment to the seller, not to TES. TES only holds that money for a short time and releases it when both sides have done what they agreed.</p>
-    <p>Because TES is not the seller, there is nothing to refund <i>from TES</i>. TES has no change-of-mind refunds, no returns desk and no store credit. What TES offers instead is protection: neither side's money moves until the other side has done their part.</p></> },
+    <p>TES provides the marketplace workflow and order record. <b>TES does not sell goods or services and does not itself receive or hold customer funds.</b> Payments are processed by the provider shown at checkout. Where a provider-supported escrow arrangement is available, that provider holds and handles funds under its own terms while TES records the order, payment status and evidence.</p>
+    <p>Because TES is not the seller or the payment provider, TES does not issue discretionary refunds or store credit. Any return of funds is handled by the payment provider under its terms and the applicable order, cancellation or dispute process. The current checkout is for testing only and does not move real money.</p></> },
   { id: "hold", title: "What TES holds and why", body: <>
-    <p>When a buyer funds an order, the money is held in escrow. It is not available to the seller yet, and it is not simply returned to the buyer on request. It stays held until the order reaches one of the outcomes below. TES protects <b>both</b> parties' funds this way — the buyer's payment, and the seller's right to be paid once they deliver.</p></> },
-  { id: "release", title: "When held funds move", body: <>
+    <p>For a live order using a provider-supported escrow arrangement, the payment provider—not TES—holds and handles the funds under its terms. Funds are not available to the seller until the applicable order conditions are met, and are not returned to the buyer simply on request. <b>The current checkout is test-only; no real money is collected, held or released.</b></p></> },
+  { id: "release", title: "When the payment provider may release or return funds", body: <>
     <ul>
-      <li><b>To the seller</b> — when the buyer accepts the delivery, or when the inspection period ends and no dispute was opened.</li>
-      <li><b>Back to the buyer</b> — when an order is declined or cancelled before it is dispatched, when goods cannot be bought or delivered as agreed, or when a dispute is decided in the buyer's favour.</li>
-      <li><b>Split or decided another way</b> — when a dispute outcome says so. The decision is made by a TES mediator and, for escalated cases, a community panel, using the record kept inside TES.</li>
+      <li><b>To the seller</b> — when the buyer accepts the delivery, or when the inspection period ends without a dispute, subject to the provider's terms and supported release process.</li>
+      <li><b>Back to the buyer</b> — when an order is declined or cancelled before dispatch, when goods cannot be bought or delivered as agreed, or when a dispute is decided in the buyer's favour, subject to the provider's terms and supported refund process.</li>
+      <li><b>Another outcome</b> — where a dispute decision specifies a different allocation. A TES mediator or, for escalated cases, a community panel records the decision; the payment provider carries out any supported payment action.</li>
     </ul>
-    <p>Money returned to a buyer under these outcomes is the buyer's own money coming back from escrow. It is an <b>outcome of the process</b>, not a refund policy, and it only happens through the steps above.</p></> },
+    <p>Any return of funds is processed by the payment provider under its terms. It is an <b>outcome of the order or dispute process</b>, not a discretionary refund from TES.</p></> },
   { id: "not", title: "What does not trigger a return", body: <>
     <ul>
       <li>Changing your mind after the seller has done what was agreed.</li>
@@ -34,12 +34,12 @@ const FUNDS: Section[] = [
     <ol className="list-decimal space-y-1.5 pl-5">
       <li>Open the order and choose <b>Report a problem</b> within the inspection period.</li>
       <li>Say what is wrong and attach evidence inside TES.</li>
-      <li>Funds stay held while the case is open. A mediator reviews both sides and records a decision; both sides see the same case.</li>
+      <li>For a live provider-supported payment, the provider handles any hold while a case is open, subject to its terms. A mediator reviews both sides and records a decision; both sides see the same case. The current test checkout does not move real money.</li>
     </ol>
     <p>If you need help understanding a step, use <Help />.</p></> },
   { id: "wallet", title: "Wallets and withdrawals", body: <>
-    <p>Money you have earned or deposited sits in your TES wallet. You can withdraw available funds to a bank account in your own name. A withdrawal is moving your own money out; it is not a refund. Funds that are held in escrow, reserved, disputed or still pending cannot be withdrawn until they are released.</p>
-    <p>Bank transfers are usually quick, but the time it takes for a bank to credit an account is outside TES's control, and TES does not promise instant arrival.</p></> },
+    <p>TES wallet deposits and withdrawals are currently unavailable. Do not send money to previously issued virtual account numbers or use an off-platform payment method. Historical balance and transaction records remain available for reconciliation and support only; they cannot be used to fund a new order. Any future payout service will be described before it is enabled.</p>
+    <p>The timing and availability of any future payment or payout service will depend on the payment provider and the receiving bank.</p></> },
 ];
 export function FundsPolicyPage() {
   return <LegalDoc docTitle="Funds & refunds" title="How TES protects your money — and why there are no refunds"
@@ -49,23 +49,23 @@ export function FundsPolicyPage() {
 /* ───────────────────────────── Terms ───────────────────────────── */
 const TERMS: Section[] = [
   { id: "service", title: "The service", body: <>
-    <p>TES lets buyers, sellers, transporters and sourcers agree an order, hold payment in escrow, track delivery and resolve disagreements. TES is not a party to the sale between buyer and seller, is not a bank, and does not guarantee the quality of any goods or the behaviour of any user. Payments are processed by a third-party payment provider; TES does not store card numbers or your BVN.</p></> },
+    <p>TES lets buyers, sellers, transporters and sourcers agree an order, record payment status, track delivery and resolve disagreements. TES is not a party to the sale between buyer and seller, is not a bank, and does not guarantee the quality of goods or the behaviour of any user. Payments are processed by the third-party provider shown at checkout. TES does not itself receive or hold customer funds. The current checkout is test-only and does not move real money.</p></> },
   { id: "accounts", title: "Your account", body: <>
     <ul>
       <li>You must be at least {LEGAL.minimumAge} and able to enter a contract.</li>
-      <li>Give accurate details. Use your real legal name: withdrawals only go to a bank account in the same name.</li>
-      <li>Your account type (buyer, seller, transporter or sourcer) is set when you register. Staff may ask for identity or business verification before you can withdraw, or at other times for safety.</li>
+      <li>Give accurate details and use your real legal name. Where a provider-supported payout is available, the provider may require a bank account in your own name.</li>
+      <li>Your account type (buyer, seller, transporter or sourcer) is set when you register. Identity or business verification may be required for higher-value activity, provider onboarding, payout setup where available, or account safety.</li>
       <li>Keep your password private. You are responsible for activity on your account until you tell us it was compromised.</li>
     </ul></> },
   { id: "use", title: "Using TES properly", body: <>
     <p>Do not use TES for illegal goods or services, fraud, money laundering, or to avoid paying fees or the escrow process by arranging a deal inside TES and completing it outside. Do not post false information, harass anyone, or try to reach another person's data or funds.</p></> },
   { id: "escrow", title: "Escrow", body: <>
-    <p>When a buyer funds an order, TES holds the money and releases it as set out in the <Link to="/funds-policy">Funds &amp; refunds policy</Link>. By funding an order you agree to those rules. TES applies the outcome of a dispute decision to the funds it holds.</p></> },
+    <p>When a buyer pays through a provider-supported order flow, the payment provider holds and handles any escrow funds under its terms. TES records the order and dispute outcome but does not itself hold customer funds. By using the order flow, you agree to the <Link to="/funds-policy">Funds &amp; refunds policy</Link> and the provider's applicable terms.</p></> },
   { id: "fees", title: "Fees", body: <>
     <p><b>TES service charge.</b> TES charges one service charge on each completed deal: a percentage of the deal value (3.55% at the time of writing; the current rate is always shown on the screens where you create or accept a deal). It is paid by the <b>seller</b>, and it is taken from the seller's payout at the moment the funds are released. Buyers pay no TES fee. Nothing is deducted from a deposit, so if an order is cancelled, declined or fully refunded, no service charge is taken.</p>
     <p><b>Your first deal is free.</b> A seller's first completed deal carries no service charge. The receipt shows it as "Free".</p>
     <p><b>Other amounts.</b> A delivery fee, where there is one, is shown before you confirm and goes to the transporter; who pays it (buyer, seller or split) is part of the order. A deal agent's commission, where there is one, is shown on the deal and comes out of the seller's payout. TES adds no other charges.</p>
-    <p><b>Receipts.</b> When an order is completed, every person involved gets an itemised receipt, in TES (Wallet → Receipts) and by email where the account has an email address. It lists each amount and adds up to exactly what was paid or received.</p>
+    <p><b>Receipts.</b> When an order is completed, every person involved gets an itemised receipt in TES (Receipts) and by email where the account has an email address. It lists each amount and adds up to exactly what was paid or received.</p>
     <p>If you do not agree with a fee, do not confirm. When funds are returned after a dispute, fees follow the decision of the mediator or community panel, and every party agrees to accept that decision (see the <Link to="/funds-policy">Funds &amp; refunds policy</Link>).</p></> },
   { id: "transporters", title: "Transporters you add", body: <>
     <p>You can choose a transporter you know, even if they are not on TES yet. To do that, TES needs their <b>name and phone number</b>, and — if they are to be paid automatically — their <b>bank and account number</b>. Only add someone who knows you are adding them and agrees to be paid this way.</p>
@@ -74,9 +74,9 @@ const TERMS: Section[] = [
   { id: "inapp", title: "Communication and evidence", body: <>
     <p>Agreements, requests and problem reports must be made through TES messaging on the order. <b>Only messages, files and records inside TES are considered</b> by mediators, the community panel and support. Anything agreed outside TES is not taken into account, and TES cannot help you enforce it.</p></> },
   { id: "disputes", title: "Disputes", body: <>
-    <p>Either side can open a dispute from the order. Funds in the order stay held while it is open. A mediator reviews the record and proposes or records an outcome; some cases are escalated to a community panel. You agree that TES may apply the outcome to the funds it holds in escrow.</p></> },
+    <p>Either side can open a dispute from the order. For a live provider-supported payment, the provider handles any hold while a dispute is open, subject to its terms. A mediator reviews the record and proposes or records an outcome; some cases are escalated to a community panel. You agree that the provider may carry out any supported payment action in line with the recorded outcome and its terms.</p></> },
   { id: "money", title: "Deposits and withdrawals", body: <>
-    <p>You add money by bank transfer to the account number shown in your wallet. Your wallet is credited only after the payment provider confirms the transfer. Withdrawals go to a verified bank account in your own name; they can be delayed or refused if verification is incomplete, if funds are held, or if the bank or provider cannot complete the transfer. If a transfer fails, the money is returned to your wallet.</p></> },
+    <p>Wallet deposits, virtual-account funding and withdrawals are currently unavailable. Do not send money to previously issued TES account numbers or transfer funds outside an order. Marketplace checkout is test-only and no real money is collected. Any future deposit or payout service will be announced with its applicable provider terms before activation.</p></> },
   { id: "suspension", title: "Suspension and closing accounts", body: <>
     <p>We may limit or close an account that breaks these terms, puts others at risk, or where the law requires it. Funds held for an open order stay governed by the escrow rules. You can ask for your account to be closed at any time under Settings → Privacy; some records must be kept (see the <Link to="/privacy">Privacy policy</Link>).</p></> },
   { id: "liability", title: "Liability", body: <>
@@ -96,29 +96,29 @@ const PRIVACY: Section[] = [
     <p>We collect only what the service needs.</p>
     <div className="overflow-x-auto"><table className="min-w-[480px]"><thead><tr><th scope="col" className="text-left">Data</th><th scope="col" className="text-left">Why</th></tr></thead><tbody>
       <tr><td>Name, email, phone, country, account type</td><td>Create and run your account; contact you about orders and security</td></tr>
-      <tr><td>Identity and business documents, verification results</td><td>Verify you before you can withdraw; prevent fraud</td></tr>
-      <tr><td>Bank account name, number and bank</td><td>Pay your withdrawals to an account in your own name</td></tr>
+      <tr><td>Identity and business documents, verification results</td><td>Complete provider onboarding or identity checks where required; protect accounts and prevent fraud</td></tr>
+      <tr><td>Bank and payout details, including limited account identifiers</td><td>Set up or verify a payout destination where a provider-supported payout is available</td></tr>
       <tr><td>Orders, messages, files, dispute evidence, handover and tracking records</td><td>Run the order, resolve disputes, keep the record that mediators rely on</td></tr>
       <tr><td>Addresses and delivery locations</td><td>Arrange pickup and delivery; show a transporter where to go</td></tr>
-      <tr><td>Wallet and payment records</td><td>Hold and release funds; meet financial and legal duties</td></tr>
+      <tr><td>Order payment status and transaction records</td><td>Record order activity, reconcile disputes and meet financial and legal duties; the payment provider handles funds</td></tr>
       <tr><td>Security logs (for example sign-in and request-rate records)</td><td>Protect accounts and the service from abuse</td></tr>
     </tbody></table></div>
     <p>We do not use advertising or analytics trackers on this site, and we do not sell your data.</p></> },
   { id: "bvn", title: "BVN and bank checks", body: <>
-    <p>To give you an account number for deposits, our payment provider validates your name, BVN and a bank account in your name. You type these once; they are sent directly to the provider and <b>TES does not keep your BVN or the validation bank account number</b>.</p></> },
+    <p>Where provider onboarding or verification is required, you may be asked to enter a BVN or NIN and bank details in the provider flow. In the current EscrowPay test setup, these details are sent directly to EscrowPay and are not stored by TES. Live payments and payouts are not enabled.</p></> },
   { id: "share", title: "Who sees your data", body: <>
     <p><b>Other users.</b> The people on an order with you see your display name, account type, country and verification status, and what you put on the order (messages, files, delivery details). They do not see your email address, phone number, documents or bank details.</p>
     <p><b>Service providers</b> who process data for us:</p>
     <ul>
       <li>Supabase — database, sign-in, file storage and server functions.</li>
-      <li>Paystack — payments, deposit account numbers, bank-account name checks and payouts.</li>
-      <li>Google — address lookup (the address you type is sent to Google Maps) and fonts for this site.</li>
+      <li>EscrowPay — test checkout and provider-side participant and payout verification. Live payments and payouts are not enabled.</li>
+      <li>Google Maps — address lookup when you search for an address; the address you enter is sent to Google Maps.</li>
       <li>Video-call, WhatsApp and Telegram providers — only if you use those features or connect those channels.</li>
       <li>An email provider — to send sign-up and password messages.</li>
     </ul>
     <p>We share data with the authorities when the law requires it.</p></> },
   { id: "basis", title: "Why we may use it", body: <>
-    <p>To provide the service you asked for (contract); to meet legal duties such as financial record-keeping; to keep the service safe and prevent fraud (legitimate interest); and where you have given consent — for example when you agree to create a deposit account number or to upload verification documents. You can withdraw consent where we rely on it; that does not affect what was already done.</p></> },
+    <p>To provide the service you asked for (contract); to meet legal duties such as financial record-keeping; to keep the service safe and prevent fraud (legitimate interest); and where you have given consent — for example when you consent to share identity or payout details with a payment provider for verification. You can withdraw consent where we rely on it; that does not affect what was already done.</p></> },
   { id: "rights", title: "Your rights", body: <>
     <ul>
       <li>See and get a copy of your data.</li>
@@ -152,7 +152,7 @@ const COOKIES: Section[] = [
       <tr><td>App files cache (service worker)</td><td>Lets the app load faster and show an offline page. It never stores your orders, messages, payments or documents</td><td>Until a new version replaces it</td></tr>
       <tr><td>"Got it" on the storage notice</td><td>Remembers you have seen the notice</td><td>Until you clear site data</td></tr>
     </tbody></table></div></> },
-  { id: "third", title: "Third parties", body: <><p>This site loads its typeface from Google Fonts, which means your browser contacts Google when a page loads and Google can see your IP address. Google Maps is contacted only when you search for an address. No other third-party scripts run on this site.</p></> },
+  { id: "third", title: "Third parties", body: <><p>Google Maps is contacted only when you search for an address. This site does not load Google Fonts. Other third-party services are described in the Privacy policy.</p></> },
   { id: "control", title: "Your control", body: <><p>You can clear site data in your browser at any time; you will be signed out. Blocking all storage means you cannot sign in. For how we handle personal data, see the <Link to="/privacy">Privacy policy</Link>.</p></> },
 ];
 export function CookiesPage() {
