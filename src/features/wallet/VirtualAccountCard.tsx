@@ -7,9 +7,9 @@ const CURRENCY = "NGN";
 
 /**
  * Shows an existing active dedicated account, or the honest deferred state.
- * New DVA provisioning is paused until Paystack confirms a compliant no-cost onboarding path.
- * TES must not collect BVN/NIN or send them to a provider while the paid/regulated verification
- * route is deferred. Existing active accounts remain visible and deposit webhooks are unchanged.
+ * New virtual-account provisioning is paused until a supported provider onboarding path is available.
+ * Do not request identity details or initiate paid verification while the supported
+ * verification route is unavailable. Historical deposit records remain available for reconciliation.
  */
 export function VirtualAccountCard() {
   const acct = useQuery({
@@ -23,29 +23,23 @@ export function VirtualAccountCard() {
 
   if (a.status === "active") return (
     <Card className="space-y-2">
-      <h2 className="text-[15px]">Add money by bank transfer</h2>
-      <p className="text-[13px] text-body">Transfer naira from a Nigerian bank app to your personal TES account number. Your wallet is credited only after the provider confirms the transfer.</p>
-      <dl className="grid gap-1 text-[13.5px] sm:grid-cols-[8rem_1fr]">
-        <dt className="text-body">Account number</dt><dd className="font-semibold tabular-nums">{a.accountNumber}</dd>
-        <dt className="text-body">Bank</dt><dd>{a.bankName}</dd>
-        <dt className="text-body">Account name</dt><dd>{a.accountName}</dd>
-      </dl>
-      <p className="text-[12px] text-body">Only send naira (NGN). A transfer under review remains in “Money in motion” until it clears.</p>
+      <h2 className="text-[15px]">Bank-transfer deposits unavailable</h2>
+      <p className="text-[13px] text-body">Transfers to previously issued TES account numbers are no longer accepted. Do not send funds to an old account number. If you have already sent a transfer, contact support with your receipt.</p>
     </Card>
   );
 
   if (a.status === "requested") return (
     <Card className="space-y-1">
       <h2 className="text-[15px]">Account number setup paused</h2>
-      <p role="status" className="text-[13px] text-body">TES is not collecting BVN/NIN or initiating paid identity checks at this stage. Your existing request will not be retried automatically; contact support if you already submitted details.</p>
+      <p role="status" className="text-[13px] text-body">Account setup is paused. We will not request identity details until the verification process is available. This request will not be retried automatically; contact support if you already submitted details.</p>
     </Card>
   );
 
   return (
     <Card className="space-y-2">
       <h2 className="text-[15px]">Bank-transfer deposits</h2>
-      <p className="text-[13px] text-body">Dedicated virtual-account creation is temporarily paused. Paystack requires additional customer validation for some Nigerian business categories, including financial services. TES will not bypass that requirement or collect BVN/NIN while paid verification is deferred.</p>
-      <p className="text-[12px] text-body">Your wallet and deposit ledger are unchanged. Bank-transfer deposits can be enabled after the payment provider approves the onboarding route and its transaction fees are accepted.</p>
+      <p className="text-[13px] text-body">Bank-transfer deposits are currently unavailable. Do not send funds to a previously issued TES account number. We will update this page when a supported deposit method becomes available.</p>
+      <p className="text-[12px] text-body">Historical account records remain available for reconciliation and support. New deposits are unavailable.</p>
     </Card>
   );
 }
