@@ -68,14 +68,14 @@ export function AdminLayout() {
   return (
     <AdminMfaGate>
     <div className="min-h-screen bg-canvas pt-[env(safe-area-inset-top,0px)]">
-      <header className="sticky top-0 z-30 border-b border-navigation-border bg-navigation/95 text-navigation-foreground shadow-lg shadow-black/10 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-border/80 bg-surface/95 text-ink shadow-subtle backdrop-blur-xl">
         <div className="mx-auto flex max-w-[1440px] items-center gap-3 px-4 py-3 sm:px-6">
-          {!STANDALONE && <Link to={`/${routeBase(role)}/home`} className="inline-flex min-h-10 items-center gap-1.5 rounded-control px-2 text-[13px] text-navigation-muted hover:bg-navigation-active hover:text-navigation-foreground"><ArrowLeft className="h-4 w-4" aria-hidden />Back to app</Link>}
-          <Brand inverse compact /><span className="text-[15px] font-semibold tracking-tight">TES Back Office</span><span className="rounded-full bg-warning-subtle px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide text-warning">Staff only</span>
+          {!STANDALONE && <Link to={`/${routeBase(role)}/home`} className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-[13px] text-body hover:bg-canvas hover:text-ink"><ArrowLeft className="h-4 w-4" aria-hidden />Back to app</Link>}
+          <Brand compact /><span className="text-[15px] font-semibold tracking-tight">TES Back Office</span><span className="rounded-full bg-warning-subtle px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide text-warning">Staff only</span>
         </div>
         <nav aria-label="Admin" className="mx-auto flex max-w-[1440px] gap-1 overflow-x-auto px-4 sm:px-6">
           {allowedTabs.map((t) => (
-            <NavLink key={t.href} to={t.href} className={({ isActive }) => clsx("whitespace-nowrap border-b-2 px-3 py-2.5 text-[13.5px] font-medium", isActive ? "border-accent-on-dark text-navigation-foreground" : "border-transparent text-navigation-muted hover:text-navigation-foreground")}>{t.label}</NavLink>
+            <NavLink key={t.href} to={t.href} className={({ isActive }) => clsx("whitespace-nowrap border-b-2 px-3 py-2.5 text-[13.5px] font-medium", isActive ? "border-primary text-primary" : "border-transparent text-body hover:text-ink")}>{t.label}</NavLink>
           ))}
         </nav>
       </header>
