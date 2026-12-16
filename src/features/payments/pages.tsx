@@ -6,6 +6,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { paymentsRepository } from "@/lib/repositories";
 import { money } from "@/lib/format";
 import { isCryptoEnabled } from "@/lib/payment-prefs";
+import { FEATURES } from "@/lib/feature-flags";
 import type { PaymentRail } from "@/types/domain";
 
 const RAIL_ICON: Record<PaymentRail, typeof Landmark> = { bank_transfer: Landmark, card: CreditCard, mobile_money: Smartphone, escrow_ton: Link2 };
@@ -19,16 +20,16 @@ export function PaymentsHomePage({ embedded = false }: { embedded?: boolean } = 
   const currency = rows[0]?.currency ?? "NGN";
   const sameCcy = rows.filter((p) => p.currency === currency);
   const otherCurrencies = rows.length > sameCcy.length;
-  const held = sameCcy.filter((p) => p.status === "pending" || p.status === "processing").reduce((t, p) => t + p.amount, 0);
+  const pendingTotal = sameCcy.filter((p) => p.status === "pending" || p.status === "processing").reduce((t, p) => t + p.amount, 0);
   const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0);
-  const releasedThisMonth = sameCcy.filter((p) => p.status === "settled" && new Date(p.createdAt) >= monthStart).reduce((t, p) => t + p.amount, 0);
+  const completedThisMonth = sameCcy.filter((p) => p.status === "settled" && new Date(p.createdAt) >= monthStart).reduce((t, p) => t + p.amount, 0);
 
   return (
     <div className="space-y-4">
       {!embedded && <h1>Payments</h1>}
       <div className="grid gap-3 sm:grid-cols-3">
-        <Card><p className="text-meta uppercase text-body">Held in escrow</p><p className="text-[26px] font-semibold">{money(held, currency)}</p><p className="text-[12px] text-body">Locked until delivery is approved</p></Card>
-        <Card><p className="text-meta uppercase text-body">Released this month</p><p className="text-[26px] font-semibold">{money(releasedThisMonth, currency)}</p></Card>
+        <Card><p className="text-meta uppercase text-body">Pending payments</p><p className="text-[26px] font-semibold">{money(pendingTotal, currency)}</p><p className="text-[12px] text-body">Awaiting an update from the payment provider</p></Card>
+        <Card><p className="text-meta uppercase text-body">Completed this month</p><p className="text-[26px] font-semibold">{money(completedThisMonth, currency)}</p></Card>
         <Card><p className="text-meta uppercase text-body">Transactions</p><p className="text-[26px] font-semibold">{(data ?? []).length}</p></Card>
       </div>
       {otherCurrencies && <p className="text-[12.5px] text-body">Totals above are in {currency}; you also have payments in another currency, listed below.</p>}
@@ -46,7 +47,7 @@ export function PaymentsHomePage({ embedded = false }: { embedded?: boolean } = 
             </Card>
           )}
         </div>
-        {!cryptoOn && <p className="mt-2 text-[12.5px] text-body">Want on-chain escrow too? Turn it on in Settings → Payments.</p>}
+        {!cryptoOn && FEATURES.ton && <p className="mt-2 text-[12.5px] text-body">Crypto escrow can be enabled in Settings → Payments.</p>}
       </div>
 
       <div>
