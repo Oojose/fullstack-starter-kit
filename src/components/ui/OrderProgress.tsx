@@ -16,7 +16,7 @@ export function OrderProgress({ status, termsAcceptedAt, viewer }: { status: Ord
         {p.steps.map((s, i) => (
           <li key={s.key} aria-current={s.state === "current" ? "step" : undefined} className="relative flex min-w-0 flex-1 flex-col items-center gap-1.5 text-center">
             {i > 0 && <span aria-hidden className={clsx("absolute right-1/2 top-3 h-0.5 w-full -translate-y-1/2", s.state === "upcoming" ? "bg-border" : "bg-success")} />}
-            <span aria-hidden className={clsx("relative z-[1] flex h-6 w-6 items-center justify-center rounded-full border-2 bg-surface", s.state === "done" && "border-success bg-success text-primary-foreground", s.state === "current" && "border-success ring-4 ring-success-subtle", s.state === "upcoming" && "border-border")}>
+            <span aria-hidden className={clsx("relative z-[1] flex h-6 w-6 items-center justify-center rounded-full border-2 bg-surface", s.state === "done" && "border-success bg-success text-primary-foreground", s.state === "current" && "border-primary ring-[5px] ring-primary-subtle", s.state === "upcoming" && "border-border")}>
               {s.state === "done" ? <Check className="h-3.5 w-3.5" /> : s.state === "current" ? <span className="h-2 w-2 rounded-full bg-success" /> : null}
             </span>
             <span className={clsx("px-0.5 text-[11.5px] leading-tight", s.state === "current" ? "font-semibold text-ink" : "text-body", s.state !== "current" && "sr-only sm:not-sr-only")}>{s.label}</span>
