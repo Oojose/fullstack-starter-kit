@@ -27,7 +27,7 @@ export function MarketplaceCheckoutControl({ orderId }: { orderId: string }) {
     <Card className="space-y-3 border-warning/40">
       <div className="flex items-center gap-2"><ShieldCheck className="h-5 w-5 text-success" /><h2>Pay securely with EscrowPay</h2></div>
       <p className="text-[13px] text-body">Buyer and seller verification, plus the seller's verified bank destination, are required before checkout. Funds remain subject to the order's delivery, inspection and dispute terms.</p>
-      <p className="text-[12px] text-body">Sandbox checkout only. Test transactions do not move real money. TES does not use a stored-value wallet for this order.</p>
+      <p className="text-[12px] text-body">Test checkout only. No real money will be collected. Do not use this checkout for a live purchase.</p>
       <Button onClick={startCheckout} loading={busy}>Continue to EscrowPay checkout</Button>
       {error && <p role="alert" className="text-[12.5px] text-danger">{error}</p>}
     </Card>
