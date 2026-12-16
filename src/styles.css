@@ -74,8 +74,8 @@
   :root { color-scheme: light dark; }
   @media (prefers-color-scheme: dark) {
     :root {
-      --color-primary: #0a84ff;
-      --color-primary-hover: #409cff;
+      --color-primary: #2494ff;
+      --color-primary-hover: #58a6ff;
       --color-primary-subtle: #17243a;
       --color-primary-foreground: #00162b;
       --color-ink: #f5f5f7;
