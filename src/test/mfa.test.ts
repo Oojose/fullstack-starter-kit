@@ -54,9 +54,9 @@ describe("wiring", () => {
   });
   it("fails closed when the check cannot run", () => expect(readFileSync("supabase/functions/_shared/mfaGuard.ts", "utf8")).toMatch(/if \(error\) throw new HttpError\(503/));
   it("the back office screen is behind the gate", () => expect(readFileSync("src/features/admin/AdminLayout.tsx", "utf8")).toContain("<AdminMfaGate>"));
-  it("legacy wallet withdrawals are removed while the server-side withdrawal gate remains", () => {
+  it("wallet withdrawals are unavailable while the server-side withdrawal gate remains", () => {
     const w = readFileSync("src/features/wallet/pages.tsx", "utf8");
-    expect(w).toContain("read-only archive");
+    expect(w).toContain("Wallet deposits and withdrawals are unavailable.");
     expect(w).not.toContain("WithdrawForm");
     const withdrawal = readFileSync("supabase/functions/request-withdrawal/index.ts", "utf8");
     expect(withdrawal).toContain("requireMfa(");
