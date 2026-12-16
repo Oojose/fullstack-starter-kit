@@ -16,8 +16,8 @@ const ROLES = [
 ];
 const FAQ = [
   ["Do I pay TES for the goods?", "No. You pay through the provider shown on the order. The provider’s terms govern how funds are held and released; TES keeps the order details and outcome on record."],
-  ["What if the seller doesn't deliver?", "Funds remain in the order flow. Report a problem on the order so a mediator can review the record and decide the next step."],
-  ["Does TES refund me if I change my mind?", "TES doesn't sell goods and doesn't issue discretionary refunds. Money is returned only through the applicable order, cancellation or dispute process."],
+  ["What if the seller doesn't deliver?", "Report a problem on the order so a mediator can review the record. The payment provider’s terms and the dispute process determine how the payment is handled while the case is reviewed."],
+  ["Does TES refund me if I change my mind?", "TES doesn't sell goods and doesn't issue discretionary refunds. Any return of funds follows the payment provider’s terms and the applicable order, cancellation or dispute process."],
   ["Why must everything happen inside TES?", "TES can only assess the record it holds. Keep agreements, messages, files and handover evidence inside the order."],
   ["Can I delete my account and data?", "You can make a request under Settings → Privacy. Records that must be retained for financial or legal reasons are handled according to the privacy policy."],
 ];
