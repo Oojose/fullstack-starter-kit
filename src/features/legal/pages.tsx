@@ -111,6 +111,7 @@ const PRIVACY: Section[] = [
     <p><b>Service providers</b> who process data for us:</p>
     <ul>
       <li>Supabase — database, sign-in, file storage and server functions.</li>
+      <li>Vercel — application hosting and delivery.</li>
       <li>EscrowPay — test checkout and provider-side participant and payout verification. Live payments and payouts are not enabled.</li>
       <li>Google Maps — address lookup when you search for an address; the address you enter is sent to Google Maps.</li>
       <li>Video-call, WhatsApp and Telegram providers — only if you use those features or connect those channels.</li>
