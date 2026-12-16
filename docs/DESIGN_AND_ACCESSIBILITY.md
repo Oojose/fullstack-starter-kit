@@ -62,3 +62,11 @@ Old URLs (`/buyer/payments`, `/seller/requests`, `/seller/shipments`, `/transpor
 - Updated the shared page header, card, button and mobile navigation primitives. These shared primitives propagate consistent visual behaviour across role-specific routes without changing route definitions, permissions, queries or payment logic.
 - Uses a system-first font stack that selects SF Pro on Apple platforms and native system typography elsewhere.
 - This slice is not yet complete: role-specific page review, browser rendering, responsive review, contrast automation, full test/type/lint/build checks, and Vercel preview/production verification remain outstanding.
+
+
+## Redesign, slice 5 — application-wide shared component migration
+- Removed the external Inter web-font dependency from the application shell; the interface now uses the native system font stack defined by the design tokens, reducing third-party font requests and respecting platform typography.
+- Updated browser theme chrome to the neutral light canvas.
+- Refined semantic status pills, empty states, error feedback, URL-backed tabs, toast surfaces and order-progress affordances.
+- These changes are presentation-only. Existing URL tab state, keyboard navigation, status meanings, retry handlers, and order progression calculations remain unchanged.
+- All route families inherit the shared visual foundation; role-specific pages still require a visual sweep and device/browser acceptance review.
