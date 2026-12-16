@@ -70,3 +70,10 @@ Old URLs (`/buyer/payments`, `/seller/requests`, `/seller/shipments`, `/transpor
 - Refined semantic status pills, empty states, error feedback, URL-backed tabs, toast surfaces and order-progress affordances.
 - These changes are presentation-only. Existing URL tab state, keyboard navigation, status meanings, retry handlers, and order progression calculations remain unchanged.
 - All route families inherit the shared visual foundation; role-specific pages still require a visual sweep and device/browser acceptance review.
+
+
+## Redesign, slice 6 — operations and trust workspaces
+- Brought the staff-only back-office navigation onto the same light neutral system surface, retaining its explicit staff-only warning, allowed-tab filtering, standalone entry behaviour and MFA gate.
+- Aligned trust/support page headers and tabs with the shared page hierarchy and navigation states.
+- The public hero remains intentionally high-contrast and dark; the application, profile, buyer, seller, transporter, sourcing, support and admin workflows inherit the common neutral tokens and shared component primitives.
+- No admin permissions, staff role mapping, MFA gates, dispute decisions, or financial operations were changed.
