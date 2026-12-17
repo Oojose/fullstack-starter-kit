@@ -9,7 +9,14 @@ Deno.serve((req) =>
     record: async (row) => {
       const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
       const { error } = await db.from("marketplace_provider_webhook_events").insert(row);
-      if (!error) return "stored";
+      if (!error) {
+        // Dispatch the existing authenticated processor immediately; the minute cron remains the durable fallback.
+        const { error: dispatchError } = await db.rpc("invoke_edge_cron", {
+          p_slug: "release-expired-inspections", p_auth_mode: "cron_secret",
+        });
+        if (dispatchError) console.error("escrowpay webhook: immediate processor dispatch failed");
+        return "stored";
+      }
       if (error.code === "23505") return "duplicate";
       throw new Error("insert failed");
     },
