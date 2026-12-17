@@ -24,6 +24,15 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(edge).toContain('source: "escrow_held"');
   });
 
+  it("serializes release and refund operations with an atomic per-order lock", () => {
+    expect(edge).toContain('db.rpc("claim_marketplace_provider_operation_lock"');
+    expect(edge).toContain('db.rpc("release_marketplace_provider_operation_lock"');
+    const migration = read("supabase/migrations/20261217183000_atomic_escrowpay_operation_lock.sql");
+    expect(migration).toContain("provider_operation_lock_id");
+    expect(migration).toContain("revoke all on function public.claim_marketplace_provider_operation_lock");
+    expect(migration).toContain("to service_role");
+  });
+
   it("uses an idempotent operation journal and verifies releases/refunds with a fresh provider read", () => {
     expect(edge).toContain("marketplace_provider_operations");
     expect(edge).toContain("baseline_released_minor");
