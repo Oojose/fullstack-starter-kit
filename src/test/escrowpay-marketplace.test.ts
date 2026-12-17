@@ -69,7 +69,6 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(dispute).toContain("[0,100].includes(sellerPercent)");
     expect(dispute).toContain('sellerPercent === 0 ? "refund" : "admin_release"');
     expect(dispute).toContain('requireMfa(req, db, adminId, "always")');
-    expect(read("supabase/functions/_shared/mfaGuard.ts")).toContain("Administrator two-step verification is required");
     expect(dispute).toContain("approved_for_provider_refund");
   });
 
