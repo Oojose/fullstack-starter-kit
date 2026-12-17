@@ -1,31 +1,46 @@
-import { createClient } from "npm:@supabase/supabase-js@2.45.0";
-const cors = { "Access-Control-Allow-Origin": Deno.env.get("ALLOWED_ORIGIN") ?? "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...cors } });
-function jwtAal(header: string) {
-  try { const token = header.replace(/^Bearer\s+/i, "").split(".")[1]; return JSON.parse(atob(token.replace(/-/g, "+").replace(/_/g, "/"))).aal ?? "aal1"; } catch { return "aal1"; }
-}
+import { getCallerId, HttpError, serviceClient } from "../_shared/client.ts";
+import { CORS_HEADERS } from "../_shared/cors.ts";
+import { requireMfa } from "../_shared/mfaGuard.ts";
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      ...CORS_HEADERS,
+    },
+  });
+
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+  if (req.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: CORS_HEADERS });
+  }
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+
+  let adminId: string;
+  try {
+    adminId = await getCallerId(req);
+  } catch {
+    return json({ error: "Not authenticated" }, 401);
+  }
+
   const authorization = req.headers.get("Authorization") ?? "";
   const url = Deno.env.get("SUPABASE_URL") ?? "";
   const anon = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
   const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-  if (!authorization || !url || !anon || !service) return json({ error: "Authentication required" }, 401);
-  const auth = createClient(url, anon, { global: { headers: { Authorization: authorization } } });
-  const { data: authData, error: authError } = await auth.auth.getUser();
-  if (authError || !authData.user) return json({ error: "Not authenticated" }, 401);
-  const adminId = authData.user.id;
-  const db = createClient(url, service);
+  if (!authorization || !url || !anon || !service) {
+    return json({ error: "Server configuration is unavailable" }, 503);
+  }
+  const db = serviceClient();
+
   try {
+    await requireMfa(req, db, adminId, "always");
     const { orderId, sellerPercent, note } = await req.json();
     if (typeof orderId !== "string" || ![0,100].includes(sellerPercent) || typeof note !== "string" || !note.trim()) return json({ error: "A valid order, full-refund or full-release outcome, and written note are required" }, 400);
     const { data: admin } = await db.from("profiles").select("is_platform_admin").eq("id", adminId).maybeSingle();
     if (!admin?.is_platform_admin) return json({ error: "Only platform administrators can resolve disputes" }, 403);
-    const { data: factors, error: factorError } = await db.auth.admin.mfa.listFactors({ userId: adminId });
-    if (factorError) return json({ error: "Could not verify administrator MFA; no change was made" }, 503);
-    const hasTotp = (factors?.factors ?? []).some((f: any) => f.status === "verified" && f.factor_type === "totp");
-    if (!hasTotp || jwtAal(authorization) !== "aal2") return json({ error: "Administrator two-step verification is required" }, 403);
+
     const { data: order } = await db.from("orders").select("*").eq("id", orderId).maybeSingle();
     if (!order) return json({ error: "Order not found" }, 404);
     if (order.status !== "DISPUTED") return json({ error: "There is no open dispute for this order" }, 409);
@@ -58,7 +73,10 @@ Deno.serve(async (req: Request) => {
     await db.from("audit_log").insert({ actor_user_id: adminId, action: "ESCROWPAY_DISPUTE_RESOLUTION_REQUESTED", entity_type: "order", entity_id: orderId, after_state: { sellerPercent, note: note.trim().slice(0,2000), provider_response: { status: response.status, code: result.code ?? null } } });
     if (!response.ok) return json({ ok: false, decisionRecorded: true, providerOperationPending: true, code: result.code ?? "provider_operation_pending", error: result.error ?? "Provider operation is not yet verified or confirmed" }, 202);
     return json({ ok: true, finalStatus: sellerPercent === 0 ? "REFUNDED" : "SETTLED", provider: result });
-  } catch {
+  } catch (error) {
+    if (error instanceof HttpError) {
+      return json({ error: error.message, code: error.code }, error.status);
+    }
     return json({ error: "Dispute resolution could not be completed" }, 500);
   }
 });
