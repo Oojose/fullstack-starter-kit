@@ -31,7 +31,9 @@ dist-ssr
 *.sln
 *.sw?
 
-# SECRETS — never commit these. The browser-safe values live in .env (publishable key only); everything else is a Supabase Edge Function secret.
+# Environment files — never commit local configuration. Copy .env.example to .env for local development.
+.env
+!.env.example
 .env.local
 .env.*.local
 .env.production
