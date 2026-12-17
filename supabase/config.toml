@@ -197,3 +197,12 @@ verify_jwt = true
 
 [functions.verification-doc-url]
 verify_jwt = true
+
+[functions.reconcile-deposits]
+verify_jwt = true
+
+[functions.reconcile-withdrawals]
+verify_jwt = true
+
+[functions.verify-payout-account]
+verify_jwt = true
