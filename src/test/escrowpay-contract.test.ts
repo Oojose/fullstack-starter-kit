@@ -28,6 +28,13 @@ describe("EscrowPay onboarding and checkout security contract", () => {
     expect(source).toContain("verified_name_match: verifiedNameMatch");
   });
 
+  it("requires explicit pickup or seller-delivered fulfilment at order creation and checkout", () => {
+    const createOrder = readFileSync("supabase/functions/create-order/index.ts", "utf8");
+    expect(createOrder).toContain('["pickup", "seller_delivery"].includes(fulfillmentType)');
+    expect(createOrder).toContain("fulfillment_type: fulfillmentType");
+    expect(source).toContain('["pickup", "seller_delivery"].includes(String(order.fulfillment_type ?? ""))');
+  });
+
   it("blocks buyer-equals-seller checkout", () => {
     expect(source).toContain("order.buyer_id === order.seller_id");
   });
