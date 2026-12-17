@@ -29,6 +29,7 @@ const guarded = [
   "verifyTelegramSecret",
   "verify_cron_secret",
   "PAYSTACK_RETIRED_NOOP",
+  "RETIRED_FAIL_CLOSED",
 ];
 const failures = [];
 const folders = readdirSync(root, { withFileTypes: true }).filter(
@@ -52,14 +53,12 @@ for (const folder of folders) {
     continue;
   }
 
-  if (setting[1] === "false") {
-    const source = readFileSync(join(root, slug, "index.ts"), "utf8");
-    if (!guarded.some((marker) => source.includes(marker))) {
-      failures.push(
-        slug +
-          ": verify_jwt=false but no approved caller/secret/signature guard was found",
-      );
-    }
+  const source = readFileSync(join(root, slug, "index.ts"), "utf8");
+  if (!guarded.some((marker) => source.includes(marker))) {
+    failures.push(
+      slug +
+        ": no approved caller, service-role, cron, signature, or retired fail-closed guard was found",
+    );
   }
 }
 
