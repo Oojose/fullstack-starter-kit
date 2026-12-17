@@ -224,7 +224,7 @@ Deno.serve(async (req) => {
         provider_funded_at: status === "funded" ? new Date().toISOString() : null,
       }).eq("id", payment.id);
       if (error) throw new HttpError(500, "Could not save provider status.");
-      if (status === "funded") await db.from("orders").update({ status: "FUNDED" }).eq("id", payment.order_id).in("status", ["SUBMITTED", "ACCEPTED"]);
+      if (status === "funded") await db.from("orders").update({ status: "FUNDED" }).eq("id", payment.order_id).in("status", ["SUBMITTED", "APPROVED"]);
       return jsonResponse({ status, fundedMinor, transactionId, providerUpdatedAt: tx.updated_at ?? null });
     }
 
