@@ -10,8 +10,12 @@ Deno.serve(async (req: Request) => {
   let userId: string;
   try { userId = await getCallerId(req); }
   catch { return json({ error: "Not authenticated" }, 401); }
+  const authorization = req.headers.get("Authorization") ?? "";
+  const anon = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
   const url = Deno.env.get("SUPABASE_URL") ?? "";
-  if (!url) return json({ error: "Server configuration is unavailable" }, 503);
+  if (!url || !anon || !authorization) {
+    return json({ error: "Server configuration is unavailable" }, 503);
+  }
   const db = serviceClient();
 
   try {
