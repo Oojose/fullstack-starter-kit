@@ -7,7 +7,7 @@ const files = [];
 function walk(dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
-    if (entry.isDirectory()) {
+    if (entry.isDirectory() && entry.name !== "node_modules") {
       walk(path);
     } else if (/\.(ts|tsx|js|mjs)$/.test(entry.name)) {
       files.push(path);
