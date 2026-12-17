@@ -246,7 +246,7 @@ Deno.serve(async (req) => {
       } else {
         const { error } = await db.from("payments").insert({
           order_id: orderId, payer_id: userId, payee_id: order.seller_id, rail: "bank_transfer",
-          amount: Number(order.total), currency: "NGN", status: "processing",
+          amount: Number(order.total), currency: "NGN",
           ...patch, provider_settlement_status: "pending", refund_status: "not_requested",
           provider_metadata: { order_reference: orderId },
         });
