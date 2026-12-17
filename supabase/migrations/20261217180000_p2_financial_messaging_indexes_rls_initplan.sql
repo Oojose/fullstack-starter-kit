@@ -1,20 +1,13 @@
 -- P2: prioritize FK indexes on financial, order, messaging and notification hot paths.
--- Existing indexes are preserved; the 77 unused indexes are intentionally untouched.
+-- Existing covering indexes are preserved; avoid duplicate left-prefix indexes. The 77 unused indexes are intentionally untouched.
 create index if not exists idx_financial_ledger_deal_id_fk on public.financial_ledger (deal_id);
-create index if not exists idx_financial_ledger_order_id_fk on public.financial_ledger (order_id);
 create index if not exists idx_financial_ledger_settlement_id_fk on public.financial_ledger (settlement_id);
 create index if not exists idx_financial_ledger_user_id_fk on public.financial_ledger (user_id);
 
 create index if not exists idx_payments_payee_id_fk on public.payments (payee_id);
-create index if not exists idx_payments_payer_id_fk on public.payments (payer_id);
-create index if not exists idx_payments_order_id_fk on public.payments (order_id);
 
-create index if not exists idx_orders_agent_id_fk on public.orders (agent_id);
 create index if not exists idx_orders_agent_payout_withdrawal_id_fk on public.orders (agent_payout_withdrawal_id);
-create index if not exists idx_orders_buyer_id_fk on public.orders (buyer_id);
-create index if not exists idx_orders_deal_agent_id_fk on public.orders (deal_agent_id);
 create index if not exists idx_orders_selected_delivery_agent_id_fk on public.orders (selected_delivery_agent_id);
-create index if not exists idx_orders_seller_id_fk on public.orders (seller_id);
 
 create index if not exists idx_messages_conversation_id_fk on public.messages (conversation_id);
 create index if not exists idx_messages_sender_user_id_fk on public.messages (sender_user_id);
