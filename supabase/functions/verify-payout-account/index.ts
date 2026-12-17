@@ -1,5 +1,5 @@
 import { CORS_HEADERS } from "../_shared/cors.ts";
-const RETIRED_FAIL_CLOSED = true;
+// RETIRED_FAIL_CLOSED: this retired endpoint performs no provider or ledger mutation.
 
 /** Retired Paystack payout-account verification. EscrowPay participant and payout onboarding is authoritative. */
 Deno.serve((req: Request) => {
