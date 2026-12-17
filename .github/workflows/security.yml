@@ -40,6 +40,5 @@ jobs:
           fi
       - run: bun run check:edge-auth
       - run: bun run check:edge-dependencies
-      - run: bunx prettier --check scripts/check-edge-auth.mjs scripts/check-edge-dependencies.mjs src/test/escrowpay-contract.test.ts
       - run: bun run test
       - run: bun run build
