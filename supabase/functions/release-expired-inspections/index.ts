@@ -6,7 +6,7 @@ const base = "https://production-business-api.escrowpay.app/api/v1";
 const headers = (key: string) => ({ Accept: "application/json", "X-API-Key": key });
 const unwrap = (x: any) => x?.data && typeof x.data === "object" ? x.data : x;
 
-async function alertOperators(db: ReturnType<typeof createClient>, eventId: string, alertType: string) {
+async function alertOperators(db: ReturnType<typeof createClient<any>>, eventId: string, alertType: string) {
   const { error } = await db.from("marketplace_provider_webhook_alerts").insert({ webhook_event_id: eventId, alert_type: alertType });
   if (error?.code === "23505") return;
   if (error) { console.error("escrowpay processor: operator alert could not be recorded"); return; }
