@@ -40,3 +40,164 @@ verify_jwt = false
 verify_jwt = false
 [functions.send-notification]
 verify_jwt = false
+
+# Explicitly require a Supabase JWT for every user-facing function not listed in the webhook/cron/internal allowlist above.
+
+[functions.accept-deal]
+verify_jwt = true
+
+[functions.accept-delivery]
+verify_jwt = true
+
+[functions.accept-order]
+verify_jwt = true
+
+[functions.add-dispute-entry]
+verify_jwt = true
+
+[functions.add-transporter]
+verify_jwt = true
+
+[functions.advance-deal]
+verify_jwt = true
+
+[functions.agree-delivery-agent]
+verify_jwt = true
+
+[functions.agree-inspection-period]
+verify_jwt = true
+
+[functions.approve-sourcing-quote]
+verify_jwt = true
+
+[functions.call-session]
+verify_jwt = true
+
+[functions.confirm-delivery]
+verify_jwt = true
+
+[functions.confirm-deposit]
+verify_jwt = true
+
+[functions.confirm-sourcing-receipt]
+verify_jwt = true
+
+[functions.create-deal]
+verify_jwt = true
+
+[functions.create-order]
+verify_jwt = true
+
+[functions.create-seller-subaccount]
+verify_jwt = true
+
+[functions.create-sourcing-request]
+verify_jwt = true
+
+[functions.create-virtual-account]
+verify_jwt = true
+
+[functions.decline-delivery]
+verify_jwt = true
+
+[functions.decline-order]
+verify_jwt = true
+
+[functions.deposit-funds]
+verify_jwt = true
+
+[functions.dispute-apply-hold]
+verify_jwt = true
+
+[functions.escrowpay-marketplace]
+verify_jwt = true
+
+[functions.execute-dispute-task]
+verify_jwt = true
+
+[functions.geocode-address]
+verify_jwt = true
+
+[functions.initialize-marketplace-payment]
+verify_jwt = true
+
+[functions.initiate-topup]
+verify_jwt = true
+
+[functions.link-channel]
+verify_jwt = true
+
+[functions.log-agent-checkin]
+verify_jwt = true
+
+[functions.log-call]
+verify_jwt = true
+
+[functions.mark-order-delivered]
+verify_jwt = true
+
+[functions.mark-order-shipped]
+verify_jwt = true
+
+[functions.marketplace-payment-webhook]
+verify_jwt = true
+
+[functions.my-withdrawal-level]
+verify_jwt = true
+
+[functions.open-dispute]
+verify_jwt = true
+
+[functions.pay-delivery-fee-share]
+verify_jwt = true
+
+[functions.payout-banks]
+verify_jwt = true
+
+[functions.process-channel-message]
+verify_jwt = true
+
+[functions.recommend-delivery-agents]
+verify_jwt = true
+
+[functions.record-delivery-handover]
+verify_jwt = true
+
+[functions.refresh-withdrawal]
+verify_jwt = true
+
+[functions.request-withdrawal]
+verify_jwt = true
+
+[functions.resolve-dispute]
+verify_jwt = true
+
+[functions.resolve-sourcing-dispute]
+verify_jwt = true
+
+[functions.respond-sourcing-offer]
+verify_jwt = true
+
+[functions.select-delivery-agent]
+verify_jwt = true
+
+[functions.send-sourcing-message]
+verify_jwt = true
+
+[functions.set-transporter-payout]
+verify_jwt = true
+
+[functions.sourcing-progress]
+verify_jwt = true
+
+[functions.sourcing-verification]
+verify_jwt = true
+
+[functions.submit-sourcing-quote]
+verify_jwt = true
+
+[functions.unlink-channel]
+verify_jwt = true
+
+[functions.verification-doc-url]
+verify_jwt = true
