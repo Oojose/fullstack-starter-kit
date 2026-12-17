@@ -33,7 +33,9 @@ Deno.serve(async (req: Request) => {
   const idemKey = req.headers.get("Idempotency-Key") ?? "";
   if (idemKey.length < 8 || idemKey.length > 128) return fail("A valid idempotency key is required.", 400);
   let body: Record<string, unknown>;
-  try { body = await req.json(); } catch { return fail("Invalid request body.", 400); }
+  let rawBody = "";
+  try { rawBody = await req.text(); body = JSON.parse(rawBody); } catch { return fail("Invalid request body.", 400); }
+  const requestHash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rawBody)))].map((x) => x.toString(16).padStart(2, "0")).join("");
   const { sellerId, quantity, unitPrice, currency = "NGN", deliveryDeadline, acceptedMarketplaceTerms, fulfillmentType } = body;
   const itemSummary = cleanText(body.itemSummary, 200);
   const qty = Number(quantity);
@@ -51,10 +53,17 @@ Deno.serve(async (req: Request) => {
   const { data: existing } = await db.from("idempotency_keys").select("user_id,response").eq("scope", "create-order").eq("key", idemKey).maybeSingle();
   if (existing) {
     if (existing.user_id !== user.id) return fail("This request key belongs to another account.", 409);
-    if (existing.response) return json(existing.response);
+    const saved = existing.response as { requestHash?: string; body?: unknown } | string | null;
+    if (saved && typeof saved === "object" && "requestHash" in saved) {
+      if (saved.requestHash !== requestHash) return fail("This request key was already used for a different order.", 422);
+      if (saved.body) return json(saved.body);
+    } else if (typeof saved === "string" && saved) {
+      try { return json(JSON.parse(saved)); } catch { return fail("This order request is being reconciled. Please contact support before retrying.", 409); }
+    }
     return fail("This order request is already being processed. Check your orders before retrying.", 409);
   }
 
+  let createdOrderId: string | null = null;
   try {
     const { data: limited, error: limitError } = await db.rpc("rate_limit_hit", { p_user: user.id, p_bucket: "create_order", p_limit: 30, p_window_seconds: 3600 });
     if (limitError) throw new Error("rate limit service unavailable");
@@ -85,6 +94,7 @@ Deno.serve(async (req: Request) => {
       buyer_purchase_terms_accepted_at: new Date().toISOString(),
     }).select().single();
     if (orderError || !order) throw new Error("order insert failed");
+    createdOrderId = order.id;
     const { error: itemError } = await db.from("order_items").insert({ order_id: order.id, description: itemSummary, quantity: qty, unit_price: price, currency: "NGN" });
     if (itemError) throw new Error("order item insert failed");
     const eventRows = await Promise.all([
@@ -94,10 +104,11 @@ Deno.serve(async (req: Request) => {
     ]);
     if (eventRows.some(x => x.error)) throw new Error("order audit or notification insert failed");
     const result = { order: { ...order, buyer_name: profile.display_name ?? "", seller_name: seller.business_name } };
-    const { error: saveError } = await db.from("idempotency_keys").update({ response: result }).eq("scope", "create-order").eq("key", idemKey).eq("user_id", user.id);
+    const { error: saveError } = await db.from("idempotency_keys").update({ response: { requestHash, body: result } }).eq("scope", "create-order").eq("key", idemKey).eq("user_id", user.id);
     if (saveError) throw new Error("idempotency response save failed");
     return json(result);
   } catch (error) {
+    if (!createdOrderId) await db.from("idempotency_keys").delete().eq("scope", "create-order").eq("key", idemKey).eq("user_id", user.id);
     console.error("create-order failed", error instanceof Error ? error.message : "unknown error");
     return fail("Could not create the order. Check your orders before retrying.", 500);
   }
