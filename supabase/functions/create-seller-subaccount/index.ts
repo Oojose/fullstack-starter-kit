@@ -1,4 +1,5 @@
 import { CORS_HEADERS } from "../_shared/cors.ts";
+// RETIRED_FAIL_CLOSED: this retired endpoint performs no provider or ledger mutation.
 
 Deno.serve((req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });

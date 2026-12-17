@@ -4,6 +4,7 @@ import { requireServiceRole } from "../_shared/client.ts";
 import { requireMfa } from "../_shared/mfaGuard.ts";
 import { parseAdminRequirement } from "../_shared/mfa.ts";
 import { createEscrowPayClient, EscrowPayError, unwrapData } from "../_shared/escrowpayClient.ts";
+import { enforceRateLimit } from "../_shared/rateLimit.ts";
 
 const apiKey = () => Deno.env.get("ESCROWPAY_API_KEY") ?? Deno.env.get("ESCROWPAY_SECRET_KEY") ?? "";
 const stableUuid = async (value: string) => {
@@ -17,6 +18,14 @@ const stableUuid = async (value: string) => {
 const digest = async (value: string) => {
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
+};
+const normalizeIdentityName = (value: unknown) => String(value ?? "")
+  .normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase()
+  .replace(/[^a-z0-9]+/g, " ").trim().split(/\\s+/).filter(Boolean).sort().join(" ");
+const identityNameMatches = (profileName: unknown, verifiedName: unknown) => {
+  const profile = normalizeIdentityName(profileName);
+  const verified = normalizeIdentityName(verifiedName);
+  return Boolean(profile && verified && profile === verified);
 };
 const minor = (value: unknown) => {
   const n = Number(value);
@@ -58,17 +67,38 @@ Deno.serve(async (req) => {
     }
 
     if (action === "list_banks") {
+      await enforceRateLimit(db, userId, "escrowpay:list_banks:minute", { limit: 10, windowMs: 60_000 }, "checking the bank list");
+      await enforceRateLimit(db, userId, "escrowpay:list_banks:daily", { limit: 100, windowMs: 86_400_000 }, "checking the bank list today");
       const response = unwrapData(await ep.request<Record<string, unknown>>("/banks"));
       const banks = Array.isArray(response.banks) ? response.banks : Array.isArray(response.items) ? response.items : [];
       return jsonResponse({ banks });
     }
 
     if (action === "onboard_participant") {
-      const { type, identifier, date_of_birth, company_type, email, consent, consent_reference } = body;
+      await enforceRateLimit(db, userId, "escrowpay:onboard:10m", { limit: 1, windowMs: 600_000 }, "starting identity verification");
+      await enforceRateLimit(db, userId, "escrowpay:onboard:daily", { limit: 3, windowMs: 86_400_000 }, "starting identity verification today");
+      const { type, identifier, date_of_birth, company_type, consent } = body;
       if (!["nin", "bvn", "business_registration"].includes(type) || typeof identifier !== "string" || !identifier.trim() ||
-          typeof email !== "string" || !email.includes("@") || consent !== true || typeof consent_reference !== "string" || !consent_reference.trim() || typeof body.idempotencyKey !== "string" || !/^[0-9a-f-]{36}$/i.test(body.idempotencyKey)) {
-        throw new HttpError(400, "Valid identity details, email, explicit consent and consent reference are required.");
+          consent !== true || typeof body.idempotencyKey !== "string" || !/^[0-9a-f-]{36}$/i.test(body.idempotencyKey)) {
+        throw new HttpError(400, "Valid identity details and explicit consent are required.");
       }
+      const [{ data: authUserResult, error: authUserError }, { data: profile }] = await Promise.all([
+        db.auth.admin.getUserById(userId),
+        db.from("profiles").select("display_name").eq("id", userId).maybeSingle(),
+      ]);
+      const authUser = authUserResult?.user;
+      if (authUserError || !authUser?.email || !authUser.email_confirmed_at) {
+        throw new HttpError(409, "Verify the email address on your TES account before identity onboarding.");
+      }
+      if (!profile?.display_name?.trim()) throw new HttpError(409, "Add your legal name to your TES profile before identity onboarding.");
+      const consentReference = crypto.randomUUID();
+      const acceptedAt = new Date().toISOString();
+      const { error: consentError } = await db.from("marketplace_provider_consent_records").insert({
+        consent_reference: consentReference, user_id: userId, provider_name: "escrowpay",
+        consent_scope: "identity_verification", consent_version: "tes-escrowpay-identity-v1",
+        identity_type: type, authenticated_email: authUser.email, accepted_at: acceptedAt,
+      });
+      if (consentError) throw new HttpError(500, "The identity-verification consent record could not be saved.");
       if (type !== "business_registration" && !/^\d{4}-\d{2}-\d{2}$/.test(String(date_of_birth ?? ""))) {
         throw new HttpError(400, "Date of birth must use YYYY-MM-DD.");
       }
@@ -79,32 +109,45 @@ Deno.serve(async (req) => {
         .eq("provider_name", "escrowpay").eq("provider_environment", "test").eq("user_id", userId).maybeSingle();
       if (existing?.verification_status === "verified") return jsonResponse({ verified: true, partyId: existing.party_id, reused: true });
       const requestBody = {
-        type, identifier: identifier.trim(), email: email.trim(), external_reference: userId,
-        consent: true, consent_reference: consent_reference.trim(), country_code: "NG",
+        type, identifier: identifier.trim(), email: authUser.email, external_reference: userId,
+        consent: true, consent_reference: consentReference, country_code: "NG",
         ...(type === "business_registration" ? { company_type } : { date_of_birth }),
       };
       const response = await ep.request<Record<string, unknown>>("/parties/onboard", { method: "POST", body: requestBody, idempotencyKey: await stableUuid(`onboard:${userId}:${body.idempotencyKey}`) });
       const data = unwrapData(response);
       const party = (data.party && typeof data.party === "object" ? data.party : data) as Record<string, unknown>;
-      const identity = (data.identity && typeof data.identity === "object" ? data.identity : {}) as Record<string, unknown>;
+      let identity = (data.identity && typeof data.identity === "object" ? data.identity : {}) as Record<string, unknown>;
       const partyId = typeof party.id === "string" ? party.id : null;
-      const identityStatus = String(identity.verification_status ?? party.verification_status ?? data.status ?? "").toLowerCase();
       if (!partyId) throw new HttpError(502, "EscrowPay did not return a party identifier.");
-      const verified = ["verified", "approved", "active"].includes(identityStatus);
+      if (!identity.verification_details || typeof identity.verification_details !== "object") {
+        const reread = unwrapData(await ep.request<Record<string, unknown>>(`/parties/${encodeURIComponent(partyId)}`));
+        const rereadIdentity = (reread.identity && typeof reread.identity === "object" ? reread.identity : {}) as Record<string, unknown>;
+        if (Object.keys(rereadIdentity).length) identity = rereadIdentity;
+      }
+      const identityStatus = String(identity.verification_status ?? party.verification_status ?? data.status ?? "").toLowerCase();
+      const details = (identity.verification_details && typeof identity.verification_details === "object" ? identity.verification_details : {}) as Record<string, unknown>;
+      const providerName = type === "business_registration"
+        ? details.company_name
+        : details.full_name ?? [details.first_name, details.middle_name, details.last_name].filter(Boolean).join(" ");
+      const providerVerified = ["verified", "approved", "active"].includes(identityStatus);
+      const verifiedNameMatch = providerVerified && identityNameMatches(profile.display_name, providerName);
+      const verified = providerVerified && verifiedNameMatch;
       const { error } = await db.from("marketplace_provider_participants").upsert({
         user_id: userId, provider_name: "escrowpay", provider_environment: "test", party_id: partyId,
         subject_type: type === "business_registration" ? "business" : "individual",
-        verification_status: verified ? "verified" : identityStatus === "rejected" ? "rejected" : "pending",
-        verified_name_match: identity.verified_name_match === true || identity.name_match === true, verified_at: verified ? new Date().toISOString() : null,
+        verification_status: verified ? "verified" : identityStatus === "rejected" || (providerVerified && !verifiedNameMatch) ? "rejected" : "pending",
+        verified_name_match: verifiedNameMatch, verified_at: verified ? new Date().toISOString() : null,
         last_checked_at: new Date().toISOString(),
-        safe_metadata: { masked_identifier: identity.masked_identifier ?? null, verification_reason: identity.verification_reason ?? null },
+        safe_metadata: { masked_identifier: identity.masked_identifier ?? null, verification_reason: providerVerified && !verifiedNameMatch ? "profile_name_mismatch" : identity.verification_reason ?? null },
         updated_at: new Date().toISOString(),
       }, { onConflict: "provider_name,provider_environment,user_id" });
       if (error) throw new HttpError(500, "Could not save the provider verification outcome.");
-      return jsonResponse({ verified, partyId, status: identityStatus });
+      return jsonResponse({ verified, partyId, status: providerVerified && !verifiedNameMatch ? "name_mismatch" : identityStatus });
     }
 
     if (action === "register_payout_account") {
+      await enforceRateLimit(db, userId, "escrowpay:payout-account:hour", { limit: 3, windowMs: 3_600_000 }, "registering payout accounts");
+      await enforceRateLimit(db, userId, "escrowpay:payout-account:daily", { limit: 10, windowMs: 86_400_000 }, "registering payout accounts today");
       const { bank_code, account_number } = body;
       if (typeof bank_code !== "string" || !bank_code.trim() || typeof account_number !== "string" || !/^\d{10}$/.test(account_number)) {
         throw new HttpError(400, "Select a bank and enter a valid 10-digit account number.");
@@ -140,10 +183,14 @@ Deno.serve(async (req) => {
     }
 
     if (action === "create_checkout") {
+      await enforceRateLimit(db, userId, "escrowpay:checkout:hour", { limit: 5, windowMs: 3_600_000 }, "starting checkouts");
+      await enforceRateLimit(db, userId, "escrowpay:checkout:daily", { limit: 20, windowMs: 86_400_000 }, "starting checkouts today");
       const orderId = body.orderId;
       if (typeof orderId !== "string") throw new HttpError(400, "orderId is required.");
-      const { data: order } = await db.from("orders").select("id,buyer_id,seller_id,status,total,currency,terms_accepted_at,buyer_purchase_terms_accepted_at,platform_commission_pct,marketplace_resolution_status,delivery_fee,agent_id,deal_agent_id").eq("id", orderId).maybeSingle();
+      const { data: order } = await db.from("orders").select("id,buyer_id,seller_id,status,total,currency,fulfillment_type,terms_accepted_at,buyer_purchase_terms_accepted_at,platform_commission_pct,marketplace_resolution_status,delivery_fee,agent_id,deal_agent_id").eq("id", orderId).maybeSingle();
       if (!order) throw new HttpError(404, "Order not found.");
+      if (order.buyer_id === order.seller_id) throw new HttpError(409, "A buyer cannot purchase their own order.");
+      if (!["pickup", "seller_delivery"].includes(String(order.fulfillment_type ?? ""))) throw new HttpError(409, "EscrowPay checkout is available only for orders explicitly agreed as pickup or seller delivery.");
       if (order.buyer_id !== userId) throw new HttpError(403, "Only the buyer can start checkout.");
       if (!["SUBMITTED", "APPROVED"].includes(order.status) || (!order.terms_accepted_at && !order.buyer_purchase_terms_accepted_at)) throw new HttpError(409, "The order and its terms must be accepted before checkout.");
       if (order.currency !== "NGN") throw new HttpError(409, "Only NGN orders are supported.");
@@ -200,7 +247,7 @@ Deno.serve(async (req) => {
       } else {
         const { error } = await db.from("payments").insert({
           order_id: orderId, payer_id: userId, payee_id: order.seller_id, rail: "bank_transfer",
-          amount: Number(order.total), currency: "NGN", status: "processing",
+          amount: Number(order.total), currency: "NGN",
           ...patch, provider_settlement_status: "pending", refund_status: "not_requested",
           provider_metadata: { order_reference: orderId },
         });
@@ -210,6 +257,8 @@ Deno.serve(async (req) => {
     }
 
     if (action === "reconcile") {
+      await enforceRateLimit(db, userId, "escrowpay:reconcile:hour", { limit: 30, windowMs: 3_600_000 }, "checking payment reconciliation");
+      await enforceRateLimit(db, userId, "escrowpay:reconcile:daily", { limit: 120, windowMs: 86_400_000 }, "checking payment reconciliation today");
       const transactionId = body.transactionId;
       if (typeof transactionId !== "string") throw new HttpError(400, "transactionId is required.");
       const { data: payment } = await db.from("payments").select("id,order_id,provider_transaction_id,provider_funded_amount,provider_released_amount,provider_refunded_amount").eq("provider_name", "escrowpay").eq("provider_transaction_id", transactionId).maybeSingle();
@@ -224,7 +273,10 @@ Deno.serve(async (req) => {
         provider_funded_at: status === "funded" ? new Date().toISOString() : null,
       }).eq("id", payment.id);
       if (error) throw new HttpError(500, "Could not save provider status.");
-      if (status === "funded") await db.from("orders").update({ status: "FUNDED" }).eq("id", payment.order_id).in("status", ["SUBMITTED", "ACCEPTED"]);
+      if (status === "funded") {
+        const { error: orderUpdateError } = await db.from("orders").update({ status: "FUNDED" }).eq("id", payment.order_id).in("status", ["SUBMITTED", "APPROVED"]);
+        if (orderUpdateError) throw new HttpError(500, "Provider funding was confirmed but the order status could not be updated. Reconciliation is required.");
+      }
       return jsonResponse({ status, fundedMinor, transactionId, providerUpdatedAt: tx.updated_at ?? null });
     }
 
@@ -300,7 +352,17 @@ Deno.serve(async (req) => {
         }
         if (prior && ["processing", "under_review"].includes(prior.status)) throw new HttpError(409, "A previous release attempt is unresolved. Reconcile provider status before retrying.");
         if (amountMinor > availableMinor) throw new HttpError(400, "Release amount exceeds provider-confirmed held funds.");
-        if (prior?.status === "unknown") await db.from("marketplace_provider_operations").update({ status: "processing", updated_at: new Date().toISOString() }).eq("id", prior.id);
+        const { data: lockAcquired, error: lockError } = await db.rpc("claim_marketplace_provider_operation_lock", {
+          p_order_id: orderId, p_lock_id: idempotencyKey, p_operation: operation,
+        });
+        if (lockError || lockAcquired !== true) throw new HttpError(409, "Another funds operation is already active for this order. Reconcile it before trying again.", "order_operation_locked");
+        if (prior?.status === "unknown") {
+          const { error: priorUpdateError } = await db.from("marketplace_provider_operations").update({ status: "processing", updated_at: new Date().toISOString() }).eq("id", prior.id);
+          if (priorUpdateError) {
+            await db.rpc("release_marketplace_provider_operation_lock", { p_order_id: orderId, p_lock_id: idempotencyKey });
+            throw new HttpError(500, "Could not resume the unresolved release operation.");
+          }
+        }
         if (!prior) {
           const { error: journalError } = await db.from("marketplace_provider_operations").insert({
             order_id: orderId, payment_id: payment.id, provider_name: "escrowpay", operation,
@@ -308,7 +370,10 @@ Deno.serve(async (req) => {
             amount_minor: amountMinor, currency: "NGN", requested_by: systemRelease ? null : userId,
             response_summary: { baseline_released_minor: releasedMinor, baseline_refunded_minor: refundedMinor },
           });
-          if (journalError) throw new HttpError(409, "A concurrent release operation exists. Reconcile before retrying.");
+          if (journalError) {
+            await db.rpc("release_marketplace_provider_operation_lock", { p_order_id: orderId, p_lock_id: idempotencyKey });
+            throw new HttpError(409, "A concurrent release operation exists. Reconcile before retrying.");
+          }
         }
         try {
           const result = unwrapData(await ep.request<Record<string, unknown>>(
@@ -343,6 +408,8 @@ Deno.serve(async (req) => {
         } catch (e) {
           await db.from("marketplace_provider_operations").update({ status: e instanceof EscrowPayError && e.status < 500 ? "failed" : "unknown", response_summary: { outcome: "reconciliation_required" }, updated_at: new Date().toISOString() }).eq("idempotency_key", idempotencyKey);
           throw e;
+        } finally {
+          await db.rpc("release_marketplace_provider_operation_lock", { p_order_id: orderId, p_lock_id: idempotencyKey });
         }
       }
 
@@ -375,7 +442,17 @@ Deno.serve(async (req) => {
       }
       if (prior && ["processing", "under_review"].includes(prior.status)) throw new HttpError(409, "A previous refund attempt is unresolved. Reconcile provider status before retrying.");
       if (amountMinor > availableMinor) throw new HttpError(400, "Refund amount exceeds provider-confirmed held funds.");
-      if (prior?.status === "unknown") await db.from("marketplace_provider_operations").update({ status: "processing", updated_at: new Date().toISOString() }).eq("id", prior.id);
+      const { data: lockAcquired, error: lockError } = await db.rpc("claim_marketplace_provider_operation_lock", {
+        p_order_id: orderId, p_lock_id: idempotencyKey, p_operation: "refund",
+      });
+      if (lockError || lockAcquired !== true) throw new HttpError(409, "Another funds operation is already active for this order. Reconcile it before trying again.", "order_operation_locked");
+      if (prior?.status === "unknown") {
+        const { error: priorUpdateError } = await db.from("marketplace_provider_operations").update({ status: "processing", updated_at: new Date().toISOString() }).eq("id", prior.id);
+        if (priorUpdateError) {
+          await db.rpc("release_marketplace_provider_operation_lock", { p_order_id: orderId, p_lock_id: idempotencyKey });
+          throw new HttpError(500, "Could not resume the unresolved refund operation.");
+        }
+      }
       if (!prior) {
         const { error: journalError } = await db.from("marketplace_provider_operations").insert({
           order_id: orderId, payment_id: payment.id, provider_name: "escrowpay", operation: "refund",
@@ -383,7 +460,10 @@ Deno.serve(async (req) => {
           amount_minor: amountMinor, currency: "NGN", requested_by: systemRefund ? null : userId,
           response_summary: { baseline_released_minor: releasedMinor, baseline_refunded_minor: refundedMinor },
         });
-        if (journalError) throw new HttpError(409, "A concurrent refund operation exists. Reconcile before retrying.");
+        if (journalError) {
+          await db.rpc("release_marketplace_provider_operation_lock", { p_order_id: orderId, p_lock_id: idempotencyKey });
+          throw new HttpError(409, "A concurrent refund operation exists. Reconcile before retrying.");
+        }
       }
       try {
         const result = unwrapData(await ep.request<Record<string, unknown>>(
@@ -418,6 +498,8 @@ Deno.serve(async (req) => {
       } catch (e) {
         await db.from("marketplace_provider_operations").update({ status: e instanceof EscrowPayError && e.status < 500 ? "failed" : "unknown", response_summary: { outcome: "reconciliation_required" }, updated_at: new Date().toISOString() }).eq("idempotency_key", idempotencyKey);
         throw e;
+      } finally {
+        await db.rpc("release_marketplace_provider_operation_lock", { p_order_id: orderId, p_lock_id: idempotencyKey });
       }
     }
 

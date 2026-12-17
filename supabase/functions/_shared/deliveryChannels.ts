@@ -2,7 +2,7 @@
  * Sends ONE queued notification delivery on ONE channel and reports what happened. Used by the scheduled worker (deliver-notifications).
  * Every channel is off until its provider is configured; an unconfigured one fails the delivery with a plain reason instead of pretending to send.
  */
-import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import type { SupabaseClient } from "npm:@supabase/supabase-js@2.45.0";
 import { notificationTarget, type RoleKey } from "./notificationTarget.ts";
 import { telegramConfig, whatsappConfig, sendTelegram, sendWhatsApp, type SendResult } from "./channelProviders.ts";
 import { emailConfig, sendEmail } from "./emailProvider.ts";

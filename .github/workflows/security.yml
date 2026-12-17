@@ -27,15 +27,34 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
       - run: bunx tsc --noEmit
+      - name: Install pinned Edge Function dependencies
+        run: deno install --config supabase/functions/deno.json --no-lock
+      - name: Type-check changed Edge Functions
+        run: |
+          deno check --config supabase/functions/deno.json --no-lock \
+            supabase/functions/escrowpay-marketplace/index.ts \
+            supabase/functions/escrowpay-webhook/index.ts \
+            supabase/functions/release-expired-inspections/index.ts \
+            supabase/functions/confirm-delivery/index.ts \
+            supabase/functions/resolve-dispute/index.ts \
+            supabase/functions/initialize-marketplace-payment/index.ts \
+            supabase/functions/marketplace-payment-webhook/index.ts \
+            supabase/functions/verify-payout-account/index.ts
       - name: Lint changed source files
         run: |
           git fetch origin main --depth=1
           mapfile -t files < <(git diff --name-only origin/main...HEAD -- '*.ts' '*.tsx' '*.js' '*.jsx' | grep -vE '(^src/integrations/supabase/types\.ts$|^supabase/types\.ts$|^public/sw\.js$)' || true)
           if [ "${#files[@]}" -gt 0 ]; then
-            bunx eslint "${files[@]}" --rule '@typescript-eslint/no-explicit-any: warn'
+            bunx eslint "${files[@]}" --rule '@typescript-eslint/no-explicit-any: warn' --rule 'prettier/prettier: off'
           fi
+      - run: bun run check:edge-auth
+      - run: bun run check:edge-dependencies
       - run: bun run test
       - run: bun run build

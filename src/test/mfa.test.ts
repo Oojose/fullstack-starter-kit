@@ -45,8 +45,11 @@ describe("wiring", () => {
   it("admin dispute decisions need the second step", () => {
     for (const f of ["resolve-sourcing-dispute", "add-dispute-entry"]) expect(read(f)).toContain("requireMfa(");
     const providerDispute = read("resolve-dispute");
-    expect(providerDispute).toContain("auth.admin.mfa.listFactors");
-    expect(providerDispute).toContain('jwtAal(authorization) !== "aal2"');
+    expect(providerDispute).toContain('requireMfa(req, db, adminId, "always")');
+    const guard = readFileSync("supabase/functions/_shared/mfaGuard.ts", "utf8");
+    expect(guard).toContain("auth.admin.mfa.listFactors");
+    expect(guard).toContain('jwtAal(req.headers.get("Authorization"))');
+    expect(guard).toContain("mfaDecision(");
   });
   it("withdrawals check it before anything else", () => {
     const s = read("request-withdrawal");

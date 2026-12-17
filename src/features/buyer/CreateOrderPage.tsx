@@ -29,6 +29,7 @@ export function CreateOrderPage() {
   const [unitPrice, setUnitPrice] = useDraftState("order.price", 0);
   const [deadline, setDeadline] = useDraftState("order.deadline", "");
   const [acceptedMarketplaceTerms, setAcceptedMarketplaceTerms] = useState(false);
+  const [fulfillmentType, setFulfillmentType] = useState<"pickup" | "seller_delivery" | "">("");
   const clearDraft = useClearDrafts("order.");
 
   const total = qty * unitPrice;
@@ -39,7 +40,10 @@ export function CreateOrderPage() {
 
   const key = useIdempotencyKey();
   const submit = useMutation({
-    mutationFn: () => ordersRepository.create({ sellerId, itemSummary: cleanFreeText(item, 200), category: category || undefined, quantity: qty, unitPrice, currency: "NGN", deliveryDeadline: deadline, rail: "bank_transfer", acceptedMarketplaceTerms }, key.current()),
+    mutationFn: () => {
+      if (fulfillmentType !== "pickup" && fulfillmentType !== "seller_delivery") throw new Error("Choose pickup or seller delivery.");
+      return ordersRepository.create({ sellerId, itemSummary: cleanFreeText(item, 200), category: category || undefined, quantity: qty, unitPrice, currency: "NGN", deliveryDeadline: deadline, rail: "bank_transfer", acceptedMarketplaceTerms, fulfillmentType }, key.current());
+    },
     onSuccess: (order) => {
       key.renew(); clearDraft();
       qc.invalidateQueries({ queryKey: ["orders"] });
@@ -78,6 +82,12 @@ export function CreateOrderPage() {
           </div>
         </div>
 
+        <fieldset className="space-y-2">
+          <legend className="mb-1 text-[13px] font-medium">Fulfilment arrangement</legend>
+          <label className="flex items-start gap-2 rounded-control border border-border p-3 text-[13px]"><input type="radio" name="fulfillmentType" value="pickup" checked={fulfillmentType === "pickup"} onChange={() => setFulfillmentType("pickup")} className="mt-0.5" /><span><strong>Pickup</strong><span className="block text-body">You collect the order directly from the seller.</span></span></label>
+          <label className="flex items-start gap-2 rounded-control border border-border p-3 text-[13px]"><input type="radio" name="fulfillmentType" value="seller_delivery" checked={fulfillmentType === "seller_delivery"} onChange={() => setFulfillmentType("seller_delivery")} className="mt-0.5" /><span><strong>Seller delivery</strong><span className="block text-body">The seller arranges and completes delivery. No transporter payout is included in this checkout.</span></span></label>
+        </fieldset>
+
         <div>
           <label className="mb-1 block text-[13px] font-medium" htmlFor="deadline">Needed by</label>
           <input id="deadline" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} className="w-full rounded-control border border-border px-3 py-2 text-[13.5px]" />
@@ -96,7 +106,7 @@ export function CreateOrderPage() {
           </label>
         </div>
 
-        <Button className="w-full justify-center" loading={submit.isPending} onClick={() => { if (!sellerId) return pushToast("error", "Choose a seller."); if (cleanFreeText(item).length < 2) return pushToast("error", "Say what you need."); if (!category) return pushToast("error", "Choose a category, or “Something else”."); if (!(qty > 0) || !(unitPrice > 0)) return pushToast("error", "Enter a quantity and a unit price."); if (!acceptedMarketplaceTerms) return pushToast("error", "Please confirm that you have reviewed and accepted the marketplace terms."); submit.mutate(); }}>Review &amp; submit order</Button>
+        <Button className="w-full justify-center" loading={submit.isPending} onClick={() => { if (!sellerId) return pushToast("error", "Choose a seller."); if (cleanFreeText(item).length < 2) return pushToast("error", "Say what you need."); if (!category) return pushToast("error", "Choose a category, or “Something else”."); if (!(qty > 0) || !(unitPrice > 0)) return pushToast("error", "Enter a quantity and a unit price."); if (!fulfillmentType) return pushToast("error", "Choose pickup or seller delivery."); if (!acceptedMarketplaceTerms) return pushToast("error", "Please confirm that you have reviewed and accepted the marketplace terms."); submit.mutate(); }}>Review &amp; submit order</Button>
         <p className="text-[12px] text-body">The seller must accept the exact order terms before EscrowPay bank-transfer checkout becomes available. Transport is optional, but a separate EscrowPay delivery transaction is required before any transporter can be paid.</p>
       </Card>
     </div>

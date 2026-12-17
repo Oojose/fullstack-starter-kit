@@ -9,6 +9,16 @@ describe("EscrowPay marketplace payment migration", () => {
   const scheduler = read("supabase/functions/release-expired-inspections/index.ts");
   const receipt = read("supabase/functions/confirm-delivery/index.ts");
 
+  it("processes signed webhooks inline and records deduplicated operator alerts", () => {
+    const receiver = read("supabase/functions/escrowpay-webhook/index.ts");
+    expect(receiver).toContain('/functions/v1/release-expired-inspections');
+    expect(receiver).toContain("await fetch(url +");
+    expect(receiver).toContain("marketplace_provider_webhook_alerts");
+    expect(scheduler).toContain("isServiceRoleBearer");
+    expect(scheduler).toContain("retry_exhausted");
+    expect(scheduler).toContain("alertOperators(db, event.id");
+  });
+
   it("pins every transaction to the test credential book and explicit manual provider controls", () => {
     expect(client).toContain('apiKey.startsWith("ep_test_sk_")');
     expect(client).toContain('"/credential-context"');
@@ -22,6 +32,15 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(edge).toContain("tx.compliance_hold === true");
     expect(edge).toContain("provider_balance_unverified");
     expect(edge).toContain('source: "escrow_held"');
+  });
+
+  it("serializes release and refund operations with an atomic per-order lock", () => {
+    expect(edge).toContain('db.rpc("claim_marketplace_provider_operation_lock"');
+    expect(edge).toContain('db.rpc("release_marketplace_provider_operation_lock"');
+    const migration = read("supabase/migrations/20261217183000_atomic_escrowpay_operation_lock.sql");
+    expect(migration).toContain("provider_operation_lock_id");
+    expect(migration).toContain("revoke all on function public.claim_marketplace_provider_operation_lock");
+    expect(migration).toContain("to service_role");
   });
 
   it("uses an idempotent operation journal and verifies releases/refunds with a fresh provider read", () => {
@@ -41,6 +60,9 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(scheduler).toContain('eq("status", "DELIVERED_PENDING_REVIEW")');
     expect(scheduler).toContain("marketplace_provider_webhook_events");
     expect(scheduler).toContain("marketplace_provider_operations");
+    expect(scheduler).toContain("stuckPaymentsChecked");
+    expect(scheduler).toContain("stuckOperationsChecked");
+    expect(scheduler).toContain("reconciliation_runs");
     expect(scheduler).toContain("baseline_released_minor");
     expect(scheduler).toContain("baseline_refunded_minor");
   });
@@ -68,7 +90,7 @@ describe("EscrowPay marketplace payment migration", () => {
     const dispute = read("supabase/functions/resolve-dispute/index.ts");
     expect(dispute).toContain("[0,100].includes(sellerPercent)");
     expect(dispute).toContain('sellerPercent === 0 ? "refund" : "admin_release"');
-    expect(dispute).toContain("Administrator two-step verification is required");
+    expect(dispute).toContain('requireMfa(req, db, adminId, "always")');
     expect(dispute).toContain("approved_for_provider_refund");
   });
 
@@ -81,7 +103,8 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(disputeTask).toContain("p.provider_name === \"escrowpay\"");
   });
   it("does not infer identity or bank name-match from generic verification status", () => {
-    expect(edge).toContain("identity.verified_name_match === true || identity.name_match === true");
+    expect(edge).toContain("identityNameMatches(profile.display_name, providerName)");
+    expect(edge).toContain("verification_details");
     expect(edge).toContain("const nameMatch = checked.account_name_match === true || checked.name_match === true");
     expect(edge).toContain("account_name_match: nameMatch");
     expect(edge).toContain("payout?.account_name_match === true");

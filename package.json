@@ -12,7 +12,9 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "check:edge-auth": "node scripts/check-edge-auth.mjs",
+    "check:edge-dependencies": "node scripts/check-edge-dependencies.mjs"
   },
   "overrides": {
     "cross-spawn": "7.1.2",
