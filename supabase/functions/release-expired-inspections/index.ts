@@ -92,7 +92,7 @@ Deno.serve(async (req: Request) => {
         ...(fullyReleased ? { status: "settled", settled_at: new Date().toISOString() } : fullyRefunded ? { status: "refunded" } : funded > 0 ? { status: "processing" } : {}),
       }).eq("id", payment.id);
       const { data: pendingOperations } = await db.from("marketplace_provider_operations")
-        .select("id,operation,amount_minor,response_summary")
+        .select("id,operation,status,amount_minor,response_summary")
         .eq("payment_id", payment.id).in("status", ["processing", "unknown", "under_review"]).limit(50);
       for (const operation of pendingOperations ?? []) {
         const baseline = operation.response_summary && typeof operation.response_summary === "object"
