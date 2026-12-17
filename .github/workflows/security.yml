@@ -38,5 +38,6 @@ jobs:
             bunx eslint "${files[@]}" --rule '@typescript-eslint/no-explicit-any: warn'
           fi
       - run: bun run check:edge-auth
+      - run: bun run check:edge-dependencies
       - run: bun run test
       - run: bun run build
