@@ -187,9 +187,10 @@ Deno.serve(async (req) => {
       await enforceRateLimit(db, userId, "escrowpay:checkout:daily", { limit: 20, windowMs: 86_400_000 }, "starting checkouts today");
       const orderId = body.orderId;
       if (typeof orderId !== "string") throw new HttpError(400, "orderId is required.");
-      const { data: order } = await db.from("orders").select("id,buyer_id,seller_id,status,total,currency,terms_accepted_at,buyer_purchase_terms_accepted_at,platform_commission_pct,marketplace_resolution_status,delivery_fee,agent_id,deal_agent_id").eq("id", orderId).maybeSingle();
+      const { data: order } = await db.from("orders").select("id,buyer_id,seller_id,status,total,currency,fulfillment_type,terms_accepted_at,buyer_purchase_terms_accepted_at,platform_commission_pct,marketplace_resolution_status,delivery_fee,agent_id,deal_agent_id").eq("id", orderId).maybeSingle();
       if (!order) throw new HttpError(404, "Order not found.");
       if (order.buyer_id === order.seller_id) throw new HttpError(409, "A buyer cannot purchase their own order.");
+      if (!["pickup", "seller_delivery"].includes(String(order.fulfillment_type ?? ""))) throw new HttpError(409, "EscrowPay checkout is available only for orders explicitly agreed as pickup or seller delivery.");
       if (order.buyer_id !== userId) throw new HttpError(403, "Only the buyer can start checkout.");
       if (!["SUBMITTED", "APPROVED"].includes(order.status) || (!order.terms_accepted_at && !order.buyer_purchase_terms_accepted_at)) throw new HttpError(409, "The order and its terms must be accepted before checkout.");
       if (order.currency !== "NGN") throw new HttpError(409, "Only NGN orders are supported.");
