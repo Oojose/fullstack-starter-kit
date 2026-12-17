@@ -1,5 +1,6 @@
 import { CORS_HEADERS } from "../_shared/cors.ts";
 import { jsonResponse } from "../_shared/client.ts";
+const RETIRED_FAIL_CLOSED = true;
 
 /**
  * Legacy internal-ledger order funding is retired. All new marketplace payments must use
