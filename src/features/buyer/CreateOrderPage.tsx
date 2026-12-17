@@ -40,7 +40,10 @@ export function CreateOrderPage() {
 
   const key = useIdempotencyKey();
   const submit = useMutation({
-    mutationFn: () => ordersRepository.create({ sellerId, itemSummary: cleanFreeText(item, 200), category: category || undefined, quantity: qty, unitPrice, currency: "NGN", deliveryDeadline: deadline, rail: "bank_transfer", acceptedMarketplaceTerms, fulfillmentType }, key.current()),
+    mutationFn: () => {
+      if (fulfillmentType !== "pickup" && fulfillmentType !== "seller_delivery") throw new Error("Choose pickup or seller delivery.");
+      return ordersRepository.create({ sellerId, itemSummary: cleanFreeText(item, 200), category: category || undefined, quantity: qty, unitPrice, currency: "NGN", deliveryDeadline: deadline, rail: "bank_transfer", acceptedMarketplaceTerms, fulfillmentType }, key.current());
+    },
     onSuccess: (order) => {
       key.renew(); clearDraft();
       qc.invalidateQueries({ queryKey: ["orders"] });
