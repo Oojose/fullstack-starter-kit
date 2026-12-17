@@ -225,7 +225,7 @@ Deno.serve(async (req: Request) => {
         await db.from("orders").update({ status: "REFUNDED", marketplace_resolution_status: "provider_refunded" }).eq("id", payment.order_id);
       }
       await db.from("reconciliation_runs").insert({
-        currency: payment.currency, severity: hold ? "warning" : "info", held_minor: held, provider_minor: funded,
+        currency: payment.currency, severity: hold ? "warning" : "ok", held_minor: held, provider_minor: funded,
         drift_minor: 0,
         snapshot: { payment_id: payment.id, order_id: payment.order_id, provider_transaction_id: payment.provider_transaction_id, provider_status: status, released_minor: released, refunded_minor: refunded },
         findings: hold ? ["Provider compliance or administrative hold is active; no funds operation is permitted."] : [],
