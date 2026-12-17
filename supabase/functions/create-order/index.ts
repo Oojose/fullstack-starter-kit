@@ -12,6 +12,7 @@ const corsHeaders = () => {
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders(), "Content-Type": "application/json", "Cache-Control": "no-store" } });
 const fail = (message: string, status: number) => json({ error: message }, status);
+// eslint-disable-next-line no-control-regex
 const cleanText = (v: unknown, max = 200) => String(v ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 
 Deno.serve(async (req: Request) => {
