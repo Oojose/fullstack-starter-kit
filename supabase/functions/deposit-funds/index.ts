@@ -1,7 +1,7 @@
 import { jsonResponse } from "../_shared/client.ts";
 import { idempotent } from "../_shared/idempotency.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
-const RETIRED_FAIL_CLOSED = true;
+// RETIRED_FAIL_CLOSED: this retired endpoint performs no provider or ledger mutation.
 
 /** Retired internal-ledger funding. Keep retries safe, but fail closed before any order or ledger mutation. */
 Deno.serve(idempotent("deposit-funds", async (req) => {
