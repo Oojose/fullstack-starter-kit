@@ -1,27 +1,18 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
-
-const cors = {
-  "Access-Control-Allow-Origin": Deno.env.get("ALLOWED_ORIGIN") ?? "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+import { serviceClient, getCallerId } from "../_shared/client.ts";
+import { CORS_HEADERS } from "../_shared/cors.ts";
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
-  status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...cors },
+  status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...CORS_HEADERS },
 });
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
-  const authorization = req.headers.get("Authorization") ?? "";
+  let userId: string;
+  try { userId = await getCallerId(req); }
+  catch { return json({ error: "Not authenticated" }, 401); }
   const url = Deno.env.get("SUPABASE_URL") ?? "";
-  const anon = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
-  const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-  if (!authorization || !url || !anon || !service) return json({ error: "Authenticated session required" }, 401);
-  const auth = createClient(url, anon, { global: { headers: { Authorization: authorization } } });
-  const { data: authData, error: authError } = await auth.auth.getUser();
-  if (authError || !authData.user) return json({ error: "Not authenticated" }, 401);
-  const userId = authData.user.id;
-  const db = createClient(url, service);
+  if (!url) return json({ error: "Server configuration is unavailable" }, 503);
+  const db = serviceClient();
 
   try {
     const body = await req.json();
