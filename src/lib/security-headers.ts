@@ -10,11 +10,11 @@ export const ENFORCE_CSP = false; // Keep the full application policy in report-
 const SUPABASE = "https://*.supabase.co wss://*.supabase.co";
 export const CSP = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",                         // TanStack Start hydration; replace with nonces when enforcing strictly
+  "script-src 'self' 'unsafe-inline'", // TanStack Start hydration; replace with nonces when enforcing strictly
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com data:",
   "img-src 'self' data: blob: https://*.supabase.co",
-  `connect-src 'self' ${SUPABASE}`,
+  \`connect-src 'self' \${SUPABASE}\`,
   "frame-src 'none'",
   "object-src 'none'",
   "base-uri 'self'",
@@ -28,19 +28,35 @@ export const SECURITY_HEADERS: Record<string, string> = {
   "X-Content-Type-Options": "nosniff",
   "X-Frame-Options": "DENY",
   "Referrer-Policy": "strict-origin-when-cross-origin",
-  "Permissions-Policy": "camera=(), microphone=(), geolocation=(self), payment=(), usb=(), interest-cohort=()",
+  "Permissions-Policy":
+    "camera=(), microphone=(), geolocation=(self), payment=(), usb=(), interest-cohort=()",
   "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
   "X-DNS-Prefetch-Control": "off",
   "X-Permitted-Cross-Domain-Policies": "none",
 };
 
 export function applySecurityHeaders(res: Response): Response {
-  if (res.status === 101 || (res as unknown as { webSocket?: unknown }).webSocket) return res;   // protocol upgrades pass through untouched
+  if (res.status === 101 || (res as unknown as { webSocket?: unknown }).webSocket) {
+    return res; // protocol upgrades pass through untouched
+  }
+
   const headers = new Headers(res.headers);
-  for (const [k, v] of Object.entries(SECURITY_HEADERS)) headers.set(k, v);
+  for (const [key, value] of Object.entries(SECURITY_HEADERS)) {
+    headers.set(key, value);
+  }
+
   // Enforce clickjacking protection independently of the broader report-only CSP.
   headers.set("Content-Security-Policy", "frame-ancestors 'none'");
-  headers.set(ENFORCE_CSP ? "Content-Security-Policy" : "Content-Security-Policy-Report-Only", CSP);
-  headers.delete("X-Powered-By"); headers.delete("Server");
-  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+  headers.set(
+    ENFORCE_CSP ? "Content-Security-Policy" : "Content-Security-Policy-Report-Only",
+    CSP,
+  );
+  headers.delete("X-Powered-By");
+  headers.delete("Server");
+
+  return new Response(res.body, {
+    status: res.status,
+    statusText: res.statusText,
+    headers,
+  });
 }
