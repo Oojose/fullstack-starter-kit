@@ -1,7 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.0";
 import { handleWebhook } from "../_shared/escrowpayWebhook.ts";
 
-const alertOperators = async (db: ReturnType<typeof createClient>, eventId: string, alertType: string) => {
+const alertOperators = async (db: ReturnType<typeof createClient<any>>, eventId: string, alertType: string) => {
   const { error } = await db.from("marketplace_provider_webhook_alerts").insert({ webhook_event_id: eventId, alert_type: alertType });
   if (error?.code === "23505") return;
   if (error) { console.error("escrowpay webhook: operator alert could not be recorded"); return; }
