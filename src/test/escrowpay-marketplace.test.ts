@@ -60,6 +60,9 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(scheduler).toContain('eq("status", "DELIVERED_PENDING_REVIEW")');
     expect(scheduler).toContain("marketplace_provider_webhook_events");
     expect(scheduler).toContain("marketplace_provider_operations");
+    expect(scheduler).toContain("stuckPaymentsChecked");
+    expect(scheduler).toContain("stuckOperationsChecked");
+    expect(scheduler).toContain("reconciliation_runs");
     expect(scheduler).toContain("baseline_released_minor");
     expect(scheduler).toContain("baseline_refunded_minor");
   });
