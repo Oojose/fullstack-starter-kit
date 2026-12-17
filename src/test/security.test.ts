@@ -13,7 +13,10 @@ describe("security headers", () => {
   it("removes server-identifying headers", () => { expect(res.headers.get("x-powered-by")).toBeNull(); expect(res.headers.get("server")).toBeNull(); });
   it("sends the CSP in report-only mode until it has been observed against the running app", () => {
     expect(ENFORCE_CSP).toBe(false);
-    expect(res.headers.get("Content-Security-Policy-Report-Only")).toBe(CSP); expect(res.headers.get("Content-Security-Policy")).toBeNull();
+    expect(res.headers.get("Content-Security-Policy-Report-Only")).toBe(CSP);
+    expect(res.headers.get("Content-Security-Policy")).toBe("frame-ancestors 'none'");
+    expect(CSP).not.toContain("lovable.app");
+    expect(CSP).not.toContain("lovable.dev");
   });
   it("the policy closes the dangerous doors", () => {
     for (const d of ["object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-src 'none'", "upgrade-insecure-requests"]) expect(CSP).toContain(d);
