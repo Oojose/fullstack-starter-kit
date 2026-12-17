@@ -5,6 +5,7 @@ const root = "supabase/functions";
 const configLines = readFileSync("supabase/config.toml", "utf8").split(/\r?\n/);
 const sections = new Map();
 let current = null;
+
 for (const line of configLines) {
   const match = line.match(/^\[functions\.([^\]]+)\]$/);
   if (match) {
@@ -14,13 +15,27 @@ for (const line of configLines) {
     sections.get(current).push(line);
   }
 }
+
 const guarded = [
-  "getCallerId", "requireServiceRole", "requireCronSecret", "handleWebhook",
-  "verifyWebhookSignature", "verifyMetaSignature", "constantTimeEqual",
-  "hmacSha256Hex", "timingSafeEqual", "verifyTelegramSecret", "verify_cron_secret", "PAYSTACK_RETIRED_NOOP",
+  "getCallerId",
+  "requireServiceRole",
+  "requireCronSecret",
+  "handleWebhook",
+  "verifyWebhookSignature",
+  "verifyMetaSignature",
+  "constantTimeEqual",
+  "hmacSha256Hex",
+  "timingSafeEqual",
+  "verifyTelegramSecret",
+  "verify_cron_secret",
+  "PAYSTACK_RETIRED_NOOP",
 ];
 const failures = [];
-const folders = readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isDirectory() && entry.name !== "_shared" && entry.name !== "tests");
+const folders = readdirSync(root, { withFileTypes: true }).filter(
+  (entry) =>
+    entry.isDirectory() && entry.name !== "_shared" && entry.name !== "tests",
+);
+
 for (const folder of folders) {
   const slug = folder.name;
   const lines = sections.get(slug);
@@ -28,20 +43,36 @@ for (const folder of folders) {
     failures.push(slug + ": missing explicit verify_jwt configuration");
     continue;
   }
-  const setting = lines.join("\n").match(/^\s*verify_jwt\s*=\s*(true|false)\s*$/m);
+
+  const setting = lines
+    .join("\n")
+    .match(/^\s*verify_jwt\s*=\s*(true|false)\s*$/m);
   if (!setting) {
     failures.push(slug + ": verify_jwt must be explicitly true or false");
     continue;
   }
+
   if (setting[1] === "false") {
     const source = readFileSync(join(root, slug, "index.ts"), "utf8");
     if (!guarded.some((marker) => source.includes(marker))) {
-      failures.push(slug + ": verify_jwt=false but no approved caller/secret/signature guard was found");
+      failures.push(
+        slug +
+          ": verify_jwt=false but no approved caller/secret/signature guard was found",
+      );
     }
   }
 }
+
 if (failures.length) {
-  console.error("Edge Function authentication audit failed:\n" + failures.map((x) => " - " + x).join("\n"));
+  console.error(
+    "Edge Function authentication audit failed:\n" +
+      failures.map((x) => " - " + x).join("\n"),
+  );
   process.exit(1);
 }
-console.log("Edge Function authentication audit passed (" + folders.length + " functions; explicit gateway JWT policy; guarded JWT exemptions).");
+
+console.log(
+  "Edge Function authentication audit passed (" +
+    folders.length +
+    " functions; explicit gateway JWT policy; guarded JWT exemptions).",
+);
