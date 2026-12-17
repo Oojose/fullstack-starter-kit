@@ -9,6 +9,16 @@ describe("EscrowPay marketplace payment migration", () => {
   const scheduler = read("supabase/functions/release-expired-inspections/index.ts");
   const receipt = read("supabase/functions/confirm-delivery/index.ts");
 
+  it("processes signed webhooks inline and records deduplicated operator alerts", () => {
+    const receiver = read("supabase/functions/escrowpay-webhook/index.ts");
+    expect(receiver).toContain('/functions/v1/release-expired-inspections');
+    expect(receiver).toContain("await fetch(url +");
+    expect(receiver).toContain("marketplace_provider_webhook_alerts");
+    expect(scheduler).toContain("isServiceRoleBearer");
+    expect(scheduler).toContain("retry_exhausted");
+    expect(scheduler).toContain("alertOperators(db, event.id");
+  });
+
   it("pins every transaction to the test credential book and explicit manual provider controls", () => {
     expect(client).toContain('apiKey.startsWith("ep_test_sk_")');
     expect(client).toContain('"/credential-context"');
