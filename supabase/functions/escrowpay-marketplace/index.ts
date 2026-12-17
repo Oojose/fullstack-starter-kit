@@ -352,7 +352,17 @@ Deno.serve(async (req) => {
         }
         if (prior && ["processing", "under_review"].includes(prior.status)) throw new HttpError(409, "A previous release attempt is unresolved. Reconcile provider status before retrying.");
         if (amountMinor > availableMinor) throw new HttpError(400, "Release amount exceeds provider-confirmed held funds.");
-        if (prior?.status === "unknown") await db.from("marketplace_provider_operations").update({ status: "processing", updated_at: new Date().toISOString() }).eq("id", prior.id);
+        const { data: lockAcquired, error: lockError } = await db.rpc("claim_marketplace_provider_operation_lock", {
+          p_order_id: orderId, p_lock_id: idempotencyKey, p_operation: operation,
+        });
+        if (lockError || lockAcquired !== true) throw new HttpError(409, "Another funds operation is already active for this order. Reconcile it before trying again.", "order_operation_locked");
+        if (prior?.status === "unknown") {
+          const { error: priorUpdateError } = await db.from("marketplace_provider_operations").update({ status: "processing", updated_at: new Date().toISOString() }).eq("id", prior.id);
+          if (priorUpdateError) {
+            await db.rpc("release_marketplace_provider_operation_lock", { p_order_id: orderId, p_lock_id: idempotencyKey });
+            throw new HttpError(500, "Could not resume the unresolved release operation.");
+          }
+        }
         if (!prior) {
           const { error: journalError } = await db.from("marketplace_provider_operations").insert({
             order_id: orderId, payment_id: payment.id, provider_name: "escrowpay", operation,
@@ -360,12 +370,11 @@ Deno.serve(async (req) => {
             amount_minor: amountMinor, currency: "NGN", requested_by: systemRelease ? null : userId,
             response_summary: { baseline_released_minor: releasedMinor, baseline_refunded_minor: refundedMinor },
           });
-          if (journalError) throw new HttpError(409, "A concurrent release operation exists. Reconcile before retrying.");
+          if (journalError) {
+            await db.rpc("release_marketplace_provider_operation_lock", { p_order_id: orderId, p_lock_id: idempotencyKey });
+            throw new HttpError(409, "A concurrent release operation exists. Reconcile before retrying.");
+          }
         }
-        const { data: lockAcquired, error: lockError } = await db.rpc("claim_marketplace_provider_operation_lock", {
-          p_order_id: orderId, p_lock_id: idempotencyKey, p_operation: operation,
-        });
-        if (lockError || lockAcquired !== true) throw new HttpError(409, "Another funds operation is already active for this order. Reconcile it before trying again.", "order_operation_locked");
         try {
           const result = unwrapData(await ep.request<Record<string, unknown>>(
             `/transactions/${encodeURIComponent(payment.provider_transaction_id)}/releases`,
@@ -433,7 +442,17 @@ Deno.serve(async (req) => {
       }
       if (prior && ["processing", "under_review"].includes(prior.status)) throw new HttpError(409, "A previous refund attempt is unresolved. Reconcile provider status before retrying.");
       if (amountMinor > availableMinor) throw new HttpError(400, "Refund amount exceeds provider-confirmed held funds.");
-      if (prior?.status === "unknown") await db.from("marketplace_provider_operations").update({ status: "processing", updated_at: new Date().toISOString() }).eq("id", prior.id);
+      const { data: lockAcquired, error: lockError } = await db.rpc("claim_marketplace_provider_operation_lock", {
+        p_order_id: orderId, p_lock_id: idempotencyKey, p_operation: "refund",
+      });
+      if (lockError || lockAcquired !== true) throw new HttpError(409, "Another funds operation is already active for this order. Reconcile it before trying again.", "order_operation_locked");
+      if (prior?.status === "unknown") {
+        const { error: priorUpdateError } = await db.from("marketplace_provider_operations").update({ status: "processing", updated_at: new Date().toISOString() }).eq("id", prior.id);
+        if (priorUpdateError) {
+          await db.rpc("release_marketplace_provider_operation_lock", { p_order_id: orderId, p_lock_id: idempotencyKey });
+          throw new HttpError(500, "Could not resume the unresolved refund operation.");
+        }
+      }
       if (!prior) {
         const { error: journalError } = await db.from("marketplace_provider_operations").insert({
           order_id: orderId, payment_id: payment.id, provider_name: "escrowpay", operation: "refund",
@@ -441,12 +460,11 @@ Deno.serve(async (req) => {
           amount_minor: amountMinor, currency: "NGN", requested_by: systemRefund ? null : userId,
           response_summary: { baseline_released_minor: releasedMinor, baseline_refunded_minor: refundedMinor },
         });
-        if (journalError) throw new HttpError(409, "A concurrent refund operation exists. Reconcile before retrying.");
+        if (journalError) {
+          await db.rpc("release_marketplace_provider_operation_lock", { p_order_id: orderId, p_lock_id: idempotencyKey });
+          throw new HttpError(409, "A concurrent refund operation exists. Reconcile before retrying.");
+        }
       }
-      const { data: lockAcquired, error: lockError } = await db.rpc("claim_marketplace_provider_operation_lock", {
-        p_order_id: orderId, p_lock_id: idempotencyKey, p_operation: "refund",
-      });
-      if (lockError || lockAcquired !== true) throw new HttpError(409, "Another funds operation is already active for this order. Reconcile it before trying again.", "order_operation_locked");
       try {
         const result = unwrapData(await ep.request<Record<string, unknown>>(
           `/transactions/${encodeURIComponent(payment.provider_transaction_id)}/refunds`,
