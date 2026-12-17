@@ -68,7 +68,8 @@ describe("EscrowPay marketplace payment migration", () => {
     const dispute = read("supabase/functions/resolve-dispute/index.ts");
     expect(dispute).toContain("[0,100].includes(sellerPercent)");
     expect(dispute).toContain('sellerPercent === 0 ? "refund" : "admin_release"');
-    expect(dispute).toContain("Administrator two-step verification is required");
+    expect(dispute).toContain('requireMfa(req, db, adminId, "always")');
+    expect(read("supabase/functions/_shared/mfaGuard.ts")).toContain("Administrator two-step verification is required");
     expect(dispute).toContain("approved_for_provider_refund");
   });
 
@@ -81,7 +82,8 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(disputeTask).toContain("p.provider_name === \"escrowpay\"");
   });
   it("does not infer identity or bank name-match from generic verification status", () => {
-    expect(edge).toContain("identity.verified_name_match === true || identity.name_match === true");
+    expect(edge).toContain("identityNameMatches(profile.display_name, providerName)");
+    expect(edge).toContain("verification_details");
     expect(edge).toContain("const nameMatch = checked.account_name_match === true || checked.name_match === true");
     expect(edge).toContain("account_name_match: nameMatch");
     expect(edge).toContain("payout?.account_name_match === true");
