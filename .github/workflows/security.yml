@@ -37,5 +37,6 @@ jobs:
           if [ "${#files[@]}" -gt 0 ]; then
             bunx eslint "${files[@]}" --rule '@typescript-eslint/no-explicit-any: warn'
           fi
+      - run: bun run check:edge-auth
       - run: bun run test
       - run: bun run build
