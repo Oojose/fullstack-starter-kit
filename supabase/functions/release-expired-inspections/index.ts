@@ -24,19 +24,32 @@ Deno.serve(async (req: Request) => {
   if (!contextRes.ok || context.environment !== "test") return json({ error: "EscrowPay credential context is not confirmed as test" }, 503);
 
   const stats = { inboxProcessed: 0, inboxFailed: 0, dueReleases: 0, releasesLocked: 0, refundsAttempted: 0, refundsLocked: 0, failures: [] as string[] };
+  // Recover abandoned claims after a worker crash, then select only events whose retry delay has elapsed.
+  const staleBefore = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+  await db.from("marketplace_provider_webhook_events").update({
+    processing_status: "received", next_attempt_at: new Date().toISOString(),
+    last_error: "Recovered after processor lease expired.",
+  }).eq("provider_name", "escrowpay").eq("processing_status", "processing").lt("last_attempt_at", staleBefore);
+
   const { data: inbox } = await db.from("marketplace_provider_webhook_events")
-    .select("id,provider_transaction_id").eq("provider_name", "escrowpay")
-    .eq("processing_status", "received").not("provider_transaction_id", "is", null)
+    .select("id,provider_transaction_id,attempt_count").eq("provider_name", "escrowpay")
+    .eq("processing_status", "received").is("dead_lettered_at", null)
+    .or("next_attempt_at.is.null,next_attempt_at.lte." + new Date().toISOString())
     .order("received_at", { ascending: true }).limit(50);
 
   for (const event of inbox ?? []) {
+    const attempt = Number(event.attempt_count ?? 0) + 1;
+    const { data: claim, error: claimError } = await db.from("marketplace_provider_webhook_events")
+      .update({ processing_status: "processing", attempt_count: attempt, last_attempt_at: new Date().toISOString(), next_attempt_at: null, last_error: null })
+      .eq("id", event.id).eq("processing_status", "received").select("id").maybeSingle();
+    if (claimError || !claim) continue; // Another worker already claimed this event.
     try {
       const res = await fetch(base + "/transactions/" + encodeURIComponent(event.provider_transaction_id), { headers: headers(key) });
       const tx = unwrap(await res.json().catch(() => ({})));
       if (!res.ok) throw new Error("provider transaction lookup failed");
       const { data: payment } = await db.from("payments").select("id,order_id,amount,currency")
         .eq("provider_name", "escrowpay").eq("provider_transaction_id", event.provider_transaction_id).maybeSingle();
-      if (!payment) continue;
+      if (!payment) throw new Error("Payment mapping is not available yet.");
       const { data: order } = await db.from("orders").select("id,status,marketplace_resolution_status")
         .eq("id", payment.order_id).maybeSingle();
       const metadata = tx.metadata && typeof tx.metadata === "object" ? tx.metadata : {};
@@ -46,7 +59,11 @@ Deno.serve(async (req: Request) => {
       if (!order || (reference && reference !== payment.order_id) ||
           (Number.isSafeInteger(actualMinor) && actualMinor > 0 && actualMinor !== expectedMinor) ||
           String(tx.currency ?? "NGN").toUpperCase() !== String(payment.currency).toUpperCase()) {
-        await db.from("marketplace_provider_webhook_events").update({ processing_status: "failed", error_code: "transaction_mismatch", processed_at: new Date().toISOString() }).eq("id", event.id);
+        await db.from("marketplace_provider_webhook_events").update({
+          processing_status: "dead_letter", dead_lettered_at: new Date().toISOString(),
+          error_code: "transaction_mismatch", last_error: "Provider transaction did not match the recorded payment.",
+          processed_at: new Date().toISOString(),
+        }).eq("id", event.id);
         stats.inboxFailed++;
         continue;
       }
@@ -108,11 +125,25 @@ Deno.serve(async (req: Request) => {
       }
       if (fullyReleased) await db.from("orders").update({ status: "SETTLED", settled_at: new Date().toISOString(), settlement_reason: "provider_reconciled_release" }).eq("id", order.id).neq("status", "REFUNDED");
       if (fullyRefunded) await db.from("orders").update({ status: "REFUNDED", marketplace_resolution_status: "provider_refunded" }).eq("id", order.id);
-      await db.from("marketplace_provider_webhook_events").update({ processing_status: "processed", processed_at: new Date().toISOString(), error_code: hold ? "compliance_hold" : null }).eq("id", event.id);
+      const { error: processedError } = await db.from("marketplace_provider_webhook_events").update({
+        processing_status: "processed", processed_at: new Date().toISOString(),
+        error_code: hold ? "compliance_hold" : null, last_error: null, next_attempt_at: null,
+      }).eq("id", event.id);
+      if (processedError) throw new Error("Could not mark provider event processed.");
       stats.inboxProcessed++;
     } catch {
+      const exhausted = attempt >= 12;
+      const delaySeconds = Math.min(6 * 60 * 60, 60 * (2 ** Math.min(attempt - 1, 8)));
+      const nextAttempt = new Date(Date.now() + delaySeconds * 1000).toISOString();
+      await db.from("marketplace_provider_webhook_events").update({
+        processing_status: exhausted ? "dead_letter" : "received",
+        dead_lettered_at: exhausted ? new Date().toISOString() : null,
+        next_attempt_at: exhausted ? null : nextAttempt,
+        last_error: "Provider event processing failed; reconciliation retry scheduled.",
+        error_code: exhausted ? "retry_exhausted" : "processing_failed",
+      }).eq("id", event.id);
       stats.inboxFailed++;
-      stats.failures.push("A provider event remains pending reconciliation.");
+      stats.failures.push(exhausted ? "A provider event was moved to the dead-letter queue." : "A provider event remains queued for retry.");
     }
   }
 
