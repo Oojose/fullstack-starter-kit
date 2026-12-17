@@ -30,8 +30,10 @@ describe("EscrowPay onboarding and checkout security contract", () => {
 
   it("requires explicit pickup or seller-delivered fulfilment at order creation and checkout", () => {
     const createOrder = readFileSync("supabase/functions/create-order/index.ts", "utf8");
-    expect(createOrder).toContain('["pickup", "seller_delivery"].includes(fulfillmentType)');
+    expect(createOrder).toContain('fulfillmentType !== "pickup" && fulfillmentType !== "seller_delivery"');
     expect(createOrder).toContain("fulfillment_type: fulfillmentType");
+    expect(createOrder).toContain('db.rpc("rate_limit_hit"');
+    expect(createOrder).toContain('db.from("idempotency_keys")');
     expect(source).toContain('["pickup", "seller_delivery"].includes(String(order.fulfillment_type ?? ""))');
   });
 
