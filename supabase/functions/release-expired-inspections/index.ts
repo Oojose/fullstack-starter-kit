@@ -1,9 +1,22 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.0";
+import { isServiceRoleBearer } from "../_shared/requireServiceRole.ts";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 const base = "https://production-business-api.escrowpay.app/api/v1";
 const headers = (key: string) => ({ Accept: "application/json", "X-API-Key": key });
 const unwrap = (x: any) => x?.data && typeof x.data === "object" ? x.data : x;
+
+async function alertOperators(db: ReturnType<typeof createClient>, eventId: string, alertType: string) {
+  const { error } = await db.from("marketplace_provider_webhook_alerts").insert({ webhook_event_id: eventId, alert_type: alertType });
+  if (error?.code === "23505") return;
+  if (error) { console.error("escrowpay processor: operator alert could not be recorded"); return; }
+  const { data: admins } = await db.from("profiles").select("id").eq("is_platform_admin", true);
+  if (admins?.length) await db.from("notifications").insert(admins.map((admin) => ({
+    user_id: admin.id, event_type: "escrowpay_webhook_dead_letter",
+    title: "EscrowPay event requires review",
+    body: "A verified provider event could not be reconciled and has been moved to the dead-letter queue. Review provider operations before taking action.",
+  })));
+}
 
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -11,8 +24,11 @@ Deno.serve(async (req: Request) => {
   const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
   if (!url || !service) return json({ error: "Scheduler database configuration is not available" }, 503);
   const db = createClient(url, service);
+  const serviceAuthorized = isServiceRoleBearer(req, service);
   const cron = req.headers.get("x-cron-secret") ?? "";
-  const { data: cronAuthorized, error: cronError } = await db.rpc("verify_cron_secret", { p_secret: cron });
+  const { data: cronAuthorized, error: cronError } = serviceAuthorized
+    ? { data: true, error: null }
+    : await db.rpc("verify_cron_secret", { p_secret: cron });
   if (cronError || cronAuthorized !== true) return json({ error: "Forbidden" }, 403);
   const apiKey = Deno.env.get("ESCROWPAY_API_KEY") ?? "";
   const secretKey = Deno.env.get("ESCROWPAY_SECRET_KEY") ?? "";
@@ -64,6 +80,7 @@ Deno.serve(async (req: Request) => {
           error_code: "transaction_mismatch", last_error: "Provider transaction did not match the recorded payment.",
           processed_at: new Date().toISOString(),
         }).eq("id", event.id);
+        await alertOperators(db, event.id, "transaction_mismatch");
         stats.inboxFailed++;
         continue;
       }
@@ -142,6 +159,7 @@ Deno.serve(async (req: Request) => {
         last_error: "Provider event processing failed; reconciliation retry scheduled.",
         error_code: exhausted ? "retry_exhausted" : "processing_failed",
       }).eq("id", event.id);
+      if (exhausted) await alertOperators(db, event.id, "retry_exhausted");
       stats.inboxFailed++;
       stats.failures.push(exhausted ? "A provider event was moved to the dead-letter queue." : "A provider event remains queued for retry.");
     }
