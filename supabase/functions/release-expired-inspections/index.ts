@@ -102,7 +102,10 @@ Deno.serve(async (req: Request) => {
           completed_at: new Date().toISOString(), updated_at: new Date().toISOString(),
         }).eq("payment_id", payment.id).in("status", ["approved_for_provider_refund", "provider_pending"]);
       }
-      if (!hold && status === "funded") await db.from("orders").update({ status: "FUNDED" }).eq("id", order.id).in("status", ["SUBMITTED","APPROVED"]);
+      if (!hold && status === "funded") {
+        const { error: orderUpdateError } = await db.from("orders").update({ status: "FUNDED" }).eq("id", order.id).in("status", ["SUBMITTED","APPROVED"]);
+        if (orderUpdateError) throw new Error("funded order status update failed");
+      }
       if (fullyReleased) await db.from("orders").update({ status: "SETTLED", settled_at: new Date().toISOString(), settlement_reason: "provider_reconciled_release" }).eq("id", order.id).neq("status", "REFUNDED");
       if (fullyRefunded) await db.from("orders").update({ status: "REFUNDED", marketplace_resolution_status: "provider_refunded" }).eq("id", order.id);
       await db.from("marketplace_provider_webhook_events").update({ processing_status: "processed", processed_at: new Date().toISOString(), error_code: hold ? "compliance_hold" : null }).eq("id", event.id);
