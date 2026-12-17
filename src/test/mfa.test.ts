@@ -48,7 +48,8 @@ describe("wiring", () => {
     expect(providerDispute).toContain('requireMfa(req, db, adminId, "always")');
     const guard = readFileSync("supabase/functions/_shared/mfaGuard.ts", "utf8");
     expect(guard).toContain("auth.admin.mfa.listFactors");
-    expect(guard).toContain('jwtAal !== "aal2"');
+    expect(guard).toContain('jwtAal(req.headers.get("Authorization"))');
+    expect(guard).toContain("mfaDecision(");
   });
   it("withdrawals check it before anything else", () => {
     const s = read("request-withdrawal");
