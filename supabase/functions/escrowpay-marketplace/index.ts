@@ -362,6 +362,10 @@ Deno.serve(async (req) => {
           });
           if (journalError) throw new HttpError(409, "A concurrent release operation exists. Reconcile before retrying.");
         }
+        const { data: lockAcquired, error: lockError } = await db.rpc("claim_marketplace_provider_operation_lock", {
+          p_order_id: orderId, p_lock_id: idempotencyKey, p_operation: operation,
+        });
+        if (lockError || lockAcquired !== true) throw new HttpError(409, "Another funds operation is already active for this order. Reconcile it before trying again.", "order_operation_locked");
         try {
           const result = unwrapData(await ep.request<Record<string, unknown>>(
             `/transactions/${encodeURIComponent(payment.provider_transaction_id)}/releases`,
@@ -395,6 +399,8 @@ Deno.serve(async (req) => {
         } catch (e) {
           await db.from("marketplace_provider_operations").update({ status: e instanceof EscrowPayError && e.status < 500 ? "failed" : "unknown", response_summary: { outcome: "reconciliation_required" }, updated_at: new Date().toISOString() }).eq("idempotency_key", idempotencyKey);
           throw e;
+        } finally {
+          await db.rpc("release_marketplace_provider_operation_lock", { p_order_id: orderId, p_lock_id: idempotencyKey });
         }
       }
 
@@ -437,6 +443,10 @@ Deno.serve(async (req) => {
         });
         if (journalError) throw new HttpError(409, "A concurrent refund operation exists. Reconcile before retrying.");
       }
+      const { data: lockAcquired, error: lockError } = await db.rpc("claim_marketplace_provider_operation_lock", {
+        p_order_id: orderId, p_lock_id: idempotencyKey, p_operation: "refund",
+      });
+      if (lockError || lockAcquired !== true) throw new HttpError(409, "Another funds operation is already active for this order. Reconcile it before trying again.", "order_operation_locked");
       try {
         const result = unwrapData(await ep.request<Record<string, unknown>>(
           `/transactions/${encodeURIComponent(payment.provider_transaction_id)}/refunds`,
@@ -470,6 +480,8 @@ Deno.serve(async (req) => {
       } catch (e) {
         await db.from("marketplace_provider_operations").update({ status: e instanceof EscrowPayError && e.status < 500 ? "failed" : "unknown", response_summary: { outcome: "reconciliation_required" }, updated_at: new Date().toISOString() }).eq("idempotency_key", idempotencyKey);
         throw e;
+      } finally {
+        await db.rpc("release_marketplace_provider_operation_lock", { p_order_id: orderId, p_lock_id: idempotencyKey });
       }
     }
 
