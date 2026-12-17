@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 
-const source = readFileSync("supabase/functions/escrowpay-marketplace/index.ts", "utf8");
+const source = readFileSync(
+  "supabase/functions/escrowpay-marketplace/index.ts",
+  "utf8",
+);
 
 describe("EscrowPay onboarding and checkout security contract", () => {
   it("uses the authenticated Supabase email rather than a client-supplied email", () => {
@@ -19,7 +22,9 @@ describe("EscrowPay onboarding and checkout security contract", () => {
 
   it("compares provider-verified legal name with the profile name", () => {
     expect(source).toContain("verification_details");
-    expect(source).toContain("identityNameMatches(profile.display_name, providerName)");
+    expect(source).toContain(
+      "identityNameMatches(profile.display_name, providerName)",
+    );
     expect(source).toContain("verified_name_match: verifiedNameMatch");
   });
 
@@ -28,17 +33,35 @@ describe("EscrowPay onboarding and checkout security contract", () => {
   });
 
   it("rate-limits all provider-costing actions", () => {
-    for (const action of ["list_banks", "onboard_participant", "register_payout_account", "create_checkout", "reconcile"]) {
-      const start = source.indexOf(`action === "${action}"`);
-      expect(start, `missing action ${action}`).toBeGreaterThanOrEqual(0);
+    const actions = [
+      "list_banks",
+      "onboard_participant",
+      "register_payout_account",
+      "create_checkout",
+      "reconcile",
+    ];
+
+    for (const action of actions) {
+      const start = source.indexOf('action === "' + action + '"');
+      expect(start, "missing action " + action).toBeGreaterThanOrEqual(0);
       const next = source.indexOf('if (action === "', start + 1);
       const block = source.slice(start, next < 0 ? undefined : next);
-      expect(block, `${action} has no rate limit`).toContain("enforceRateLimit");
+      expect(block, action + " has no rate limit").toContain("enforceRateLimit");
     }
   });
 
   it("retains the provider's documented checkout payload fields", () => {
-    for (const field of ["amount_minor", "currency: \"NGN\"", "payer:", "beneficiary:", "payout_account_id:", "external_reference:", "metadata:"]) {
+    const fields = [
+      "amount_minor",
+      'currency: "NGN"',
+      "payer:",
+      "beneficiary:",
+      "payout_account_id:",
+      "external_reference:",
+      "metadata:",
+    ];
+
+    for (const field of fields) {
       expect(source).toContain(field);
     }
   });
