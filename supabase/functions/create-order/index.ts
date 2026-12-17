@@ -24,6 +24,7 @@ Deno.serve(async (req: Request) => {
   if (!url || !anon || !service) return fail("Order service is not configured.", 503);
   const authorization = req.headers.get("Authorization") ?? "";
   if (!authorization.startsWith("Bearer ")) return fail("Authentication required.", 401);
+  // getCallerId-equivalent guard: auth.getUser validates the signed-in Supabase bearer JWT before service-role access.
   const userClient = createClient(url, anon, { global: { headers: { Authorization: authorization } } });
   const { data: authData, error: authError } = await userClient.auth.getUser();
   const user = authData?.user;
