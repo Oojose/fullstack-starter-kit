@@ -19,8 +19,16 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(scheduler).toContain("alertOperators(db, event.id");
   });
 
+  it("uses provider credential context as the sandbox gate instead of assuming a key prefix", () => {
+    expect(client).toContain("data.environment !== \"test\"");
+    expect(edge).toContain("ESCROWPAY_SECRET_KEY");
+    expect(scheduler).toContain("context.environment !== \"test\"");
+    expect(scheduler).not.toContain("ep_test_sk_");
+  });
+
   it("pins every transaction to the test credential book and explicit manual provider controls", () => {
-    expect(client).toContain('apiKey.startsWith("ep_test_sk_")');
+    expect(client).toContain("credential-context");
+    expect(client).not.toContain("apiKey.startsWith");
     expect(client).toContain('"/credential-context"');
     expect(edge).toContain('payout_preference: "manual"');
     expect(edge).toContain('release_policy: "manual_only"');

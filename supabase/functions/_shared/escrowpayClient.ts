@@ -9,8 +9,8 @@ export type EscrowPayClient = {
 };
 
 export function createEscrowPayClient(apiKey: string, fetcher: typeof fetch = fetch): EscrowPayClient {
-  // Hard fail before any request: this integration is sandbox-only.
-  if (!apiKey.startsWith("ep_test_sk_")) throw new EscrowPayError("EscrowPay live credentials are disabled in this integration.", 403, "live_disabled");
+  // The provider credential-context endpoint is authoritative; never infer environment from a key prefix.
+  if (!apiKey.trim()) throw new EscrowPayError("EscrowPay server credentials are missing.", 503, "credentials_missing");
 
   async function rawRequest<T = Record<string, unknown>>(path: string, options: { method?: string; body?: unknown; idempotencyKey?: string } = {}): Promise<T> {
     const headers: Record<string, string> = { Accept: "application/json", "X-API-Key": apiKey };

@@ -30,14 +30,11 @@ Deno.serve(async (req: Request) => {
     ? { data: true, error: null }
     : await db.rpc("verify_cron_secret", { p_secret: cron });
   if (cronError || cronAuthorized !== true) return json({ error: "Forbidden" }, 403);
-  const apiKey = Deno.env.get("ESCROWPAY_API_KEY") ?? "";
-  const secretKey = Deno.env.get("ESCROWPAY_SECRET_KEY") ?? "";
-  const key = apiKey || secretKey;
-  const credentialType = !key ? "missing" : key.startsWith("ep_test_sk_") ? "test" : key.startsWith("ep_live_sk_") ? "live" : "unrecognized";
-  if (credentialType !== "test") return json({ error: "Sandbox provider configuration is not available", credentialType, apiKeyPresent: Boolean(apiKey), secretKeyPresent: Boolean(secretKey) }, 503);
+  const key = Deno.env.get("ESCROWPAY_SECRET_KEY") ?? Deno.env.get("ESCROWPAY_API_KEY") ?? "";
+  if (!key) return json({ error: "EscrowPay server credential is missing" }, 503);
   const contextRes = await fetch(base + "/credential-context", { headers: headers(key) });
   const context = unwrap(await contextRes.json().catch(() => ({})));
-  if (!contextRes.ok || context.environment !== "test") return json({ error: "EscrowPay credential context is not confirmed as test" }, 503);
+  if (!contextRes.ok || context.environment !== "test") return json({ error: "EscrowPay credential context is not confirmed as test; no provider operation was attempted." }, 503);
 
   const stats = { inboxProcessed: 0, inboxFailed: 0, stuckPaymentsChecked: 0, stuckPaymentsReconciled: 0, stuckOperationsChecked: 0, stuckOperationsReconciled: 0, dueReleases: 0, releasesLocked: 0, refundsAttempted: 0, refundsLocked: 0, failures: [] as string[] };
   // Recover abandoned claims after a worker crash, then select only events whose retry delay has elapsed.

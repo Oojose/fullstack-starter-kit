@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { createEscrowPayClient, EscrowPayError } from "../../supabase/functions/_shared/escrowpayClient";
 
 describe("EscrowPay sandbox client", () => {
-  it("rejects live credentials before making any request", () => {
+  it("rejects missing credentials before making any request", () => {
     const fetcher = vi.fn();
-    expect(() => createEscrowPayClient("ep_live_sk_not_for_tests", fetcher)).toThrow(EscrowPayError);
+    expect(() => createEscrowPayClient("", fetcher)).toThrow(EscrowPayError);
     expect(fetcher).not.toHaveBeenCalled();
   });
 

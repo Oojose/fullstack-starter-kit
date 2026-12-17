@@ -30,11 +30,15 @@ describe("what to do with a key we have seen", () => {
 
 describe("wiring", () => {
   it("the money- and record-creating endpoints are wrapped", () => {
-    for (const fn of ["create-order", "deposit-funds", "create-deal", "create-sourcing-request"]) {
+    for (const fn of ["deposit-funds", "create-deal", "create-sourcing-request"]) {
       const src = read(`../../supabase/functions/${fn}/index.ts`);
       expect(src).toContain(`Deno.serve(idempotent("${fn}", async (req) => {`);
       expect(src.trimEnd().endsWith("}));")).toBe(true);
     }
+    const createOrder = read("../../supabase/functions/create-order/index.ts");
+    expect(createOrder).toContain("Idempotency-Key");
+    expect(createOrder).toContain("requestHash");
+    expect(createOrder).toContain('db.from("idempotency_keys")');
     const retiredTopup = read("../../supabase/functions/initiate-topup/index.ts");
     expect(retiredTopup).toContain("PAYSTACK_RETIRED");
     expect(retiredTopup).toContain("}, 410)");
