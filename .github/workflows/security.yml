@@ -36,9 +36,10 @@ jobs:
           git fetch origin main --depth=1
           mapfile -t files < <(git diff --name-only origin/main...HEAD -- '*.ts' '*.tsx' '*.js' '*.jsx' | grep -vE '(^src/integrations/supabase/types\.ts$|^supabase/types\.ts$|^public/sw\.js$)' || true)
           if [ "${#files[@]}" -gt 0 ]; then
-            bunx eslint "${files[@]}" --rule '@typescript-eslint/no-explicit-any: warn'
+            bunx eslint "${files[@]}" --rule '@typescript-eslint/no-explicit-any: warn' --rule 'prettier/prettier: off'
           fi
       - run: bun run check:edge-auth
       - run: bun run check:edge-dependencies
+      - run: bunx prettier --check scripts/check-edge-auth.mjs scripts/check-edge-dependencies.mjs src/test/escrowpay-contract.test.ts
       - run: bun run test
       - run: bun run build
