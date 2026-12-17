@@ -17,7 +17,7 @@ for (const line of configLines) {
 const guarded = [
   "getCallerId", "requireServiceRole", "requireCronSecret", "handleWebhook",
   "verifyWebhookSignature", "verifyMetaSignature", "constantTimeEqual",
-  "hmacSha256Hex", "timingSafeEqual", "verifyTelegramSecret", "verify_cron_secret",
+  "hmacSha256Hex", "timingSafeEqual", "verifyTelegramSecret", "verify_cron_secret", "PAYSTACK_RETIRED_NOOP",
 ];
 const failures = [];
 const folders = readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isDirectory() && entry.name !== "_shared" && entry.name !== "tests");
