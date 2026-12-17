@@ -136,7 +136,7 @@ verify_jwt = true
 verify_jwt = true
 
 [functions.marketplace-payment-webhook]
-verify_jwt = true
+verify_jwt = false
 
 [functions.my-withdrawal-level]
 verify_jwt = true
