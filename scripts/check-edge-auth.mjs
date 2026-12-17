@@ -34,7 +34,7 @@ const guarded = [
 const failures = [];
 const folders = readdirSync(root, { withFileTypes: true }).filter(
   (entry) =>
-    entry.isDirectory() && entry.name !== "_shared" && entry.name !== "tests",
+    entry.isDirectory() && entry.name !== "_shared" && entry.name !== "tests" && entry.name !== "node_modules",
 );
 
 for (const folder of folders) {
