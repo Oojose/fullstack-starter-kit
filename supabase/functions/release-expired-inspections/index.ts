@@ -39,7 +39,7 @@ Deno.serve(async (req: Request) => {
   const context = unwrap(await contextRes.json().catch(() => ({})));
   if (!contextRes.ok || context.environment !== "test") return json({ error: "EscrowPay credential context is not confirmed as test" }, 503);
 
-  const stats = { inboxProcessed: 0, inboxFailed: 0, dueReleases: 0, releasesLocked: 0, refundsAttempted: 0, refundsLocked: 0, failures: [] as string[] };
+  const stats = { inboxProcessed: 0, inboxFailed: 0, stuckPaymentsChecked: 0, stuckPaymentsReconciled: 0, stuckOperationsChecked: 0, stuckOperationsReconciled: 0, dueReleases: 0, releasesLocked: 0, refundsAttempted: 0, refundsLocked: 0, failures: [] as string[] };
   // Recover abandoned claims after a worker crash, then select only events whose retry delay has elapsed.
   const staleBefore = new Date(Date.now() - 10 * 60 * 1000).toISOString();
   await db.from("marketplace_provider_webhook_events").update({
@@ -162,6 +162,122 @@ Deno.serve(async (req: Request) => {
       if (exhausted) await alertOperators(db, event.id, "retry_exhausted");
       stats.inboxFailed++;
       stats.failures.push(exhausted ? "A provider event was moved to the dead-letter queue." : "A provider event remains queued for retry.");
+    }
+  }
+
+  // Scheduled backstop for payments whose webhook was delayed or lost.
+  const reconciliationCutoff = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+  const { data: stalePayments, error: stalePaymentsError } = await db.from("payments")
+    .select("id,order_id,provider_transaction_id,amount,currency,updated_at")
+    .eq("provider_name", "escrowpay").eq("provider_environment", "test")
+    .eq("status", "processing").not("provider_transaction_id", "is", null)
+    .lt("updated_at", reconciliationCutoff).order("updated_at", { ascending: true }).limit(50);
+  if (stalePaymentsError) stats.failures.push("Stuck-payment reconciliation query failed.");
+  for (const payment of stalePayments ?? []) {
+    stats.stuckPaymentsChecked++;
+    try {
+      const response = await fetch(base + "/transactions/" + encodeURIComponent(payment.provider_transaction_id), { headers: headers(key) });
+      const tx = unwrap(await response.json().catch(() => ({})));
+      if (!response.ok) throw new Error("provider lookup failed");
+      const status = String(tx.status ?? "").toLowerCase();
+      const funded = Number(tx.funded_minor ?? 0);
+      const released = Number(tx.released_minor ?? tx.released_amount_minor ?? 0);
+      const refunded = Number(tx.refunded_minor ?? tx.refunded_amount_minor ?? 0);
+      const held = Number(tx.escrow_held_minor ?? tx.available_minor ?? funded - released - refunded);
+      const expected = Math.round(Number(payment.amount) * 100);
+      const actual = Number(tx.amount_minor ?? 0);
+      const reference = String(tx.external_reference ?? tx.metadata?.tes_order_id ?? "");
+      const hold = ["under_review","compliance_hold","administrative_hold","on_hold","held"].includes(status) ||
+        tx.compliance_hold === true || tx.administrative_hold === true || tx.hold_active === true;
+      if (![funded,released,refunded,held].every(Number.isSafeInteger) || funded < 0 || released < 0 || refunded < 0 || held < 0 ||
+          released + refunded + held > funded || !Number.isSafeInteger(actual) || actual !== expected ||
+          String(tx.currency ?? "NGN").toUpperCase() !== String(payment.currency).toUpperCase() ||
+          (reference && reference !== payment.order_id)) {
+        await db.from("reconciliation_runs").insert({
+          currency: payment.currency, severity: "critical", held_minor: Number.isSafeInteger(held) ? held : 0,
+          provider_minor: Number.isSafeInteger(funded) ? funded : 0,
+          drift_minor: Number.isSafeInteger(actual) ? expected - actual : expected,
+          snapshot: { payment_id: payment.id, order_id: payment.order_id, provider_transaction_id: payment.provider_transaction_id, provider_status: status },
+          findings: ["Stuck payment does not match provider amount, currency, reference or balance invariants."],
+        });
+        stats.failures.push("A stuck payment has a provider mismatch and requires operator review.");
+        continue;
+      }
+      await db.from("payments").update({
+        provider_last_status: status, provider_funded_amount: funded / 100,
+        provider_released_amount: released / 100, provider_refunded_amount: refunded / 100,
+        provider_funded_at: funded > 0 ? (tx.funded_at ?? new Date().toISOString()) : null,
+        provider_released_at: released > 0 ? (tx.released_at ?? new Date().toISOString()) : null,
+        provider_refunded_at: refunded > 0 ? (tx.refunded_at ?? new Date().toISOString()) : null,
+        provider_settlement_status: hold ? "pending" : released >= funded - refunded && funded > 0 ? "settled" : "pending",
+        refund_status: refunded >= funded - released && funded > 0 ? "succeeded" : refunded > 0 ? "processing" : "not_requested",
+        provider_metadata: { last_reconciled_at: new Date().toISOString(), compliance_hold: hold, held_minor: held },
+        ...(released >= funded - refunded && funded > 0 ? { status: "settled", settled_at: new Date().toISOString() } :
+          refunded >= funded - released && funded > 0 ? { status: "refunded" } : {}),
+      }).eq("id", payment.id);
+      if (!hold && status === "funded") {
+        await db.from("orders").update({ status: "FUNDED" }).eq("id", payment.order_id).in("status", ["SUBMITTED","APPROVED"]);
+      }
+      if (released >= funded - refunded && funded > 0) {
+        await db.from("orders").update({ status: "SETTLED", settled_at: new Date().toISOString(), settlement_reason: "scheduled_provider_reconciliation" }).eq("id", payment.order_id).neq("status", "REFUNDED");
+      }
+      if (refunded >= funded - released && funded > 0) {
+        await db.from("orders").update({ status: "REFUNDED", marketplace_resolution_status: "provider_refunded" }).eq("id", payment.order_id);
+      }
+      await db.from("reconciliation_runs").insert({
+        currency: payment.currency, severity: hold ? "warning" : "info", held_minor: held, provider_minor: funded,
+        drift_minor: 0,
+        snapshot: { payment_id: payment.id, order_id: payment.order_id, provider_transaction_id: payment.provider_transaction_id, provider_status: status, released_minor: released, refunded_minor: refunded },
+        findings: hold ? ["Provider compliance or administrative hold is active; no funds operation is permitted."] : [],
+      });
+      stats.stuckPaymentsReconciled++;
+    } catch {
+      stats.failures.push("A stuck payment could not be reconciled; it remains queued for the next scheduled pass.");
+    }
+  }
+
+  // Resolve stale operation journals from provider-confirmed cumulative balances. Unknown outcomes stay locked.
+  const { data: staleOperations, error: staleOperationsError } = await db.from("marketplace_provider_operations")
+    .select("id,order_id,payment_id,operation,idempotency_key,status,amount_minor,response_summary")
+    .eq("provider_name", "escrowpay").in("status", ["processing","unknown","under_review"])
+    .lt("updated_at", reconciliationCutoff).order("updated_at", { ascending: true }).limit(50);
+  if (staleOperationsError) stats.failures.push("Stuck-operation reconciliation query failed.");
+  for (const operation of staleOperations ?? []) {
+    stats.stuckOperationsChecked++;
+    try {
+      const { data: payment } = await db.from("payments").select("provider_transaction_id").eq("id", operation.payment_id).maybeSingle();
+      if (!payment?.provider_transaction_id) throw new Error("payment mapping unavailable");
+      const response = await fetch(base + "/transactions/" + encodeURIComponent(payment.provider_transaction_id), { headers: headers(key) });
+      const tx = unwrap(await response.json().catch(() => ({})));
+      if (!response.ok) throw new Error("provider lookup failed");
+      const released = Number(tx.released_minor ?? tx.released_amount_minor ?? 0);
+      const refunded = Number(tx.refunded_minor ?? tx.refunded_amount_minor ?? 0);
+      const baseline = operation.response_summary && typeof operation.response_summary === "object" ? operation.response_summary : {};
+      const baselineReleased = Number(baseline.baseline_released_minor ?? 0);
+      const baselineRefunded = Number(baseline.baseline_refunded_minor ?? 0);
+      const amount = Number(operation.amount_minor ?? 0);
+      const completed = ["release","partial_release"].includes(operation.operation)
+        ? Number.isSafeInteger(released) && released >= baselineReleased + amount
+        : operation.operation === "refund" && Number.isSafeInteger(refunded) && refunded >= baselineRefunded + amount;
+      const status = String(tx.status ?? "").toLowerCase();
+      const hold = ["under_review","compliance_hold","administrative_hold","on_hold","held"].includes(status) ||
+        tx.compliance_hold === true || tx.administrative_hold === true || tx.hold_active === true;
+      const nextStatus = completed ? "succeeded" : hold ? "under_review" : "unknown";
+      const { error: operationUpdateError } = await db.from("marketplace_provider_operations").update({
+        status: nextStatus,
+        response_summary: { ...baseline, reconciled_released_minor: released, reconciled_refunded_minor: refunded, provider_status: status, reconciliation_checked_at: new Date().toISOString() },
+        ...(completed ? { completed_at: new Date().toISOString() } : {}),
+        updated_at: new Date().toISOString(),
+      }).eq("id", operation.id);
+      if (operationUpdateError) throw new Error("operation update failed");
+      if (completed) {
+        await db.rpc("release_marketplace_provider_operation_lock", { p_order_id: operation.order_id, p_lock_id: operation.idempotency_key });
+        stats.stuckOperationsReconciled++;
+      } else {
+        stats.failures.push(hold ? "A stuck provider operation remains under compliance hold." : "A stuck provider operation remains unknown and locked pending operator review.");
+      }
+    } catch {
+      stats.failures.push("A stuck provider operation could not be reconciled; it remains locked.");
     }
   }
 
