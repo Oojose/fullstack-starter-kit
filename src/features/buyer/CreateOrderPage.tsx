@@ -107,7 +107,7 @@ export function CreateOrderPage() {
         </div>
 
         <Button className="w-full justify-center" loading={submit.isPending} onClick={() => { if (!sellerId) return pushToast("error", "Choose a seller."); if (cleanFreeText(item).length < 2) return pushToast("error", "Say what you need."); if (!category) return pushToast("error", "Choose a category, or “Something else”."); if (!(qty > 0) || !(unitPrice > 0)) return pushToast("error", "Enter a quantity and a unit price."); if (!fulfillmentType) return pushToast("error", "Choose pickup or seller delivery."); if (!acceptedMarketplaceTerms) return pushToast("error", "Please confirm that you have reviewed and accepted the marketplace terms."); submit.mutate(); }}>Review &amp; submit order</Button>
-        <p className="text-[12px] text-body">The seller must accept the exact order terms before EscrowPay bank-transfer checkout becomes available. Transport is optional, but a separate EscrowPay delivery transaction is required before any transporter can be paid.</p>
+        <p className="text-[12px] text-body">The seller must accept the exact order terms before payment becomes available. Any delivery fee is handled separately through the payment option shown in the order.</p>
       </Card>
     </div>
   );
