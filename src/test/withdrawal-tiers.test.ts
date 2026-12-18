@@ -62,8 +62,7 @@ describe("limits", () => {
   });
 });
 
-describe("wired into the withdrawal", () => {
-  const fn = readFileSync("supabase/functions/request-withdrawal/index.ts", "utf8");
+describe("read-only withdrawal tier endpoint", () => {
   it("keeps the read-only withdrawal level endpoint on the shared calculation", () => {
     const endpoint = readFileSync("supabase/functions/my-withdrawal-level/index.ts", "utf8");
     expect(endpoint).toContain("loadWithdrawalLevel(");
