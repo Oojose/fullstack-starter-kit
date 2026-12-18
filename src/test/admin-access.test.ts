@@ -9,6 +9,8 @@ const staffSql = readFixture("../../supabase/migrations/0044_staff_permissions_a
 const mfaSql = readFixture("../../supabase/migrations/20261106130000_admin_actions_need_second_step.sql");
 const workspace = readFixture("../features/admin/workspace.tsx");
 const routes = readFixture("../app/routes.tsx");
+const shell = readFixture("../app/AppShell.tsx");
+const roleContext = readFixture("../app/RoleContext.tsx");
 
 describe("back-office access boundaries", () => {
   it("only grants the route to a platform administrator or an active staff member", () => {
@@ -47,6 +49,19 @@ describe("back-office access boundaries", () => {
     expect(layout).not.toContain('"/admin/disputes": ["dispute_mediator"');
     expect(routes).toContain("AdminDepositReviewPage");
     expect(workspace).toContain("moneyRepository.heldDeposits");
+  });
+
+  it("scopes admin indicators and access results to the authenticated account", () => {
+    expect(shell).toContain('queryKey: ["is-admin", userId]');
+    expect(gate).toContain('queryKey: ["admin-access", userId]');
+    expect(layout).toContain('queryKey: ["admin-access", userId]');
+    expect(gate).toContain("enabled: Boolean(role && userId)");
+  });
+
+  it("clears cached account data and resets the active role on auth identity changes", () => {
+    expect(roleContext).toContain("onAuthStateChange((event, session)");
+    expect(roleContext).toMatch(/loadSequence\\.current \\+= 1;[\\s\\S]*?setRoleState\\(null\\);[\\s\\S]*?setRoles\\(\\[\\]\\);[\\s\\S]*?qc\\.cancelQueries\\(\\)\\.finally\\(\\(\\) => qc\\.clear\\(\\)\\)/);
+    expect(roleContext).toContain('setUserId(session?.user?.id ?? null)');
   });
 
 });
