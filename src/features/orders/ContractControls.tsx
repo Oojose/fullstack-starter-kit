@@ -28,7 +28,7 @@ export function ContractClause({ order }: { order: Order }) {
   );
 }
 
-/** Before funding only: each side opts in. The 24-hour hold applies ONLY if both agree — silence is never agreement. */
+/** Before payment only: each side opts in. The provider-managed 24-hour hold applies ONLY if both agree — silence is never agreement. */
 export function InspectionAgreementCard({ order, role }: { order: Order; role: "buyer" | "seller" }) {
   const refresh = useRefresh(order.id);
   const mine = role === "buyer" ? order.inspectionBuyerAgreedAt : order.inspectionSellerAgreedAt;
@@ -43,7 +43,7 @@ export function InspectionAgreementCard({ order, role }: { order: Order; role: "
   return (
     <Card className="space-y-3">
       <div className="flex items-start justify-between gap-2">
-        <div><h2>Settlement terms</h2><p className="text-[12.5px] text-body">Choose before the deposit is made — the contract locks once the order is funded.</p></div>
+        <div><h2>Settlement terms</h2><p className="text-[12.5px] text-body">Choose before payment is made — the terms lock once the provider confirms payment.</p></div>
         <StatusBadge tone={active ? "success" : "info"}>{active ? "24h inspection ON" : "Immediate settlement"}</StatusBadge>
       </div>
       <p className="text-[13px]"><b>{c.title}.</b> <span className="text-body">{c.body}</span></p>
@@ -54,7 +54,7 @@ export function InspectionAgreementCard({ order, role }: { order: Order; role: "
       {mine
         ? <Button variant="secondary" loading={agree.isPending} onClick={() => agree.mutate(false)}>Withdraw my agreement</Button>
         : <Button variant="secondary" loading={agree.isPending} onClick={() => agree.mutate(true)}>Agree to a 24-hour inspection period</Button>}
-      {mine && !theirs && <p className="text-[12.5px] text-body">Waiting for the {role === "buyer" ? "seller" : "buyer"}. Until they agree, funds release as soon as the buyer confirms receipt.</p>}
+      {mine && !theirs && <p className="text-[12.5px] text-body">Waiting for the {role === "buyer" ? "seller" : "buyer"}. Until they agree, the payment provider releases the order payment as soon as the buyer confirms receipt.</p>}
     </Card>
   );
 }
@@ -69,7 +69,7 @@ export function FeeShareControl({ order }: { order: Order; role: "buyer" | "sell
   return (
     <Card className="space-y-2">
       <h2>Delivery fee payment unavailable</h2>
-      <p className="text-[13px] text-body">TES has retired wallet-based delivery-fee collection. This order needs a separate EscrowPay delivery transaction before delivery can proceed. Do not transfer money to an old TES virtual account or pay off-platform.</p>
+      <p className="text-[13px] text-body">Delivery-fee payment is not available for this order yet. Do not send a separate transfer to the seller or transporter. Continue only when an in-app payment option is shown here.</p>
     </Card>
   );
 }
