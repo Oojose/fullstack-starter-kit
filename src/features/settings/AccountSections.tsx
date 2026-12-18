@@ -62,7 +62,7 @@ export function ProfileSection() {
     <Card className="space-y-4">
       <h2>Profile</h2>
       <div className="grid gap-3 sm:grid-cols-2">
-        <div><label htmlFor="pf-name" className="mb-1 block text-[13px] font-medium">Name</label><input id="pf-name" className={input} value={draft.name ?? data.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></div>
+        <div><label htmlFor="pf-name" className="mb-1 block text-[13px] font-medium">Name</label><input id="pf-name" className={input} value={draft.name ?? data.name} readOnly={data.identityNameLocked} aria-describedby={data.identityNameLocked ? "pf-name-verified" : undefined} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />{data.identityNameLocked && <p id="pf-name-verified" className="mt-1 text-[12px] text-body">Provider-verified name. It is locked to protect your identity.</p>}</div>
         <div><label htmlFor="pf-email" className="mb-1 block text-[13px] font-medium">Email</label><input id="pf-email" className={`${input} bg-canvas`} value={data.email ?? "—"} readOnly /></div>
         <div><label htmlFor="pf-phone" className="mb-1 block text-[13px] font-medium">Phone</label><input id="pf-phone" className={input} inputMode="tel" placeholder="+234…" value={draft.phone ?? data.phone ?? ""} onChange={(e) => setDraft({ ...draft, phone: e.target.value })} /></div>
         <UsernameField current={data.username} />

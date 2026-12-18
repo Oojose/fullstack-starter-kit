@@ -3,7 +3,7 @@ import { RepositoryError, notConfiguredError } from "./errors";
 import type { AccountRequestRec } from "@/types/records";
 import type { Role } from "@/types/domain";
 
-export interface MyAccount { id: string; name: string; email: string | null; phone: string | null; country: string | null; role: Role; verification: string; username: string | null }
+export interface MyAccount { id: string; name: string; email: string | null; phone: string | null; country: string | null; role: Role; verification: string; username: string | null; identityNameLocked: boolean }
 export type { AccountRequestRec };
 import { usernameProblem } from "@/app/auth/identifier";
 import { passwordProblem, MIN_PASSWORD_LENGTH } from "@/lib/passwordPolicy";
@@ -19,10 +19,11 @@ export const accountRepository = {
     if (error) throw new RepositoryError(error.message, "network");
     // Contact details are not readable from the table (other parties on an order must never see them): the owner reads their own through my_contact().
     // Until the hardening migration is applied the direct read still works; afterwards only my_contact() does.
-    const [{ data: contact, error: contactErr }, { data: authUser }] = await Promise.all([client().rpc("my_contact"), client().auth.getUser()]);
+    const [{ data: contact, error: contactErr }, { data: authUser }, { data: identityNameLocked, error: identityLockError }] = await Promise.all([client().rpc("my_contact"), client().auth.getUser(), client().rpc("my_escrowpay_identity_name_locked")]);
+    if (identityLockError) throw new RepositoryError(identityLockError.message, "network");
     let c = Array.isArray(contact) ? contact[0] : contact;
     if (contactErr) c = (await client().from("profiles").select("email, phone").eq("id", id).maybeSingle()).data;   // function not deployed yet: read the own row directly so a save can never blank the phone
-    return { id: data.id, name: data.display_name, email: c?.email ?? authUser.user?.email ?? null, phone: c?.phone ?? null, country: data.country, role: data.role, verification: data.verification_status, username: data.username ?? null };
+    return { id: data.id, name: data.display_name, email: c?.email ?? authUser.user?.email ?? null, phone: c?.phone ?? null, country: data.country, role: data.role, verification: data.verification_status, username: data.username ?? null, identityNameLocked: identityNameLocked === true };
   },
   async update(patch: { name?: string; phone?: string | null; country?: string | null }): Promise<void> {
     if (patch.name !== undefined && patch.name.trim().length < 2) throw new RepositoryError("Enter your name (at least 2 characters).", "validation");
