@@ -292,7 +292,7 @@ export function OrderDetailPage() {
       {role === "agent" && data.agentId === userId && ["IN_FULFILLMENT", "SHIPPED"].includes(data.status) && <CheckInControl orderId={data.id} />}
 
       {data.status === "DELIVERED_PENDING_REVIEW" && data.receiptConfirmedAt && data.inspectionEndsAt && inspectionActive(data) && <InspectionBanner endsAt={data.inspectionEndsAt} role={role} onExpired={() => qc.invalidateQueries({ queryKey: ["order", orderId] })} />}
-      {data.status === "DELIVERED_PENDING_REVIEW" && !data.receiptConfirmedAt && role !== "buyer" && <p role="status" className="rounded-control bg-canvas px-3 py-2 text-[13px] text-body">Delivered — waiting for the buyer to confirm receipt. The payment provider will not release the seller payment until they do.</p>}
+      {data.status === "DELIVERED_PENDING_REVIEW" && !data.receiptConfirmedAt && role !== "buyer" && <p role="status" className="rounded-control bg-canvas px-3 py-2 text-[13px] text-body">Delivered — waiting for the buyer to confirm receipt. In live mode, the payment provider will not release the seller payment until they do.</p>}
       {data.status === "SETTLED" && data.settlementReason && (
         <p className="rounded-control bg-success-subtle px-3 py-2 text-[13px] text-body">Payment release recorded — {SETTLEMENT_TEXT[data.settlementReason] ?? "the provider recorded release under the agreed terms."}</p>
       )}
