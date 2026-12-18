@@ -48,7 +48,7 @@ export function AppShell() {
 
   const { data: notifications } = useQuery({ queryKey: ["notifications"], queryFn: () => notificationsRepository.list(), enabled: Boolean(role) });
   useRealtimeNotifications();
-  const { data: isAdmin } = useQuery({ queryKey: ["is-admin"], queryFn: () => adminRepository.isAdmin(), enabled: Boolean(role) });
+  const { data: isAdmin } = useQuery({ queryKey: ["is-admin", userId], queryFn: () => adminRepository.isAdmin(), enabled: Boolean(role && userId) });
   const unread = (notifications ?? []).filter((n) => !n.readAt).length;
   useEffect(() => { messagesRepository.markDelivered().catch(() => { /* ticks are a courtesy */ }); }, [unread]);   // this app has received what was sent to me: the sender gets a second tick
 
