@@ -140,7 +140,7 @@ export function SignUpPage() {
         <div>
           <label className="flex items-start gap-2.5 text-[13px] leading-relaxed text-ink">
             <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-[var(--color-primary)]" checked={agreed} onChange={(e) => { setAgreed(e.target.checked); setErrors((x) => ({ ...x, agree: undefined })); }} aria-invalid={Boolean(errors.agree)} aria-describedby={errors.agree ? "agree-err" : undefined} />
-            <span>I agree to the <a href="/terms" target="_blank" rel="noopener" className="font-medium text-primary hover:underline">Terms<span className="sr-only"> (opens in a new tab)</span></a> and <a href="/privacy" target="_blank" rel="noopener" className="font-medium text-primary hover:underline">Privacy policy<span className="sr-only"> (opens in a new tab)</span></a>. I understand that TES holds funds in escrow, <b>does not issue refunds</b>, and only considers messages and files kept inside TES.</span>
+            <span>I agree to the <a href="/terms" target="_blank" rel="noopener" className="font-medium text-primary hover:underline">Terms<span className="sr-only"> (opens in a new tab)</span></a> and <a href="/privacy" target="_blank" rel="noopener" className="font-medium text-primary hover:underline">Privacy policy<span className="sr-only"> (opens in a new tab)</span></a>. I understand that TES does not hold customer funds; the payment provider shown on an order handles any supported payment or escrow arrangement under its own terms. TES records the order and dispute outcome, and considers only evidence kept inside TES.</span>
           </label>
           {errors.agree && <p id="agree-err" role="alert" className="mt-1.5 text-[12.5px] text-danger">{errors.agree}</p>}
         </div>
