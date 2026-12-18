@@ -19,14 +19,7 @@ const digest = async (value: string) => {
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
 };
-const normalizeIdentityName = (value: unknown) => String(value ?? "")
-  .normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase()
-  .replace(/[^a-z0-9]+/g, " ").trim().split(/\\s+/).filter(Boolean).sort().join(" ");
-const identityNameMatches = (profileName: unknown, verifiedName: unknown) => {
-  const profile = normalizeIdentityName(profileName);
-  const verified = normalizeIdentityName(verifiedName);
-  return Boolean(profile && verified && profile === verified);
-};
+import { identityNameMatches } from "../_shared/identityName.ts";
 const minor = (value: unknown) => {
   const n = Number(value);
   const result = Math.round(n * 100);
