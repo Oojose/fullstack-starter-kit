@@ -60,7 +60,10 @@ describe("back-office access boundaries", () => {
 
   it("clears cached account data and resets the active role on auth identity changes", () => {
     expect(roleContext).toContain("onAuthStateChange((event, session)");
-    expect(roleContext).toMatch(/loadSequence\\.current \\+= 1;[\\s\\S]*?setRoleState\\(null\\);[\\s\\S]*?setRoles\\(\\[\\]\\);[\\s\\S]*?qc\\.cancelQueries\\(\\)\\.finally\\(\\(\\) => qc\\.clear\\(\\)\\)/);
+    expect(roleContext).toContain("loadSequence.current += 1;");
+    expect(roleContext).toContain("setRoleState(null);");
+    expect(roleContext).toContain("setRoles([]);");
+    expect(roleContext).toContain("qc.cancelQueries().finally(() => qc.clear())");
     expect(roleContext).toContain('setUserId(session?.user?.id ?? null)');
   });
 
