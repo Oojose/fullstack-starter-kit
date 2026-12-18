@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate } from "@/lib/router-compat";
-import { ShoppingCart, Store, Handshake, ShoppingBasket, ArrowLeft, MailCheck } from "lucide-react";
+import { ShoppingCart, Store, Handshake, ShoppingBasket, ArrowLeft, MailCheck, Info } from "lucide-react";
 import { clsx } from "clsx";
 import { supabase } from "@/lib/supabase";
 import { useRole } from "@/app/RoleContext";
@@ -15,11 +15,20 @@ import { Field, PasswordInput, StrengthMeter, TextInput, isEmail } from "./field
 import { normalizeUsername, usernameProblem } from "./identifier";
 
 const ROLES: { role: Role; label: string; text: string; icon: typeof ShoppingCart }[] = [
-  { role: "buyer", label: "Buyer", text: "Order goods with protected payment.", icon: ShoppingCart },
-  { role: "seller", label: "Seller", text: "Receive orders and get paid securely.", icon: Store },
-  { role: "agent", label: "Transporter", text: "Deliver orders and earn delivery fees.", icon: Handshake },
+  { role: "buyer", label: "Buyer", text: "Place orders and follow payment status.", icon: ShoppingCart },
+  { role: "seller", label: "Seller", text: "Receive orders and track payment status.", icon: Store },
+  { role: "agent", label: "Transporter", text: "Accept delivery work and track each job.", icon: Handshake },
   { role: "sourcer", label: "Sourcer", text: "Find goods on behalf of buyers.", icon: ShoppingBasket },
 ];
+
+function PaymentStatusNotice() {
+  return (
+    <div role="note" className="flex items-start gap-2 rounded-control border border-warning/20 bg-warning-subtle px-3 py-2.5 text-[12.5px] leading-relaxed text-body">
+      <Info className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
+      <span><b className="font-semibold text-ink">Payment status:</b> Live payments are not available yet. Test checkout does not collect real money.</span>
+    </div>
+  );
+}
 
 /**
  * Production flow: choose how you'll use TES -> your details -> confirm your email address.
@@ -101,7 +110,9 @@ export function SignUpPage() {
 
   if (step === "type") return (
     <AuthLayout title="Create your account" subtitle="How will you use TES?">
-      <div className="space-y-3" role="radiogroup" aria-label="Account type">
+      <div className="space-y-4">
+        <PaymentStatusNotice />
+        <div className="space-y-3" role="radiogroup" aria-label="Account type">
         {ROLES.map((r) => (
           <button key={r.role} type="button" role="radio" aria-checked={role === r.role} onClick={() => setRole(r.role)}
             className={clsx("flex w-full items-center gap-3.5 rounded-card border p-3.5 text-left transition-colors duration-local", role === r.role ? "border-primary bg-primary-subtle" : "border-border hover:bg-canvas")}>
@@ -109,6 +120,7 @@ export function SignUpPage() {
             <span><span className="block text-[14px] font-semibold text-ink">{r.label}</span><span className="block text-[13px] text-body">{r.text}</span></span>
           </button>
         ))}
+        </div>
       </div>
       <Button className="mt-6 w-full justify-center" onClick={() => setStep("details")}>Continue</Button>
       <p className="mt-5 text-center text-[13px] text-body">Already have an account? <Link to="/sign-in" className="font-medium text-primary hover:underline">Sign in</Link></p>
@@ -119,6 +131,7 @@ export function SignUpPage() {
     <AuthLayout title="Your details" subtitle={`Creating a ${ROLES.find((r) => r.role === role)?.label} account.`}>
       <form onSubmit={submit} className="space-y-5" noValidate>
         <button type="button" onClick={() => setStep("type")} className="inline-flex items-center gap-1.5 text-[13px] font-medium text-primary hover:underline"><ArrowLeft className="h-3.5 w-3.5" aria-hidden />Change account type</button>
+        <PaymentStatusNotice />
         {errors.form && <p role="alert" className="rounded-control bg-danger-subtle px-3 py-2 text-[13px] text-danger">{errors.form}</p>}
         <Field label="Name or business name" error={errors.name} hint="Use your legal name — it must match your bank account to withdraw.">{(p) => <TextInput {...p} name="name" autoComplete="name" autoFocus required value={displayName} onChange={(e) => setDisplayName(e.target.value)} />}</Field>
         <Field label="Email" error={errors.email} hint="Use an email address you can open. We'll send a confirmation link.">{(p) => <TextInput {...p} type="email" name="email" autoComplete="email" inputMode="email" required value={email} onChange={(e) => setEmail(e.target.value)} />}</Field>
