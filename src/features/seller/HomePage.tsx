@@ -5,7 +5,6 @@ import { Card } from "@/components/ui/Card";
 import { ServiceChargeNotice } from "@/components/ui/ServiceChargeNotice";
 import { SkeletonCards } from "@/components/ui/Skeleton";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { Button } from "@/components/ui/Button";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { ordersRepository } from "@/lib/repositories";
 import { broadcastsRepository } from "@/lib/repositories/broadcasts";
@@ -57,10 +56,7 @@ export function SellerHomePage() {
               <li key={r.id}>
                 <Card className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0"><p className="truncate text-[13.5px] font-medium">{r.itemSummary}</p><p className="text-[12.5px] text-body">{r.buyerName} · {money(r.total, r.currency)}</p></div>
-                  <div className="flex gap-2">
-                    <Link to="/seller/orders?tab=requests"><Button variant="secondary">Review or decline</Button></Link>
-                    <Link to="/seller/orders?tab=requests"><Button>Review and accept</Button></Link>
-                  </div>
+                  <Link to="/seller/orders?tab=requests" className="inline-flex min-h-11 items-center rounded-full bg-primary px-5 py-2 text-[14px] font-semibold text-primary-foreground transition-colors hover:bg-primary-hover">Review request</Link>
                 </Card>
               </li>
             ))}
