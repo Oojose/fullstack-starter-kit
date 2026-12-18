@@ -13,7 +13,7 @@ import { ErrorState } from "@/components/ui/ErrorState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ToastHost } from "@/app/ToastHost";
 import { CommandPalette } from "@/app/CommandPalette";
-import { notificationsRepository, adminRepository, profilesRepository, messagesRepository } from "@/lib/repositories";
+import { notificationsRepository, profilesRepository, messagesRepository } from "@/lib/repositories";
 import { useRealtimeNotifications } from "@/lib/realtime/hooks";
 import { routeBase } from "@/app/nav";
 import { RoleSwitcher } from "@/components/ui/RoleSwitcher";
@@ -48,7 +48,6 @@ export function AppShell() {
 
   const { data: notifications } = useQuery({ queryKey: ["notifications"], queryFn: () => notificationsRepository.list(), enabled: Boolean(role) });
   useRealtimeNotifications();
-  const { data: isAdmin } = useQuery({ queryKey: ["is-admin", userId], queryFn: () => adminRepository.isAdmin(), enabled: Boolean(role && userId) });
   const unread = (notifications ?? []).filter((n) => !n.readAt).length;
   useEffect(() => { messagesRepository.markDelivered().catch(() => { /* ticks are a courtesy */ }); }, [unread]);   // this app has received what was sent to me: the sender gets a second tick
 
@@ -136,7 +135,6 @@ export function AppShell() {
                 <p className="px-3 py-1.5 text-[12px] text-body">Signed in as <b className="text-ink">{shownName}</b> · {ROLE_LABEL[role]}</p>
                 <RoleSwitcher onDone={() => setMenuOpen(false)} />
                 <Link role="menuitem" to={`/${routeBase(role)}/settings`} className="flex min-h-10 items-center rounded-control px-3 text-[13.5px] hover:bg-canvas">Settings</Link>
-                {isAdmin && <Link role="menuitem" to="/admin" className="flex min-h-10 items-center rounded-control px-3 text-[13.5px] hover:bg-canvas">Admin console</Link>}
                 <button role="menuitem" onClick={handleSignOut} className="flex min-h-10 w-full items-center gap-2 rounded-control px-3 text-left text-[13.5px] text-danger hover:bg-danger-subtle"><LogOut className="h-4 w-4" aria-hidden />Sign out</button>
               </div>
             )}
@@ -150,7 +148,7 @@ export function AppShell() {
       <MobileTabBar tabs={tabs} unread={unread} onCreate={() => setCreateOpen(true)} />
       <CreateSheet open={createOpen} onClose={() => setCreateOpen(false)} actions={quickActions} />
 
-      <CommandPalette open={palette} onClose={() => setPalette(false)} items={navItems} extra={[...quickActions, { label: "Account setup", href: `/${routeBase(role)}/welcome` }, ...(isAdmin ? [{ label: "Admin console", href: "/admin" }] : [])]} />
+      <CommandPalette open={palette} onClose={() => setPalette(false)} items={navItems} extra={[...quickActions, { label: "Account setup", href: `/${routeBase(role)}/welcome` }]} />
       <ToastHost />
     </div>
   );
