@@ -54,7 +54,7 @@ export function InspectionAgreementCard({ order, role }: { order: Order; role: "
       {mine
         ? <Button variant="secondary" loading={agree.isPending} onClick={() => agree.mutate(false)}>Withdraw my agreement</Button>
         : <Button variant="secondary" loading={agree.isPending} onClick={() => agree.mutate(true)}>Agree to a 24-hour inspection period</Button>}
-      {mine && !theirs && <p className="text-[12.5px] text-body">Waiting for the {role === "buyer" ? "seller" : "buyer"}. Until they agree, the payment provider releases the order payment as soon as the buyer confirms receipt.</p>}
+      {mine && !theirs && <p className="text-[12.5px] text-body">Waiting for the {role === "buyer" ? "seller" : "buyer"}. Until they agree, in live mode the payment provider releases the order payment as soon as the buyer confirms receipt.</p>}
     </Card>
   );
 }
