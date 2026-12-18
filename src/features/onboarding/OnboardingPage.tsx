@@ -21,8 +21,8 @@ interface Bubble { id: number; who: "tes" | "you"; text: string }
 const ASK: Record<StepId, string> = {
   roles: "Do you also want to use TES in another way? One account can be a buyer, seller, transporter and sourcer, and you switch between them from the menu.",
   alerts: "How should we tell you when something needs you, like a new order or a payment? Quick replies matter most when the first to respond wins.",
-  payout: "Where should your earnings go? Add the bank account you want to withdraw to. TES checks it before your first withdrawal.",
-  twostep: "Want to add two-step sign-in? A code from your authenticator app protects your money even if your password leaks.",
+  payout: "Where should approved payouts go? Add the bank account you want to receive them in. The payment provider verifies the destination before a payout can be made.",
+  twostep: "Want to add two-step sign-in? A code from your authenticator app helps protect your account and sensitive actions if your password is exposed.",
 };
 const CHANNEL_NAME: Record<Exclude<AlertChoice, "push">, string> = { whatsapp: "WhatsApp", telegram: "Telegram" };
 
