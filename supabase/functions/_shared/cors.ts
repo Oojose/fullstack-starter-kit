@@ -1,17 +1,31 @@
 /**
- * CORS. Authentication here is a bearer token in the Authorization header (never a cookie), so a wildcard origin cannot be used for CSRF — but a browser
- * on any other site still shouldn't be invited to call these functions. Set the ALLOWED_ORIGIN secret to your production origin
- * (e.g. https://app.example.com) and only that origin gets a CORS grant. Unset = "*" (development and Lovable previews).
- * Provider webhooks and cron jobs are server-to-server and do not use CORS at all.
+ * Browser CORS policy. User-facing browser calls are limited to the production app origin.
+ * Set ALLOWED_ORIGIN explicitly for a separate environment; never fall back to wildcard access.
+ * EscrowPay merchant API calls are server-to-server and must not be made from the browser.
  */
+export const DEFAULT_PRODUCTION_ORIGIN = "https://fullstack-starter-kit-iwr4.vercel.app";
+
+function isAllowedOrigin(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return parsed.origin === value && (parsed.protocol === "https:" || parsed.hostname === "localhost");
+  } catch {
+    return false;
+  }
+}
+
 export function createCorsHeaders(getEnv: (key: string) => string | undefined): Record<string, string> {
-  const origin = getEnv("ALLOWED_ORIGIN")?.trim();
+  const configured = getEnv("ALLOWED_ORIGIN")?.trim();
+  const origin = configured && configured !== "*" && isAllowedOrigin(configured)
+    ? configured
+    : DEFAULT_PRODUCTION_ORIGIN;
+
   return {
-    "Access-Control-Allow-Origin": origin && origin !== "*" ? origin : "*",
+    "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, idempotency-key",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Access-Control-Max-Age": "600",
-    ...(origin && origin !== "*" ? { Vary: "Origin" } : {}),
+    Vary: "Origin",
   };
 }
 
