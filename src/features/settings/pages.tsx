@@ -3,6 +3,8 @@ import { useState } from "react";
 import { useQueryClient, useMutation, useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/Card";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
+import { ErrorState } from "@/components/ui/ErrorState";
+import { Skeleton, SkeletonRows } from "@/components/ui/Skeleton";
 import { Button } from "@/components/ui/Button";
 import { clsx } from "clsx";
 import { isCryptoEnabled, setCryptoEnabled } from "@/lib/payment-prefs";
@@ -51,7 +53,7 @@ const CHANNEL_LABEL = { whatsapp: "WhatsApp", telegram: "Telegram" } as const;
  *  webhook confirms it. */
 function ChannelsSection({ role }: { role: Role }) {
   const qc = useQueryClient();
-  const { data } = useQuery({ queryKey: ["channels"], queryFn: () => channelsRepository.list() });
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["channels"], queryFn: () => channelsRepository.list() });
 
   const connect = useMutation({
     mutationFn: (channel: "whatsapp" | "telegram") => channelsRepository.connect(channel),
@@ -68,7 +70,10 @@ function ChannelsSection({ role }: { role: Role }) {
     onError: (e: Error) => pushToast("error", e.message),
   });
 
-  const statusFor = (c: "whatsapp" | "telegram") => data?.find((d) => d.channel === c)?.status ?? "disconnected";
+  if (isLoading) return <Card className="space-y-3"><Skeleton className="h-5 w-24" /><SkeletonRows height="h-14" /></Card>;
+  if (isError) return <ErrorState message="Your connected channels couldn’t load." onRetry={() => void refetch()} />;
+  const channels = data ?? [];
+  const statusFor = (c: "whatsapp" | "telegram") => channels.find((d) => d.channel === c)?.status ?? "disconnected";
 
   return (
     <Card className="space-y-3">
@@ -104,14 +109,15 @@ function ChannelsSection({ role }: { role: Role }) {
 /** Seller: where deliveries start. Changing it affects NEW orders only (distance, fee, ETA, which agents are offered). */
 function PickupSection() {
   const qc = useQueryClient();
-  const { data, isLoading } = useQuery({ queryKey: ["seller-pickup"], queryFn: () => sellersRepository.getPickup() });
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["seller-pickup"], queryFn: () => sellersRepository.getPickup() });
   const [draft, setDraft] = useState<PickedLocation | null | undefined>(undefined); // undefined = untouched
   const save = useMutation({
     mutationFn: (p: PickedLocation) => sellersRepository.setPickup({ city: p.city, latitude: p.latitude, longitude: p.longitude }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["seller-pickup"] }); setDraft(undefined); pushToast("success", "Pickup location saved. It applies to new orders."); },
     onError: (e: Error) => pushToast("error", e.message),
   });
-  if (isLoading) return <Card><p className="text-[13.5px] text-body">Loading…</p></Card>;
+  if (isLoading) return <Card className="space-y-3"><Skeleton className="h-5 w-36" /><Skeleton className="h-11 w-full" /></Card>;
+  if (isError) return <ErrorState message="Your pickup location couldn’t load." onRetry={() => void refetch()} />;
   const saved: PickedLocation | null = data ? { city: data.city, label: data.city, latitude: data.latitude ?? undefined, longitude: data.longitude ?? undefined, precise: data.latitude != null } : null;
   const shown = draft === undefined ? saved : draft;
   const dirty = draft !== undefined && draft !== null;
@@ -129,14 +135,15 @@ function PickupSection() {
 /** Seller: what you sell. Catalogue categories plus anything in your own words; buyers' broadcasts are matched against both. */
 function CatalogueSection() {
   const qc = useQueryClient();
-  const { data, isLoading } = useQuery({ queryKey: ["seller-catalogue"], queryFn: () => sellersRepository.getCatalog() });
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["seller-catalogue"], queryFn: () => sellersRepository.getCatalog() });
   const [draft, setDraft] = useState<{ categories: string[]; offerings: string[] } | null>(null);
   const save = useMutation({
     mutationFn: (v: { categories: string[]; offerings: string[] }) => sellersRepository.saveCatalog(v),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["seller-catalogue"] }); qc.invalidateQueries({ queryKey: ["sellers"] }); setDraft(null); pushToast("success", "Saved. Buyers can now find you for these."); },
     onError: (e: Error) => pushToast("error", e.message),
   });
-  if (isLoading || !data) return <Card><p className="text-[13.5px] text-body">Loading…</p></Card>;
+  if (isLoading) return <Card className="space-y-3"><Skeleton className="h-5 w-36" /><SkeletonRows height="h-12" /></Card>;
+  if (isError || !data) return <ErrorState message="Your catalogue settings couldn’t load." onRetry={() => void refetch()} />;
   const v = draft ?? data;
   return (
     <Card className="space-y-4">
@@ -152,13 +159,14 @@ function CatalogueSection() {
 /** What this transporter does on TES. Delivery off = no job offers and not shown as a delivery option; deal broker off = can't propose deals. */
 function CapabilitiesSection() {
   const qc = useQueryClient();
-  const { data, isLoading } = useQuery({ queryKey: ["agent-capabilities"], queryFn: () => agentProfileRepository.getCapabilities() });
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["agent-capabilities"], queryFn: () => agentProfileRepository.getCapabilities() });
   const save = useMutation({
     mutationFn: (caps: ("deal_broker" | "delivery")[]) => agentProfileRepository.setCapabilities(caps),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["agent-capabilities"] }); qc.invalidateQueries({ queryKey: ["deliveryOffers"] }); pushToast("success", "Saved."); },
     onError: (e: Error) => pushToast("error", e.message),
   });
-  if (isLoading || !data) return <Card><p className="text-[13.5px] text-body">Loading…</p></Card>;
+  if (isLoading) return <Card className="space-y-3"><Skeleton className="h-5 w-36" /><SkeletonRows height="h-14" /></Card>;
+  if (isError || !data) return <ErrorState message="Your transporter capabilities couldn’t load." onRetry={() => void refetch()} />;
   const has = (c: "deal_broker" | "delivery") => data.includes(c);
   const flip = (c: "deal_broker" | "delivery") => save.mutate(has(c) ? data.filter((x) => x !== c) : [...data, c]);
   const row = (c: "deal_broker" | "delivery", title: string, text: string) => (
@@ -180,7 +188,7 @@ function CapabilitiesSection() {
 
 function DeliverySection() {
   const qc = useQueryClient();
-  const { data, isLoading } = useQuery({ queryKey: ["agent-delivery-profile"], queryFn: () => agentProfileRepository.get() });
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["agent-delivery-profile"], queryFn: () => agentProfileRepository.get() });
   const [serviceCity, setServiceCity] = useState("");
 
   const update = useMutation({
@@ -189,7 +197,8 @@ function DeliverySection() {
     onError: (e: Error) => pushToast("error", e.message),
   });
 
-  if (isLoading || !data) return <Card><p className="text-[13.5px] text-body">Loading…</p></Card>;
+  if (isLoading) return <Card className="space-y-3"><Skeleton className="h-5 w-36" /><SkeletonRows height="h-14" /></Card>;
+  if (isError || !data) return <ErrorState message="Your delivery profile couldn’t load." onRetry={() => void refetch()} />;
   const city = serviceCity || data.serviceCity || "";
 
   return (
