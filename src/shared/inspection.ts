@@ -64,8 +64,8 @@ export function withdrawInspectionAgreement(current: InspectionAgreement, by: "b
 /** The contract wording the UI must show verbatim (spec §4). */
 export function contractSettlementClause(active: boolean): { title: string; body: string } {
   return active
-    ? { title: "24-Hour Inspection Period", body: "Funds will remain reserved for 24 hours after valid receipt confirmation, unless a valid dispute/complaint is raised." }
-    : { title: "Immediate Settlement", body: "Funds will be released after valid delivery and buyer receipt confirmation." };
+    ? { title: "24-Hour Inspection Period", body: "In live mode, the payment provider holds the order payment for 24 hours after valid receipt confirmation, unless a valid dispute is raised." }
+    : { title: "Immediate Settlement", body: "In live mode, the payment provider releases the order payment after valid delivery and buyer receipt confirmation." };
 }
 
 export type ReceiptDecision = { action: "settle_now" } | { action: "start_inspection"; endsAt: Date };
