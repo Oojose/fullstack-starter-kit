@@ -126,16 +126,16 @@ export function ReceiptForm({ order, onReport, inspection }: { order: Order; onR
   const concern = receiptConcern(report, ordered);
   const confirm = useMutation({
     mutationFn: () => ordersRepository.confirmDelivery(order.id, confirmed ? undefined : report),
-    onSuccess: (r) => { refresh(); pushToast("success", r.settled ? "Receipt confirmed. Payment released to the seller." : "Receipt confirmed. Funds are held for 24 hours while you inspect."); },
+    onSuccess: (r) => { refresh(); pushToast("success", r.settled ? "Receipt confirmed. The provider release was recorded." : "Receipt confirmed. Your 24-hour inspection period has started."); },
     onError: (e: Error) => pushToast("error", e.message),
   });
   return (
     <Card className="space-y-3">
       <h2>{confirmed ? "Inspection period" : "Confirm what you received"}</h2>
       <p className="text-[13px] text-body">
-        {confirmed ? "Funds are held until the window closes. Release them now if you're satisfied, or report a problem before it ends."
-          : inspection ? "Check the goods first. Confirming starts the agreed 24-hour inspection period — funds stay held and release automatically unless you report a problem."
-            : "Check the goods first. Confirming releases payment to the seller straight away — there is no inspection period on this order."}
+        {confirmed ? "Your 24-hour inspection period is active. Confirm payment release if you're satisfied, or report a problem before it ends."
+          : inspection ? "Check the goods first. Confirming starts the agreed 24-hour inspection period. In live mode, the payment provider holds the order payment until the period ends unless you report a problem."
+            : "Check the goods first. In live mode, confirming receipt triggers the payment provider's release of the order payment; there is no inspection period on this order."}
       </p>
       {!confirmed && <>
         <div><label htmlFor="rc-qty" className="mb-1 block text-[13px] font-medium">How many arrived? (ordered {ordered})</label><input id="rc-qty" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value.replace(/[^\d.]/g, ""))} className={`${inputCls} w-32`} /></div>
@@ -145,7 +145,7 @@ export function ReceiptForm({ order, onReport, inspection }: { order: Order; onR
         {concern && <label className="flex items-start gap-2 text-[13px]"><input type="checkbox" checked={knowingly} onChange={(e) => setKnowingly(e.target.checked)} className="mt-1 h-4 w-4" />I understand, and I still want to confirm receipt and move toward releasing payment.</label>}
       </>}
       <div className="flex flex-wrap gap-2">
-        <Button loading={confirm.isPending} disabled={!confirmed && Boolean(concern) && !knowingly} onClick={() => confirm.mutate()}>{confirmed ? "Release funds now" : inspection ? "I received it — start inspection" : "I received it — release payment"}</Button>
+        <Button loading={confirm.isPending} disabled={!confirmed && Boolean(concern) && !knowingly} onClick={() => confirm.mutate()}>{confirmed ? "Confirm payment release" : inspection ? "I received it — start inspection" : "I received it — confirm payment release"}</Button>
         <Button variant="destructive" onClick={onReport}>Report a problem</Button>
       </div>
     </Card>
