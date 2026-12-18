@@ -137,7 +137,7 @@ export function OrdersListPage({ embedded = false }: { embedded?: boolean } = {}
 
 const SETTLEMENT_TEXT: Record<string, string> = {
   receipt_confirmed: "the buyer confirmed receipt.",
-  buyer_agreed: "the buyer released the funds early during inspection.",
+  buyer_agreed: "the buyer approved early payment release during inspection.",
   window_expired: "the inspection window closed with no dispute.",
   dispute_resolved: "a platform admin resolved the dispute.",
 };
@@ -180,7 +180,7 @@ function DisputeForm({ order, onDone }: { order: Order; onDone: () => void }) {
       qc.invalidateQueries({ queryKey: ["order", order.id] });
       qc.invalidateQueries({ queryKey: ["orders"] });
       qc.invalidateQueries({ queryKey: ["my-disputes"] });
-      pushToast("warning", "Dispute opened. The funds are on hold and a mediator will review it.");
+      pushToast("warning", "Dispute opened. The order is marked as disputed while a mediator reviews the case.");
       onDone();
     },
     onError: (e: Error) => pushToast("error", e.message),
@@ -203,7 +203,7 @@ function DisputeForm({ order, onDone }: { order: Order; onDone: () => void }) {
         <label htmlFor="dispute-req" className="text-[13px] font-medium">What would you like to happen?</label>
         <input id="dispute-req" value={requested} onChange={(e) => setRequested(e.target.value)} placeholder="e.g. A refund for the spoiled crates" className="mt-1 min-h-10 w-full rounded-control border border-border px-2.5 text-[13px]" />
       </div>
-      <p className="text-[12.5px] text-body">The funds for this order are held while the case is reviewed. You can add photos and notes on the case page afterwards.</p>
+      <p className="text-[12.5px] text-body">The order is marked as disputed while the case is reviewed. Any provider-held payment follows the provider’s terms and the final dispute outcome. You can add photos and notes on the case page afterwards.</p>
       <div className="flex gap-2">
         <Button variant="destructive" disabled={tooShort} loading={dispute.isPending} onClick={() => dispute.mutate()}>Submit dispute</Button>
         <Button variant="ghost" onClick={onDone}>Cancel</Button>
@@ -292,9 +292,9 @@ export function OrderDetailPage() {
       {role === "agent" && data.agentId === userId && ["IN_FULFILLMENT", "SHIPPED"].includes(data.status) && <CheckInControl orderId={data.id} />}
 
       {data.status === "DELIVERED_PENDING_REVIEW" && data.receiptConfirmedAt && data.inspectionEndsAt && inspectionActive(data) && <InspectionBanner endsAt={data.inspectionEndsAt} role={role} onExpired={() => qc.invalidateQueries({ queryKey: ["order", orderId] })} />}
-      {data.status === "DELIVERED_PENDING_REVIEW" && !data.receiptConfirmedAt && role !== "buyer" && <p role="status" className="rounded-control bg-canvas px-3 py-2 text-[13px] text-body">Delivered — waiting for the buyer to confirm they received the goods. Nothing is paid out until they do.</p>}
+      {data.status === "DELIVERED_PENDING_REVIEW" && !data.receiptConfirmedAt && role !== "buyer" && <p role="status" className="rounded-control bg-canvas px-3 py-2 text-[13px] text-body">Delivered — waiting for the buyer to confirm receipt. The payment provider will not release the seller payment until they do.</p>}
       {data.status === "SETTLED" && data.settlementReason && (
-        <p className="rounded-control bg-success-subtle px-3 py-2 text-[13px] text-body">Payment released — {SETTLEMENT_TEXT[data.settlementReason] ?? "funds were released under the agreed terms."}</p>
+        <p className="rounded-control bg-success-subtle px-3 py-2 text-[13px] text-body">Payment release recorded — {SETTLEMENT_TEXT[data.settlementReason] ?? "the provider recorded release under the agreed terms."}</p>
       )}
 
       {(isParty || role === "agent") && data.handoverReport && <HandoverSummary order={data} viewer={role as "buyer" | "seller" | "agent"} />}
@@ -311,9 +311,9 @@ export function OrderDetailPage() {
         </div>
       )}
       {role === "seller" && data.status === "SHIPPED" && data.agentId && !offAppTransporter && <p className="text-[13px] text-body">Shipped. The transporter will record the handover with the buyer's code.</p>}
-      {role === "seller" && data.status === "SHIPPED" && offAppTransporter && <p className="text-[13px] text-body">Shipped. Once your transporter reaches the buyer, mark it delivered. The buyer then confirms receipt, and that is what releases the money.</p>}
+      {role === "seller" && data.status === "SHIPPED" && offAppTransporter && <p className="text-[13px] text-body">Shipped. Once your transporter reaches the buyer, mark it delivered. The buyer then confirms receipt, which triggers the payment provider’s release process.</p>}
 
-      {data.status === "DISPUTED" && <p className="text-[13px] text-danger">Under dispute. Settlement is on hold pending resolution. <Link to={`/${routeBase(role)}/disputes`} className="font-medium underline">Open the case</Link></p>}
+      {data.status === "DISPUTED" && <p className="text-[13px] text-danger">Under dispute. The order remains paused while the case is reviewed. <Link to={`/${routeBase(role)}/disputes`} className="font-medium underline">Open the case</Link></p>}
       {!["DRAFT", "SUBMITTED", "DISPUTED", "CLOSED", "SETTLED", "REFUNDED"].includes(data.status) && (isParty || role === "agent") && !(role === "buyer") && (
         <p className="text-[13px] text-body">Something wrong with this order? <Link to={`/${routeBase(role)}/disputes/new?order=${data.id}`} className="font-medium text-primary hover:underline">Report a problem</Link></p>
       )}
