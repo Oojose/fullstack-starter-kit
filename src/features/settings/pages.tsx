@@ -85,7 +85,7 @@ function ChannelsSection({ role }: { role: Role }) {
           <div key={c} className="flex items-center justify-between rounded-control border border-border p-3">
             <div>
               <span className="text-[13.5px]">{CHANNEL_LABEL[c]}</span>
-              {!enabled && <p className="text-[12px] text-body">Not enabled on this deployment.</p>}
+              {!enabled && <p className="text-[12px] text-body">Not available yet.</p>}
               {enabled && status === "connected" && <p className="text-[12px] text-success">Connected</p>}
               {enabled && status === "pending" && <p className="text-[12px] text-warning">Waiting for confirmation…</p>}
             </div>
