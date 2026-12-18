@@ -97,7 +97,7 @@ export function SecuritySection() {
   return (
     <div className="space-y-4">
       {isError && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-warning/25 bg-warning-subtle px-3 py-2.5 text-[13px] text-warning"><span>Your account email couldn’t load. Password changes still work; retry to restore the email reset option.</span><Button variant="ghost" onClick={() => void refetch()}>Retry</Button></div>}
-      <TwoStepCard intro="Protect withdrawals and sensitive account actions with a time-based code from your authenticator app. Admin access also requires a verified second step." />
+      <TwoStepCard intro="Protect withdrawals and sensitive account actions with a time-based code from your authenticator app." />
       <Card className="space-y-3">
         <h2>Change password</h2>
         <div className="grid gap-3 sm:grid-cols-2">
