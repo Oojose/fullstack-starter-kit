@@ -60,10 +60,10 @@ const Loading = () => <div className="p-8"><Skeleton className="h-10 w-64" /></d
 
 /** Route element for /admin. Renders the back office only for a platform administrator or active staff member. */
 export function AdminGate() {
-  const { role, loading } = useRole();
-  const { data: access, isLoading, isError, refetch } = useQuery({ queryKey: ["admin-access"], queryFn: () => adminRepository.access(), enabled: Boolean(role), retry: 1 });
-  if (loading || (role && isLoading)) return <Loading />;
-  if (!role) return <Navigate to="/sign-in" replace />;
+  const { role, loading, userId } = useRole();
+  const { data: access, isLoading, isError, refetch } = useQuery({ queryKey: ["admin-access", userId], queryFn: () => adminRepository.access(), enabled: Boolean(role && userId), retry: 1 });
+  if (loading || (role && (!userId || isLoading))) return <Loading />;
+  if (!role || !userId) return <Navigate to="/sign-in" replace />;
   if (isError) return <div className="p-8"><ErrorState message="Couldn't verify your access. Check your connection and try again." onRetry={() => refetch()} /></div>;
   if (!access || (!access.isPlatformAdmin && access.staffRoles.length === 0)) return <NotFound />;
   return <Suspense fallback={<Loading />}><LazyAdminLayout /></Suspense>;

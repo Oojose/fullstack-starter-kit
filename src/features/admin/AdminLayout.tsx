@@ -50,10 +50,10 @@ const STAFF_TAB_ROLES: Record<string, string[]> = {
 };
 
 export function AdminLayout() {
-  const { role } = useRole();
+  const { role, userId } = useRole();
   const { pathname } = useLocation();
-  const { data: access, isLoading, isError, refetch } = useQuery({ queryKey: ["admin-access"], queryFn: () => adminRepository.access() });
-  if (!role) return <Navigate to="/sign-in" replace />;
+  const { data: access, isLoading, isError, refetch } = useQuery({ queryKey: ["admin-access", userId], queryFn: () => adminRepository.access(), enabled: Boolean(role && userId) });
+  if (!role || !userId) return <Navigate to="/sign-in" replace />;
   if (isLoading) return <div className="p-8"><Skeleton className="h-10 w-64" /></div>;
   if (isError || !access) return <div className="p-8"><ErrorState message="Couldn't verify back-office access." onRetry={() => refetch()} /></div>;
 
