@@ -23,7 +23,7 @@ const pairs: [string, string, number][] = [
   ["danger", "surface", 4.5], ["danger", "danger-subtle", 4.5], ["danger", "canvas", 4.5],
   ["navigation-foreground", "navigation", 7], ["navigation-muted", "navigation", 4.5],
   ["navigation-foreground", "navigation-active", 7], ["navigation-muted", "navigation-active", 4.5],
-  ["accent-on-dark", "navigation", 3], ["accent-on-dark", "navigation-active", 3],
+  ["accent-on-dark", "navigation", 4.5], ["accent-on-dark", "navigation-active", 4.5], ["accent-on-dark", "accent-on-dark-subtle", 4.5],
   ["border-strong", "surface", 3], ["border-strong", "canvas", 3],   // form-field edges (WCAG 1.4.11)
 ];
 
@@ -43,10 +43,10 @@ describe("the palette keeps its meaning", () => {
   it("the brand colour is never a status colour", () => {
     for (const theme of [light, dark]) for (const s of ["success", "warning", "danger"]) expect(theme.primary).not.toBe(theme[s]);
   });
-  it("the logo's escrow block shows on both tile colours", () => {
-    expect(ratio(light["mark"]!, light["ink"]!)).toBeGreaterThanOrEqual(3);            // light theme: gold on the dark tile
-    expect(ratio(dark["mark"]!, dark["ink"]!)).toBeGreaterThanOrEqual(3);              // dark theme: deep gold on the pale tile
-    expect(ratio(light["mark-on-light"]!, light["navigation-foreground"]!)).toBeGreaterThanOrEqual(3);   // on the pale tile used on the rail
+  it("the brand mark remains legible on both logo tile colours", () => {
+    expect(ratio(light["mark"]!, light["ink"]!)).toBeGreaterThanOrEqual(3);            // light theme: blue mark on the dark tile
+    expect(ratio(dark["mark"]!, dark["ink"]!)).toBeGreaterThanOrEqual(3);              // dark theme: blue mark on the pale tile
+    expect(ratio(light["mark-on-light"]!, light["navigation-foreground"]!)).toBeGreaterThanOrEqual(3);   // on the pale tile used in navigation
   });
   it("dividers stay light and form edges stay visible", () => {
     expect(ratio(light["border"]!, light["surface"]!)).toBeLessThan(2);
