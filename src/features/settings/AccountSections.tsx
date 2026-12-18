@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
+import { ErrorState } from "@/components/ui/ErrorState";
+import { Skeleton, SkeletonRows } from "@/components/ui/Skeleton";
 import { accountRepository, passwordProblem, MIN_PASSWORD_LENGTH } from "@/lib/repositories/account";
 import { usernameProblem } from "@/app/auth/identifier";
 import { pushToast } from "@/lib/toast-store";
@@ -46,14 +48,15 @@ function UsernameField({ current }: { current: string | null }) {
 /** Name, phone and country. Role and verification are shown but only operations can change them. */
 export function ProfileSection() {
   const qc = useQueryClient();
-  const { data, isLoading } = useQuery({ queryKey: ["my-account"], queryFn: () => accountRepository.get() });
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["my-account"], queryFn: () => accountRepository.get() });
   const [draft, setDraft] = useState<{ name?: string; phone?: string; country?: string }>({});
   const save = useMutation({
     mutationFn: () => accountRepository.update({ name: draft.name, phone: draft.phone, country: draft.country }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["my-account"] }); setDraft({}); pushToast("success", "Profile saved."); },
     onError: (e: Error) => pushToast("error", e.message),
   });
-  if (isLoading || !data) return <Card><p className="text-[13.5px] text-body">Loading…</p></Card>;
+  if (isLoading) return <Card className="space-y-3"><Skeleton className="h-5 w-28" /><SkeletonRows height="h-10" /></Card>;
+  if (isError || !data) return <ErrorState message="Your profile settings couldn’t load." onRetry={() => void refetch()} />;
   const dirty = Object.keys(draft).length > 0;
   return (
     <Card className="space-y-4">
@@ -73,7 +76,7 @@ export function ProfileSection() {
 
 /** Password change and ending other sessions. */
 export function SecuritySection() {
-  const { data } = useQuery({ queryKey: ["my-account"], queryFn: () => accountRepository.get() });
+  const { data, isError, refetch } = useQuery({ queryKey: ["my-account"], queryFn: () => accountRepository.get() });
   const [pw, setPw] = useState(""); const [confirm, setConfirm] = useState("");
   const problem = pw ? passwordProblem(pw, confirm) : null;
   const change = useMutation({
@@ -93,6 +96,7 @@ export function SecuritySection() {
   });
   return (
     <div className="space-y-4">
+      {isError && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-warning/25 bg-warning-subtle px-3 py-2.5 text-[13px] text-warning"><span>Your account email couldn’t load. Password changes still work; retry to restore the email reset option.</span><Button variant="ghost" onClick={() => void refetch()}>Retry</Button></div>}
       <TwoStepCard intro="Protect withdrawals and sensitive account actions with a time-based code from your authenticator app. Admin access also requires a verified second step." />
       <Card className="space-y-3">
         <h2>Change password</h2>
@@ -121,7 +125,7 @@ const STATUS_LABEL = { open: "Received", in_review: "In review", completed: "Com
 /** Privacy requests handled by TES operations from the admin back office. Nothing here deletes data instantly. */
 export function PrivacySection() {
   const qc = useQueryClient();
-  const { data = [] } = useQuery({ queryKey: ["my-account-requests"], queryFn: () => accountRepository.listRequests() });
+  const { data = [], isLoading, isError, refetch } = useQuery({ queryKey: ["my-account-requests"], queryFn: () => accountRepository.listRequests() });
   const [reason, setReason] = useState("");
   const create = useMutation({
     mutationFn: (kind: "data_export" | "account_deletion") => accountRepository.createRequest(kind, reason),
@@ -136,10 +140,12 @@ export function PrivacySection() {
         <p className="text-[13px] text-body">Ask for a copy of your data or for your account to be closed. A person on the TES team reviews each request. Records we must keep for financial or legal reasons (orders, payments, ledger entries, audit history) are retained even if your account is closed.</p>
         <div><label htmlFor="pv-reason" className="mb-1 block text-[13px] font-medium">Note (optional)</label><textarea id="pv-reason" rows={2} maxLength={1000} className={input} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" disabled={open("data_export")} loading={create.isPending && create.variables === "data_export"} onClick={() => create.mutate("data_export")}>{open("data_export") ? "Export requested" : "Request data export"}</Button>
-          <Button variant="secondary" disabled={open("account_deletion")} loading={create.isPending && create.variables === "account_deletion"} onClick={() => create.mutate("account_deletion")}>{open("account_deletion") ? "Deletion requested" : "Request account deletion"}</Button>
+          <Button variant="secondary" disabled={isLoading || isError || open("data_export")} loading={create.isPending && create.variables === "data_export"} onClick={() => create.mutate("data_export")}>{open("data_export") ? "Export requested" : "Request data export"}</Button>
+          <Button variant="secondary" disabled={isLoading || isError || open("account_deletion")} loading={create.isPending && create.variables === "account_deletion"} onClick={() => create.mutate("account_deletion")}>{open("account_deletion") ? "Deletion requested" : "Request account deletion"}</Button>
         </div>
       </Card>
+      {isLoading && <Card><SkeletonRows height="h-12" /></Card>}
+      {isError && <ErrorState message="Your privacy requests couldn’t load." onRetry={() => void refetch()} />}
       {data.length > 0 && (
         <Card className="p-0">
           <ul className="divide-y divide-border">
