@@ -4,7 +4,7 @@ import { PublicLayout } from "./PublicLayout";
 
 const STEPS = [
   { n: "01", title: "Agree on the details", text: "Settle the item, price and delivery with the other party inside the order." },
-  { n: "02", title: "Fund the order", text: "The buyer pays through the provider shown on the order. The order records the payment status." },
+  { n: "02", title: "Follow the payment steps", text: "The buyer follows the provider shown on the order. TES records the payment status." },
   { n: "03", title: "Hand over the goods", text: "A transporter moves the goods and records the handover in TES." },
   { n: "04", title: "Confirm or raise a concern", text: "The buyer checks the goods. The payment provider handles any release under its terms and the order outcome." },
 ];
@@ -37,13 +37,13 @@ export function LandingPage() {
             <p className="mt-6 max-w-xl text-[16px] leading-[1.8] text-navigation-muted sm:text-[18px]">Buy, sell, source and deliver with the important details in one place. Follow the payment steps provided for each order, while TES keeps the agreement, status and handover evidence together.</p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
               <Link to="/sign-up" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-control bg-primary px-5 text-[14px] font-semibold text-primary-foreground shadow-lg shadow-black/15 transition-all hover:-translate-y-0.5 hover:bg-primary-hover">Create your account <ArrowRight className="h-4 w-4" aria-hidden /></Link>
-              <Link to="/funds-policy" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-control border border-navigation-border px-5 text-[14px] font-medium text-navigation-foreground transition-colors hover:bg-navigation-active">Understand escrow <ArrowUpRight className="h-4 w-4" aria-hidden /></Link>
+              <Link to="/funds-policy" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-control border border-navigation-border px-5 text-[14px] font-medium text-navigation-foreground transition-colors hover:bg-navigation-active">How payments work <ArrowUpRight className="h-4 w-4" aria-hidden /></Link>
             </div>
             <p className="mt-4 max-w-xl rounded-control border border-navigation-border bg-navigation-active/70 px-3 py-2 text-[12.5px] text-navigation-muted">Live payments are not available yet. Test checkout does not collect real money.</p>
             <p className="mt-4 flex items-center gap-2 text-[12px] text-navigation-muted"><LockKeyhole className="h-3.5 w-3.5" aria-hidden />Keep agreements and handover evidence inside TES.</p>
           </div>
 
-          <figure aria-label="Illustration of an order moving through escrow" className="relative mx-auto w-full max-w-[510px]">
+          <figure aria-label="Illustration of an order journey" className="relative mx-auto w-full max-w-[510px]">
             <div className="absolute -inset-3 rounded-[28px] border border-navigation-border/60" />
             <div className="relative overflow-hidden rounded-[22px] border border-navigation-border bg-[#151f39] p-5 shadow-2xl shadow-black/25 sm:p-7">
               <figcaption className="flex items-center justify-between gap-3 border-b border-navigation-border pb-5">
@@ -53,7 +53,7 @@ export function LandingPage() {
               <ol className="mt-6 space-y-0">
                 {[
                   ["Order agreed", "Item, price and delivery confirmed", true],
-                  ["Payment secured", "Buyer funds the order", true],
+                  ["Payment status recorded", "The order shows the provider status", true],
                   ["Goods in transit", "Handover recorded by transporter", true],
                   ["Buyer checks goods", "Confirm delivery or raise a concern", false],
                 ].map(([title, detail, done], index) => (
