@@ -1,27 +1,12 @@
 /**
  * Security headers for every response from the app server. Pure and testable.
  *
- * CSP is sent as Content-Security-Policy-Report-Only first: the app uses inline hydration scripts, and enforcing a policy that was never
- * observed against the running site could blank it. Watch the browser console for "[Report Only]" violations on every screen, fix or allow
- * what is legitimate, then set ENFORCE_CSP = true. Everything else here is safe to enforce now.
+ * The policy is enforced for production responses. Inline scripts remain allowed only because TanStack Start currently emits hydration scripts; no wildcard script or connection sources are permitted.
  */
-export const ENFORCE_CSP = false; // Keep the full application policy in report-only pending route-by-route hydration validation.
+export const ENFORCE_CSP = true;
 
-const SUPABASE = "https://*.supabase.co wss://*.supabase.co";
-export const CSP = [
-  "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'", // TanStack Start hydration; replace with nonces when enforcing strictly
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' https://fonts.gstatic.com data:",
-  "img-src 'self' data: blob: https://*.supabase.co",
-  "connect-src 'self' " + SUPABASE,
-  "frame-src 'none'",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-  "upgrade-insecure-requests",
-].join("; ");
+// EscrowPay checkout is a top-level hosted flow; its merchant API stays server-side.
+export const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://lsiijedcrbutnelurynw.supabase.co; connect-src 'self' https://lsiijedcrbutnelurynw.supabase.co wss://lsiijedcrbutnelurynw.supabase.co; worker-src 'self' blob:; manifest-src 'self'; media-src 'self' blob: data:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self' https://*.escrowpay.app; frame-ancestors 'none'; upgrade-insecure-requests";
 
 export const SECURITY_HEADERS: Record<string, string> = {
   "Strict-Transport-Security": "max-age=63072000; includeSubDomains",
@@ -45,12 +30,8 @@ export function applySecurityHeaders(res: Response): Response {
     headers.set(key, value);
   }
 
-  // Enforce clickjacking protection independently of the broader report-only CSP.
-  headers.set("Content-Security-Policy", "frame-ancestors 'none'");
-  headers.set(
-    ENFORCE_CSP ? "Content-Security-Policy" : "Content-Security-Policy-Report-Only",
-    CSP,
-  );
+  headers.set("Content-Security-Policy", CSP);
+  headers.delete("Content-Security-Policy-Report-Only");
   headers.delete("X-Powered-By");
   headers.delete("Server");
 
