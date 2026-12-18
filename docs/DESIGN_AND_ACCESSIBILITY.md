@@ -13,12 +13,12 @@ Light / dark semantic tokens. System font stack prioritises SF Pro where availab
 | Landing `/` (signed out) | New: hero, escrow illustration (labelled example), how an order works, principles ("TES doesn't sell anything", "Keep it in TES"), roles, FAQ, legal footer |
 | Sign in / Sign up / Forgot / Reset | Split layout; identifier-first sign-in; stepped sign-up (account type → details → confirm email); strength meter; required consent box that states the escrow, no-refund and in-app-evidence rules; consent version and time stored with the account |
 | Policies `/terms /privacy /cookies /funds-policy` | New, with contents list, version and date, mobile-safe tables. `/refund-policy` redirects to the funds policy. Marked as draft until `LEGAL.reviewed = true` |
-| App shell | Dark rail, active-item accent, compact top bar, legal links, mobile bottom bar with safe-area insets |
+| App shell | System-aware light/dark surfaces, grouped role navigation, compact top bar, legal links and mobile bottom bar with safe-area insets; no back-office shortcut in customer navigation |
 | Wallet | Bank-transfer-only deposits; virtual account card with honest pending/failed states; withdrawal review step and live status |
 | Orders, deals, disputes, sourcing, communication | "Keep everything in TES" notice at each point of agreement; labelled message boxes with length limits |
 | Seller / transporter profiles | Removed never-computed numbers (a "Trust score 0/100" and "On-time rate 0%" on every seller; a default "5.0★" on brand-new transporters) |
 | Settings | Sourcers now have Settings (they had none, so no access to privacy requests) |
-| Back office | Separate lazy chunk, dark staff header, "Staff only" tag; hidden from everyone else |
+| Back office | Separate lazy-loaded route, staff-only label, role-filtered navigation, database-backed identity checks and verified second-step gate; no customer-facing navigation entry |
 
 ## Accessibility checks that were run
 * Contrast: calculated for every token pair, both themes.
@@ -77,3 +77,11 @@ Old URLs (`/buyer/payments`, `/seller/requests`, `/seller/shipments`, `/transpor
 - Aligned trust/support page headers and tabs with the shared page hierarchy and navigation states.
 - The public hero remains intentionally high-contrast and dark; the application, profile, buyer, seller, transporter, sourcing, support and admin workflows inherit the common neutral tokens and shared component primitives.
 - No admin permissions, staff role mapping, MFA gates, dispute decisions, or financial operations were changed.
+
+
+## Review log — 18 December 2026
+- Reviewed the supplied mobile screenshots across public sign-up, buyer, seller, transporter, sourcer, inbox, profile, settings, trust and security screens.
+- Removed the customer-workspace Admin console shortcut; the direct back-office route remains protected by identity, staff-duty and MFA checks.
+- Replaced indefinite settings loading fallbacks with skeletons and retryable errors; privacy actions remain disabled until existing requests can be checked.
+- Removed duplicate sourcing and seller actions and deployment-specific channel copy.
+- The screenshots cover mobile dark appearance only. Desktop layouts, light appearance, and the authenticated back-office pages after the second-step challenge still require visual acceptance. Legal-policy draft notices remain visible until the policy owner completes legal review.

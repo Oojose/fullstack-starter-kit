@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 
 /** Reads the real design tokens from styles.css and checks WCAG contrast in both themes, so a colour change that breaks readability fails here, not in front of a user. */
 const css = readFileSync("src/styles.css", "utf8");
+const root = readFileSync("src/routes/__root.tsx", "utf8");
 const vars = (block: string) => Object.fromEntries([...block.matchAll(/--color-([a-z-]+):\s*(#[0-9a-fA-F]{6})\s*;/g)].map((m) => [m[1]!, m[2]!.toLowerCase()]));
 const light = vars(css.slice(css.indexOf("@theme {"), css.indexOf("}", css.indexOf("@theme {"))));
 const darkStart = css.indexOf("@media (prefers-color-scheme: dark)");
@@ -54,5 +55,12 @@ describe("the palette keeps its meaning", () => {
   });
   it("no leftover framework-default greens in the shipped assets", () => {
     for (const f of ["public/manifest.webmanifest", "public/favicon.svg", "public/brand/symbol.svg", "src/routes/__root.tsx"]) expect(readFileSync(f, "utf8")).not.toMatch(/15803d|4ade80|#0a0a0a/i);
+  });
+});
+
+describe("browser chrome follows the system appearance", () => {
+  it("uses the matching light and dark canvas colours", () => {
+    expect(root).toContain('content: "#f5f5f7", media: "(prefers-color-scheme: light)"');
+    expect(root).toContain('content: "#000000", media: "(prefers-color-scheme: dark)"');
   });
 });
