@@ -51,19 +51,26 @@ describe("wiring", () => {
     expect(guard).toContain('jwtAal(req.headers.get("Authorization"))');
     expect(guard).toContain("mfaDecision(");
   });
-  it("withdrawals check it before anything else", () => {
+  it("the retired wallet withdrawal endpoint is JWT-gated and cannot move money", () => {
     const s = read("request-withdrawal");
-    expect(s.indexOf("requireMfa(")).toBeLessThan(s.indexOf("enforceRateLimit(db"));
+    expect(s).toContain("LEGACY_WITHDRAWAL_RETIRED");
+    expect(s).toContain("status: 410");
+    expect(s).not.toContain("requireMfa(");
+    expect(s).not.toContain("ledger_post");
+    const config = readFileSync("supabase/config.toml", "utf8");
+    const section = config.match(/\[functions\.request-withdrawal\]([\s\S]*?)(?=\n\[|$)/);
+    expect(section?.[1]).toContain("verify_jwt = true");
   });
   it("fails closed when the check cannot run", () => expect(readFileSync("supabase/functions/_shared/mfaGuard.ts", "utf8")).toMatch(/if \(error\) throw new HttpError\(503/));
   it("the back office screen is behind the gate", () => expect(readFileSync("src/features/admin/AdminLayout.tsx", "utf8")).toContain("<AdminMfaGate>"));
-  it("wallet withdrawals are unavailable while the server-side withdrawal gate remains", () => {
+  it("wallet withdrawals remain unavailable and the legacy endpoint fails closed", () => {
     const w = readFileSync("src/features/wallet/pages.tsx", "utf8");
     expect(w).toContain("Wallet deposits and withdrawals are unavailable.");
     expect(w).not.toContain("WithdrawForm");
     const withdrawal = readFileSync("supabase/functions/request-withdrawal/index.ts", "utf8");
-    expect(withdrawal).toContain("requireMfa(");
-    expect(withdrawal.indexOf("requireMfa(")).toBeLessThan(withdrawal.indexOf("enforceRateLimit(db"));
+    expect(withdrawal).toContain("LEGACY_WITHDRAWAL_RETIRED");
+    expect(withdrawal).toContain("status: 410");
+    expect(withdrawal).not.toContain("ledger_post");
   });
   it("Settings → Security offers set-up", () => expect(readFileSync("src/features/settings/AccountSections.tsx", "utf8")).toMatch(/<TwoStepCard(?:\s+intro="[^"]*")?\s*\/>/));
 });
