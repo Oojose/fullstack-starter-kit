@@ -91,9 +91,25 @@ function ProductionRoleProvider({ children }: PropsWithChildren) {
     cancelled.current = false;
     if (!supabase) { setLoading(false); return; }
     void loadProfile();
-    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       if (!["SIGNED_IN", "SIGNED_OUT", "USER_UPDATED"].includes(event)) return;
-      if (event === "SIGNED_OUT") { loadSequence.current += 1; setRoleState(null); setRoles([]); setUserId(null); setProfileError(null); setLoading(false); return; }
+
+      // An Auth identity transition invalidates every query from the previous account.
+      // Reset the role immediately so protected routes cannot render while the new
+      // profile is being loaded; clear the cache after in-flight queries are cancelled.
+      loadSequence.current += 1;
+      setRoleState(null);
+      setRoles([]);
+      setProfileError(null);
+      void qc.cancelQueries().finally(() => qc.clear());
+
+      if (event === "SIGNED_OUT") {
+        setUserId(null);
+        setLoading(false);
+        return;
+      }
+
+      setUserId(session?.user?.id ?? null);
       setLoading(true);
       // Leave the Auth callback before issuing another Auth request.
       setTimeout(() => { if (!cancelled.current) void loadProfile(); }, 0);
