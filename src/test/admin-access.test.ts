@@ -52,7 +52,8 @@ describe("back-office access boundaries", () => {
   });
 
   it("scopes admin indicators and access results to the authenticated account", () => {
-    expect(shell).toContain('queryKey: ["is-admin", userId]');
+    expect(shell).not.toContain("Admin console");
+    expect(shell).not.toContain("adminRepository.isAdmin()");
     expect(gate).toContain('queryKey: ["admin-access", userId]');
     expect(layout).toContain('queryKey: ["admin-access", userId]');
     expect(gate).toContain("enabled: Boolean(role && userId)");
