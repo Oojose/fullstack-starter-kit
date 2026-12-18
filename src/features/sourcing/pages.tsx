@@ -56,7 +56,7 @@ export function SourcingListPage() {
   return (
     <div className="space-y-5">
       <ScreenHeader eyebrow="SOURCING WORKSPACE" title={isSourcer ? "Sourcing requests" : "Sourcing"} description={isSourcer ? "Review matched requests, respond with clear quotes and record each purchase milestone." : "Ask a trusted Sourcer to find goods in a market. Your budget is held while you wait, and you approve the final price before funds move to escrow."}>
-        {!isSourcer && <Link to={`/${routeBase(role)}/sourcing/new`} className="inline-flex min-h-11 items-center rounded-control bg-primary px-4 text-[13px] font-semibold text-primary-foreground transition-colors hover:bg-primary-hover">Request a Sourcer</Link>}
+        {!isSourcer && (waiting.length > 0 || rest.length > 0) && <Link to={`/${routeBase(role)}/sourcing/new`} className="inline-flex min-h-11 items-center rounded-control bg-primary px-4 text-[13px] font-semibold text-primary-foreground transition-colors hover:bg-primary-hover">Request a Sourcer</Link>}
       </ScreenHeader>
       {waiting.length > 0 && <section aria-label="Waiting for your reply" className="space-y-2"><h2>Waiting for your reply</h2><ul className="space-y-2">{waiting.map(row)}</ul></section>}
       {rest.length === 0 && waiting.length === 0
