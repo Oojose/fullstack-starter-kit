@@ -45,7 +45,7 @@ export function LandingPage() {
 
           <figure aria-label="Illustration of an order journey" className="relative mx-auto w-full max-w-[510px]">
             <div className="absolute -inset-3 rounded-[28px] border border-navigation-border/60" />
-            <div className="relative overflow-hidden rounded-[22px] border border-navigation-border bg-[#151f39] p-5 shadow-2xl shadow-black/25 sm:p-7">
+            <div className="relative overflow-hidden rounded-[22px] border border-navigation-border bg-navigation-active p-5 shadow-2xl shadow-black/25 sm:p-7">
               <figcaption className="flex items-center justify-between gap-3 border-b border-navigation-border pb-5">
                 <div><p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-navigation-muted">THE ORDER JOURNEY</p><p className="mt-1 text-[16px] font-semibold text-navigation-foreground">One clear process</p></div>
                 <span className="rounded-full bg-accent-on-dark-subtle px-3 py-1 text-[11px] font-semibold text-accent-on-dark">Illustrative</span>
