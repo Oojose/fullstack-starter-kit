@@ -1,12 +1,11 @@
 import { serviceClient, jsonResponse, errorResponse, requireCronSecret } from "../_shared/client.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
-import { providerConfig, getBalances } from "../_shared/paymentProvider.ts";
 import { assess, parseReconThresholds, type LedgerSnapshot } from "../_shared/reconciliation.ts";
 import { reportSecurityEvent } from "../_shared/securityEvents.ts";
 
 /** Cron (once a day, header x-cron-secret). Checks the money ledger is sound and compares it with the payment provider's balance, per currency.
  *  Records one row per currency in reconciliation_runs and alerts the operators when something is off. Never moves or corrects money.
- *  If the provider cannot be reached the integrity checks still run and the provider comparison is skipped for that run. NOT run against a live account. */
+ *  Provider-balance comparison is deliberately disabled until the EscrowPay balance contract is verified. This job never moves or corrects money. */
 const INTEGRITY = new Set(["ledger_unbalanced", "negative_balance"]);
 
 Deno.serve(async (req) => {
@@ -17,9 +16,9 @@ Deno.serve(async (req) => {
     const { data: rows, error } = await db.rpc("ledger_integrity_snapshot");
     if (error) throw error;
 
-    const cfg = providerConfig();
-    let provider: Record<string, number> | null = null;
-    if (cfg) { try { provider = await getBalances(cfg); } catch (e) { console.error("provider balance unavailable", e instanceof Error ? e.message : "unknown"); } }
+    // EscrowPay balance reconciliation is not enabled until its account-level balance contract is verified.
+    // Never fall back to the retired Paystack adapter; ledger integrity checks still run independently.
+    const provider: Record<string, number> | null = null;
     const thresholds = parseReconThresholds((k) => Deno.env.get(k));
 
     const results: { currency: string; severity: string }[] = [];
