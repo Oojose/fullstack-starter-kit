@@ -11,16 +11,16 @@ describe("security headers", () => {
     expect(res.status).toBe(201); expect(await res.text()).toBe("<html>ok</html>"); expect(res.headers.get("content-type")).toBe("text/html");
   });
   it("removes server-identifying headers", () => { expect(res.headers.get("x-powered-by")).toBeNull(); expect(res.headers.get("server")).toBeNull(); });
-  it("sends the CSP in report-only mode until it has been observed against the running app", () => {
-    expect(ENFORCE_CSP).toBe(false);
-    expect(res.headers.get("Content-Security-Policy-Report-Only")).toBe(CSP);
-    expect(res.headers.get("Content-Security-Policy")).toBe("frame-ancestors 'none'");
+  it("enforces the full application CSP", () => {
+    expect(ENFORCE_CSP).toBe(true);
+    expect(res.headers.get("Content-Security-Policy")).toBe(CSP);
+    expect(res.headers.get("Content-Security-Policy-Report-Only")).toBeNull();
     expect(CSP).not.toContain("lovable.app");
     expect(CSP).not.toContain("lovable.dev");
   });
   it("the policy closes the dangerous doors", () => {
-    for (const d of ["object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-src 'none'", "upgrade-insecure-requests"]) expect(CSP).toContain(d);
-    expect(CSP).toContain("connect-src 'self' https://*.supabase.co");
+    for (const d of ["object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-src 'none'", "script-src 'self' 'unsafe-inline'", "connect-src 'self' https://lsiijedcrbutnelurynw.supabase.co wss://lsiijedcrbutnelurynw.supabase.co", "upgrade-insecure-requests"]) expect(CSP).toContain(d);
+    expect(CSP).toContain("connect-src 'self' https://lsiijedcrbutnelurynw.supabase.co wss://lsiijedcrbutnelurynw.supabase.co");
     expect(CSP.includes("script-src 'self' 'unsafe-inline'")).toBe(true);
     expect(/script-src[^;]*\*/.test(CSP.split(";").find((x) => x.includes("script-src"))!)).toBe(false);   // no wildcard script sources
   });
@@ -45,8 +45,12 @@ describe("safe URLs", () => {
 
 describe("CORS", () => {
   const load = (origin?: string) => createCorsHeaders((key) => (key === "ALLOWED_ORIGIN" ? origin : undefined));
-  it("defaults to * for development and previews", () => { const h = load(undefined); expect(h["Access-Control-Allow-Origin"]).toBe("*"); expect(h["Vary"]).toBeUndefined(); });
-  it("pins the origin when ALLOWED_ORIGIN is set", () => { const h = load("https://app.example.com"); expect(h["Access-Control-Allow-Origin"]).toBe("https://app.example.com"); expect(h["Vary"]).toBe("Origin"); });
+  it("defaults to the verified production app origin, never wildcard", () => { const h = load(undefined); expect(h["Access-Control-Allow-Origin"]).toBe("https://fullstack-starter-kit-iwr4.vercel.app"); expect(h["Vary"]).toBe("Origin"); });
+  it("pins a valid origin and rejects wildcard or malformed values", () => {
+    expect(load("https://app.example.com")["Access-Control-Allow-Origin"]).toBe("https://app.example.com");
+    expect(load("*")["Access-Control-Allow-Origin"]).toBe("https://fullstack-starter-kit-iwr4.vercel.app");
+    expect(load("https://app.example.com/path")["Access-Control-Allow-Origin"]).toBe("https://fullstack-starter-kit-iwr4.vercel.app");
+  });
   it("never allows credentials", () => { expect(load("https://a.example")["Access-Control-Allow-Credentials"]).toBeUndefined(); });
 });
 
