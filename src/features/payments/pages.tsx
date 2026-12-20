@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { Wallet, Landmark, CreditCard, Smartphone, Link2 } from "lucide-react";
+import { Landmark, CreditCard, Smartphone, Link2 } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { paymentsRepository } from "@/lib/repositories";
 import { money } from "@/lib/format";
 import type { PaymentRail } from "@/types/domain";
+import { ReceiptsPanel } from "@/features/wallet/ReceiptsPanel";
 
 const RAIL_ICON: Record<PaymentRail, typeof Landmark> = { bank_transfer: Landmark, card: CreditCard, mobile_money: Smartphone, escrow_ton: Link2 };
 const RAIL_LABEL: Record<PaymentRail, string> = { bank_transfer: "Bank transfer", card: "Card", mobile_money: "Mobile money", escrow_ton: "Crypto escrow (TON)" };
@@ -42,7 +43,7 @@ export function PaymentsHomePage({ embedded = false }: { embedded?: boolean } = 
       <div>
         <h2 className="mb-2">Recent transactions</h2>
         {isLoading ? <p className="text-[13px] text-body">Loading…</p> : rows.length === 0 ? (
-          <EmptyState icon={Wallet} title="No transactions yet" description="Transactions and receipts for funded orders will appear here." />
+          <EmptyState icon={CreditCard} title="No transactions yet" description="Transactions for funded orders appear here. Itemised receipts are listed below." />
         ) : (
           <div className="space-y-2">
             {(data ?? []).map((p) => (
@@ -60,6 +61,7 @@ export function PaymentsHomePage({ embedded = false }: { embedded?: boolean } = 
           </div>
         )}
       </div>
+      <ReceiptsPanel />
     </div>
   );
 }
