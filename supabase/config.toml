@@ -7,11 +7,11 @@ project_id = "lsiijedcrbutnelurynw"
 
 # --- webhooks (signature / secret) ---
 [functions.payment-webhook]
-verify_jwt = false
+verify_jwt = true
 [functions.escrowpay-webhook]
 verify_jwt = false
 [functions.payout-webhook]
-verify_jwt = false
+verify_jwt = true
 [functions.verification-callback]
 verify_jwt = false
 [functions.ingest-whatsapp-webhook]
@@ -136,7 +136,7 @@ verify_jwt = true
 verify_jwt = true
 
 [functions.marketplace-payment-webhook]
-verify_jwt = false
+verify_jwt = true
 
 [functions.my-withdrawal-level]
 verify_jwt = true

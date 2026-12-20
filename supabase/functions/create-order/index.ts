@@ -1,22 +1,13 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.0";
 
-const corsHeaders = () => {
-  const origin = Deno.env.get("ALLOWED_ORIGIN")?.trim();
-  return {
-    "Access-Control-Allow-Origin": origin && origin !== "*" ? origin : "*",
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, idempotency-key",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Access-Control-Max-Age": "600",
-    ...(origin && origin !== "*" ? { Vary: "Origin" } : {}),
-  };
-};
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders(), "Content-Type": "application/json", "Cache-Control": "no-store" } });
+import { CORS_HEADERS } from "../_shared/cors.ts";
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS_HEADERS, "Content-Type": "application/json", "Cache-Control": "no-store" } });
 const fail = (message: string, status: number) => json({ error: message }, status);
 // eslint-disable-next-line no-control-regex
 const cleanText = (v: unknown, max = 200) => String(v ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders() });
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   if (req.method !== "POST") return fail("Method not allowed.", 405);
   const url = Deno.env.get("SUPABASE_URL") ?? "";
   const anon = Deno.env.get("SUPABASE_ANON_KEY") ?? "";

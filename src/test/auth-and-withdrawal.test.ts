@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { passwordStrength, isEmail } from "../app/auth/passwordStrength";
 import { normalizeUsername, usernameProblem } from "../app/auth/identifier";
 import { isServiceRoleBearer } from "../../supabase/functions/_shared/requireServiceRole";
+import { authenticatedUserId } from "../../supabase/functions/_shared/authGuard";
 import { settleWithProvider } from "../../supabase/functions/_shared/withdrawalSettle";
 
 describe("password strength meter", () => {
@@ -12,6 +13,20 @@ describe("password strength meter", () => {
 });
 
 const g = globalThis as unknown as { fetch: typeof fetch };
+describe("unauthenticated function requests are rejected by the shared caller guard", () => {
+  it("returns no caller identity when Supabase Auth has no user for a missing or invalid bearer token", async () => {
+    for (const result of [
+      { data: { user: null }, error: null },
+      { data: { user: null }, error: new Error("Invalid JWT") },
+    ]) {
+      await expect(authenticatedUserId({ getUser: async () => result })).resolves.toBeNull();
+    }
+  });
+  it("returns a caller id only after Supabase Auth validates the token", async () => {
+    await expect(authenticatedUserId({ getUser: async () => ({ data: { user: { id: "verified-user" } }, error: null }) })).resolves.toBe("verified-user");
+  });
+});
+
 describe("service-role bearer guard — internal functions are not callable with the public anon key", () => {
   const req = (auth?: string) => new Request("https://x/f", { headers: auth ? { Authorization: auth } : {} });
   it("accepts only the configured service-role bearer", () => {

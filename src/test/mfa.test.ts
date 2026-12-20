@@ -51,9 +51,15 @@ describe("wiring", () => {
     expect(guard).toContain('jwtAal(req.headers.get("Authorization"))');
     expect(guard).toContain("mfaDecision(");
   });
-  it("withdrawals check it before anything else", () => {
+  it("legacy wallet withdrawals are retired and gateway JWT verification remains enabled", () => {
     const s = read("request-withdrawal");
-    expect(s.indexOf("requireMfa(")).toBeLessThan(s.indexOf("enforceRateLimit(db"));
+    expect(s).toContain("LEGACY_WITHDRAWAL_RETIRED");
+    expect(s).toContain("status: 410");
+    expect(s).not.toContain("ledger_post");
+    expect(s).not.toContain("initiateTransfer");
+    const config = readFileSync("supabase/config.toml", "utf8");
+    const section = config.match(/\[functions\.request-withdrawal\]([\s\S]*?)(?=\n\[|$)/);
+    expect(section?.[1]).toContain("verify_jwt = true");
   });
   it("fails closed when the check cannot run", () => expect(readFileSync("supabase/functions/_shared/mfaGuard.ts", "utf8")).toMatch(/if \(error\) throw new HttpError\(503/));
   it("the back office screen is behind the gate", () => expect(readFileSync("src/features/admin/AdminLayout.tsx", "utf8")).toContain("<AdminMfaGate>"));
@@ -62,8 +68,10 @@ describe("wiring", () => {
     expect(w).toContain("Wallet deposits and withdrawals are unavailable.");
     expect(w).not.toContain("WithdrawForm");
     const withdrawal = readFileSync("supabase/functions/request-withdrawal/index.ts", "utf8");
-    expect(withdrawal).toContain("requireMfa(");
-    expect(withdrawal.indexOf("requireMfa(")).toBeLessThan(withdrawal.indexOf("enforceRateLimit(db"));
+    expect(withdrawal).toContain("LEGACY_WITHDRAWAL_RETIRED");
+    expect(withdrawal).toContain("status: 410");
+    expect(withdrawal).not.toContain("ledger_post");
+    expect(withdrawal).not.toContain("initiateTransfer");
   });
   it("Settings → Security offers set-up", () => expect(readFileSync("src/features/settings/AccountSections.tsx", "utf8")).toMatch(/<TwoStepCard(?:\s+intro="[^"]*")?\s*\/>/));
 });

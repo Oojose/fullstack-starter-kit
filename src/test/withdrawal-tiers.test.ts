@@ -62,11 +62,8 @@ describe("limits", () => {
   });
 });
 
-describe("wired into the withdrawal", () => {
-  const fn = readFileSync("supabase/functions/request-withdrawal/index.ts", "utf8");
-  it("works out the level before the safeguard check, and explains a refusal", () => {
-    expect(fn.indexOf("loadWithdrawalLevel(")).toBeLessThan(fn.indexOf("checkSafeguards("));
-    expect(fn).toContain("tierHint(");
+describe("read-only withdrawal tier endpoint", () => {
+  it("the level endpoint shares the server-side calculation", () => {
     const helper = readFileSync("supabase/functions/_shared/withdrawalLevel.ts", "utf8");
     expect(helper).toContain("withdrawal_tier_facts");
     expect(helper).toContain("effectiveDailyLimit(");
@@ -82,7 +79,10 @@ describe("the screen and the withdrawal share one calculation", () => {
   it("keeps server-side tier calculations while removing customer withdrawal controls", () => {
     const helper = readFileSync("supabase/functions/_shared/withdrawalLevel.ts", "utf8");
     expect(helper).toContain("export async function loadWithdrawalLevel");
-    for (const f of ["request-withdrawal", "my-withdrawal-level"]) expect(readFileSync("supabase/functions/" + f + "/index.ts", "utf8")).toContain("loadWithdrawalLevel(");
+    expect(readFileSync("supabase/functions/my-withdrawal-level/index.ts", "utf8")).toContain("loadWithdrawalLevel(");
+    const retired = readFileSync("supabase/functions/request-withdrawal/index.ts", "utf8");
+    expect(retired).toContain("LEGACY_WITHDRAWAL_RETIRED");
+    expect(retired).not.toContain("loadWithdrawalLevel(");
     const wallet = readFileSync("src/features/wallet/pages.tsx", "utf8");
     expect(wallet).toContain("Previous NGN balance (read-only)");
     expect(wallet).not.toContain("<WithdrawalLevelCard />");

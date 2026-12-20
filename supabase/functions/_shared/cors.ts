@@ -1,17 +1,25 @@
-/**
- * CORS. Authentication here is a bearer token in the Authorization header (never a cookie), so a wildcard origin cannot be used for CSRF — but a browser
- * on any other site still shouldn't be invited to call these functions. Set the ALLOWED_ORIGIN secret to your production origin
- * (e.g. https://app.example.com) and only that origin gets a CORS grant. Unset = "*" (development and Lovable previews).
- * Provider webhooks and cron jobs are server-to-server and do not use CORS at all.
- */
+/** Restrict browser access to the production TES app. Provider callbacks are server-to-server. */
+export const DEFAULT_PRODUCTION_ORIGIN = "https://fullstack-starter-kit-iwr4.vercel.app";
+
 export function createCorsHeaders(getEnv: (key: string) => string | undefined): Record<string, string> {
-  const origin = getEnv("ALLOWED_ORIGIN")?.trim();
+  const configured = getEnv("ALLOWED_ORIGIN")?.trim();
+  const valid = (value: string) => {
+    try {
+      const parsed = new URL(value);
+      return parsed.origin === value && parsed.protocol === "https:";
+    } catch {
+      return false;
+    }
+  };
+  const origin = configured && configured !== "*" && valid(configured)
+    ? configured
+    : DEFAULT_PRODUCTION_ORIGIN;
   return {
-    "Access-Control-Allow-Origin": origin && origin !== "*" ? origin : "*",
+    "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, idempotency-key",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Access-Control-Max-Age": "600",
-    ...(origin && origin !== "*" ? { Vary: "Origin" } : {}),
+    Vary: "Origin",
   };
 }
 
