@@ -12,14 +12,37 @@ import { ReceiptsPanel } from "@/features/wallet/ReceiptsPanel";
 const RAIL_ICON: Record<PaymentRail, typeof Landmark> = { bank_transfer: Landmark, card: CreditCard, mobile_money: Smartphone, escrow_ton: Link2 };
 const RAIL_LABEL: Record<PaymentRail, string> = { bank_transfer: "Bank transfer", card: "Card", mobile_money: "Mobile money", escrow_ton: "Crypto escrow (TON)" };
 
-function LegacyBalanceSummary() {\n  const balance = useQuery({ queryKey: ["legacy-balance-summary", "NGN"], queryFn: () => walletRepository.get("NGN"), staleTime: 30_000 });\n  if (balance.isPending) return <Card><p className="text-[13px] text-body">Loading historical balance records…</p></Card>;\n  if (balance.isError) return <ErrorState message="Historical balance records could not be loaded. No balance has been changed." onRetry={() => balance.refetch()} />;\n  const b = balance.data.balances;\n  return (\n    <Card className="space-y-3">\n      <div><h2 className="text-[15px] font-medium">Historical account balances</h2><p className="text-[12px] text-body">Read-only records from the previous ledger. These figures are not a new stored-value wallet and cannot be topped up or spent from this page.</p></div>\n      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">\n        <div><p className="text-[11px] text-body">Available</p><p className="font-semibold">{money(b.availableMinor / 100, "NGN")}</p></div>\n        <div><p className="text-[11px] text-body">Reserved</p><p className="font-semibold">{money(b.reservedMinor / 100, "NGN")}</p></div>\n        <div><p className="text-[11px] text-body">Pending</p><p className="font-semibold">{money(b.pendingMinor / 100, "NGN")}</p></div>\n        <div><p className="text-[11px] text-body">Withdrawn</p><p className="font-semibold">{money(b.withdrawnMinor / 100, "NGN")}</p></div>\n      </div>\n    </Card>\n  );\n}\n\nexport function PaymentsHomePage({ embedded = false }: { embedded?: boolean } = {}) {\n  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["payments"], queryFn: () => paymentsRepository.listForUser() });
-  // Everything on this page is derived from real payment rows — no wallet exists yet, so no "balance".
+function LegacyBalanceSummary() {
+  const balance = useQuery({ queryKey: ["legacy-balance-summary", "NGN"], queryFn: () => walletRepository.get("NGN"), staleTime: 30_000 });
+  if (balance.isPending) return <Card><p className="text-[13px] text-body">Loading historical balance records…</p></Card>;
+  if (balance.isError) return <ErrorState message="Historical balance records could not be loaded. No balance has been changed." onRetry={() => balance.refetch()} />;
+  const b = balance.data.balances;
+  return (
+    <Card className="space-y-3">
+      <div>
+        <h2 className="text-[15px] font-medium">Historical account balances</h2>
+        <p className="text-[12px] text-body">Read-only records from the previous ledger. These figures are not a new stored-value wallet and cannot be topped up or spent from this page.</p>
+      </div>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div><p className="text-[11px] text-body">Available</p><p className="font-semibold">{money(b.availableMinor / 100, "NGN")}</p></div>
+        <div><p className="text-[11px] text-body">Reserved</p><p className="font-semibold">{money(b.reservedMinor / 100, "NGN")}</p></div>
+        <div><p className="text-[11px] text-body">Pending</p><p className="font-semibold">{money(b.pendingMinor / 100, "NGN")}</p></div>
+        <div><p className="text-[11px] text-body">Withdrawn</p><p className="font-semibold">{money(b.withdrawnMinor / 100, "NGN")}</p></div>
+      </div>
+    </Card>
+  );
+}
+
+export function PaymentsHomePage({ embedded = false }: { embedded?: boolean } = {}) {
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["payments"], queryFn: () => paymentsRepository.listForUser() });
   const rows = data ?? [];
   const currency = rows[0]?.currency ?? "NGN";
   const sameCcy = rows.filter((p) => p.currency === currency);
   const otherCurrencies = rows.length > sameCcy.length;
   const pendingTotal = sameCcy.filter((p) => p.status === "pending" || p.status === "processing").reduce((t, p) => t + p.amount, 0);
-  const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0);
+  const monthStart = new Date();
+  monthStart.setDate(1);
+  monthStart.setHours(0, 0, 0, 0);
   const completedThisMonth = sameCcy.filter((p) => p.status === "settled" && new Date(p.settledAt ?? p.createdAt) >= monthStart).reduce((t, p) => t + p.amount, 0);
 
   return (
@@ -28,9 +51,10 @@ function LegacyBalanceSummary() {\n  const balance = useQuery({ queryKey: ["lega
       <div className="grid gap-3 sm:grid-cols-3">
         <Card><p className="text-meta uppercase text-body">Pending payments</p><p className="text-[26px] font-semibold">{money(pendingTotal, currency)}</p><p className="text-[12px] text-body">Awaiting an update from the payment provider</p></Card>
         <Card><p className="text-meta uppercase text-body">Completed this month</p><p className="text-[26px] font-semibold">{money(completedThisMonth, currency)}</p></Card>
-        <Card><p className="text-meta uppercase text-body">Transactions</p><p className="text-[26px] font-semibold">{(data ?? []).length}</p></Card>
+        <Card><p className="text-meta uppercase text-body">Transactions</p><p className="text-[26px] font-semibold">{rows.length}</p></Card>
       </div>
-      {otherCurrencies && <p className="text-[12.5px] text-body">Totals above are in {currency}; you also have payments in another currency, listed below.</p>}\n      <LegacyBalanceSummary />
+      {otherCurrencies && <p className="text-[12.5px] text-body">Totals above are in {currency}; you also have payments in another currency, listed below.</p>}
+      <LegacyBalanceSummary />
 
       <div>
         <h2 className="mb-2">Payment methods</h2>
@@ -46,7 +70,7 @@ function LegacyBalanceSummary() {\n  const balance = useQuery({ queryKey: ["lega
           <EmptyState icon={CreditCard} title="No transactions yet" description="Transactions for funded orders appear here. Itemised receipts are listed below." />
         ) : (
           <div className="space-y-2">
-            {(data ?? []).map((p) => (
+            {rows.map((p) => (
               <Card key={p.id} className="flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   {(() => { const Icon = RAIL_ICON[p.rail]; return <Icon className="h-4 w-4 text-body" />; })()}
