@@ -4,7 +4,7 @@ import { Card } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
-import { paymentsRepository } from "@/lib/repositories";
+import { paymentsRepository, walletRepository } from "@/lib/repositories";
 import { money } from "@/lib/format";
 import type { PaymentRail } from "@/types/domain";
 import { ReceiptsPanel } from "@/features/wallet/ReceiptsPanel";
@@ -12,8 +12,7 @@ import { ReceiptsPanel } from "@/features/wallet/ReceiptsPanel";
 const RAIL_ICON: Record<PaymentRail, typeof Landmark> = { bank_transfer: Landmark, card: CreditCard, mobile_money: Smartphone, escrow_ton: Link2 };
 const RAIL_LABEL: Record<PaymentRail, string> = { bank_transfer: "Bank transfer", card: "Card", mobile_money: "Mobile money", escrow_ton: "Crypto escrow (TON)" };
 
-export function PaymentsHomePage({ embedded = false }: { embedded?: boolean } = {}) {
-  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["payments"], queryFn: () => paymentsRepository.listForUser() });
+function LegacyBalanceSummary() {\n  const balance = useQuery({ queryKey: ["legacy-balance-summary", "NGN"], queryFn: () => walletRepository.get("NGN"), staleTime: 30_000 });\n  if (balance.isPending) return <Card><p className="text-[13px] text-body">Loading historical balance records…</p></Card>;\n  if (balance.isError) return <ErrorState message="Historical balance records could not be loaded. No balance has been changed." onRetry={() => balance.refetch()} />;\n  const b = balance.data.balances;\n  return (\n    <Card className="space-y-3">\n      <div><h2 className="text-[15px] font-medium">Historical account balances</h2><p className="text-[12px] text-body">Read-only records from the previous ledger. These figures are not a new stored-value wallet and cannot be topped up or spent from this page.</p></div>\n      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">\n        <div><p className="text-[11px] text-body">Available</p><p className="font-semibold">{money(b.availableMinor / 100, "NGN")}</p></div>\n        <div><p className="text-[11px] text-body">Reserved</p><p className="font-semibold">{money(b.reservedMinor / 100, "NGN")}</p></div>\n        <div><p className="text-[11px] text-body">Pending</p><p className="font-semibold">{money(b.pendingMinor / 100, "NGN")}</p></div>\n        <div><p className="text-[11px] text-body">Withdrawn</p><p className="font-semibold">{money(b.withdrawnMinor / 100, "NGN")}</p></div>\n      </div>\n    </Card>\n  );\n}\n\nexport function PaymentsHomePage({ embedded = false }: { embedded?: boolean } = {}) {\n  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["payments"], queryFn: () => paymentsRepository.listForUser() });
   // Everything on this page is derived from real payment rows — no wallet exists yet, so no "balance".
   const rows = data ?? [];
   const currency = rows[0]?.currency ?? "NGN";
@@ -31,7 +30,7 @@ export function PaymentsHomePage({ embedded = false }: { embedded?: boolean } = 
         <Card><p className="text-meta uppercase text-body">Completed this month</p><p className="text-[26px] font-semibold">{money(completedThisMonth, currency)}</p></Card>
         <Card><p className="text-meta uppercase text-body">Transactions</p><p className="text-[26px] font-semibold">{(data ?? []).length}</p></Card>
       </div>
-      {otherCurrencies && <p className="text-[12.5px] text-body">Totals above are in {currency}; you also have payments in another currency, listed below.</p>}
+      {otherCurrencies && <p className="text-[12.5px] text-body">Totals above are in {currency}; you also have payments in another currency, listed below.</p>}\n      <LegacyBalanceSummary />
 
       <div>
         <h2 className="mb-2">Payment methods</h2>
