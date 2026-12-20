@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 
 const migration = readFileSync("supabase/migrations/20261207154732_withdrawal_50k_verification_and_structuring.sql", "utf8");
 const retiredWithdrawal = readFileSync("supabase/functions/request-withdrawal/index.ts", "utf8");
-const wallet = readFileSync("src/features/wallet/pages.tsx", "utf8");
+const payments = readFileSync("src/features/payments/pages.tsx", "utf8");
 const alerts = readFileSync("supabase/functions/_shared/securityAlerts.ts", "utf8");
 const ledgerGuard = readFileSync("supabase/migrations/20261207155814_freeze_wallet_debits_on_structuring_hold.sql", "utf8");
 
@@ -63,8 +63,9 @@ describe("NGN 50,000 rolling withdrawal verification", () => {
     expect(ledgerGuard.match(/select transaction_ref into v_ref/g)?.length).toBe(2);
   });
 
-  it("explains the threshold and anti-structuring rule on the wallet screen", () => {
-    expect(wallet).toContain("exceed ₦50,000 in any rolling 24 hours");
-    expect(wallet).toContain("split withdrawals to avoid this check");
+  it("does not expose retired wallet top-up or withdrawal controls in Payments", () => {
+    expect(payments).not.toContain("WithdrawForm");
+    expect(payments).not.toContain("Top up");
+    expect(payments).not.toContain("VirtualAccountCard");
   });
 });
