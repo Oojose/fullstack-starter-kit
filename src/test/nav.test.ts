@@ -38,14 +38,17 @@ describe("navigation", () => {
     });
   }
   it("retired menu entries redirect instead of 404", () => {
-    for (const to of ['"/buyer/wallet?tab=payments"', '"/seller/orders?tab=requests"', '"/seller/orders?tab=shipping"', '"/transporter/deals"', '"/transporter/settings/notifications"']) expect(routesSrc).toContain(`<Navigate to=${to}`);
+    for (const to of ['"/buyer/payments"', '"/seller/payments"', '"/transporter/payments"', '"/sourcer/payments"', '"/seller/orders?tab=requests"', '"/seller/orders?tab=shipping"', '"/transporter/deals"', '"/transporter/settings/notifications"']) expect(routesSrc).toContain(`<Navigate to=${to}`);
   });
   it("the retired entries are gone from every menu", () => {
     const labels = Object.values(NAV_BY_ROLE).flat().map((i) => i.label);
-    for (const gone of ["Payments", "Financing", "Shipments", "Requests", "Buyers", "Notifications"]) {
+    for (const gone of ["Wallet", "Financing", "Shipments", "Requests", "Buyers", "Notifications"]) {
       // "Requests" survives only as the sourcer's home list
       if (gone === "Requests") expect(NAV_BY_ROLE.seller.some((i) => i.label === gone)).toBe(false);
       else expect(labels).not.toContain(gone);
+    }
+    for (const role of Object.keys(NAV_BY_ROLE) as Array<keyof typeof NAV_BY_ROLE>) {
+      expect(NAV_BY_ROLE[role].some((item) => item.label === "Payments")).toBe(true);
     }
   });
 
