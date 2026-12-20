@@ -27,11 +27,16 @@ export function serviceClient() {
   );
 }
 
-export async function getCallerId(req: Request): Promise<string> {
-  const client = authedClient(req);
-  const { data, error } = await client.auth.getUser();
+export async function resolveCallerId(auth: {
+  getUser: () => Promise<{ data: { user: { id: string } | null }; error: unknown }>;
+}): Promise<string> {
+  const { data, error } = await auth.getUser();
   if (error || !data.user) throw new HttpError(401, "Not authenticated.");
   return data.user.id;
+}
+
+export async function getCallerId(req: Request): Promise<string> {
+  return resolveCallerId(authedClient(req).auth);
 }
 
 /** For internal/scheduled functions: only a caller holding the service-role key may run them. */
