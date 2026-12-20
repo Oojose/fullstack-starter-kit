@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.0";
 import { CORS_HEADERS } from "./cors.ts";
 import { isServiceRoleBearer, timingSafeEqual } from "./requireServiceRole.ts";
+import { authenticatedUserId } from "./authGuard.ts";
 export { timingSafeEqual };
 
 /**
@@ -27,16 +28,10 @@ export function serviceClient() {
   );
 }
 
-export async function resolveCallerId(auth: {
-  getUser: () => Promise<{ data: { user: { id: string } | null }; error: unknown }>;
-}): Promise<string> {
-  const { data, error } = await auth.getUser();
-  if (error || !data.user) throw new HttpError(401, "Not authenticated.");
-  return data.user.id;
-}
-
 export async function getCallerId(req: Request): Promise<string> {
-  return resolveCallerId(authedClient(req).auth);
+  const userId = await authenticatedUserId(authedClient(req).auth);
+  if (!userId) throw new HttpError(401, "Not authenticated.");
+  return userId;
 }
 
 /** For internal/scheduled functions: only a caller holding the service-role key may run them. */
