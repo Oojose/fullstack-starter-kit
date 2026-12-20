@@ -68,8 +68,10 @@ describe("wiring", () => {
     expect(w).toContain("Wallet deposits and withdrawals are unavailable.");
     expect(w).not.toContain("WithdrawForm");
     const withdrawal = readFileSync("supabase/functions/request-withdrawal/index.ts", "utf8");
-    expect(withdrawal).toContain("requireMfa(");
-    expect(withdrawal.indexOf("requireMfa(")).toBeLessThan(withdrawal.indexOf("enforceRateLimit(db"));
+    expect(withdrawal).toContain("LEGACY_WITHDRAWAL_RETIRED");
+    expect(withdrawal).toContain("status: 410");
+    expect(withdrawal).not.toContain("ledger_post");
+    expect(withdrawal).not.toContain("initiateTransfer");
   });
   it("Settings → Security offers set-up", () => expect(readFileSync("src/features/settings/AccountSections.tsx", "utf8")).toMatch(/<TwoStepCard(?:\s+intro="[^"]*")?\s*\/>/));
 });
