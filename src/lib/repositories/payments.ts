@@ -10,7 +10,7 @@ export const paymentsRepository = {
     // deno-lint-ignore no-explicit-any
     return (data ?? []).map((r: any) => ({
       id: r.id, orderId: r.order_id, amount: Number(r.amount), currency: r.currency,
-      rail: r.rail, status: r.status, createdAt: r.created_at,
+      rail: r.rail, status: r.status, createdAt: r.created_at, settledAt: r.settled_at ?? null,
     }));
   },
 };
