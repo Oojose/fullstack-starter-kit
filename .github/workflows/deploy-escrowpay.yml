@@ -41,7 +41,7 @@ jobs:
       - name: Deploy repository functions with config-driven JWT verification and prune removed functions
         run: supabase functions deploy --project-ref "$PROJECT_ID" --use-api --prune --yes
       - name: Pin browser CORS origin in Supabase
-        run: supabase secrets set "ALLOWED_ORIGIN=$PRODUCTION_ORIGIN" --project-ref "$PROJECT_ID"
+        run: supabase secrets set "ALLOWED_ORIGIN=$PRODUCTION_ORIGIN" --project-ref "$PROJECT_ID" --yes
       - name: Require the public Supabase key for unauthenticated-call probes
         run: |
           test -n "$SUPABASE_ANON_KEY" || {
