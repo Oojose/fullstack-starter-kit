@@ -94,8 +94,11 @@ describe("what people are told", () => {
 // Server-side properties, pinned by reading the code (the functions and SQL could not be executed where this was written).
 describe("transporter and payout rules (static checks)", () => {
   const fn = (p: string) => read(`../../supabase/functions/${p}`);
-  it("a generated account cannot withdraw until it is claimed", () => {
-    expect(fn("request-withdrawal/index.ts")).toMatch(/gen\?\.managed && !gen\.claimed_at\) return jsonResponse\(\{ ok: false, code: "claim_required"/);
+  it("legacy wallet withdrawal is retired and cannot invoke a payout provider", () => {
+    const withdrawal = fn("request-withdrawal/index.ts");
+    expect(withdrawal).toContain("LEGACY_WITHDRAWAL_RETIRED");
+    expect(withdrawal).toContain("status: 410");
+    expect(withdrawal).not.toMatch(/ledger_post|initiateTransfer|resolveAccount/);
   });
   it("off-platform payout entry remains disabled until separately approved", () => {
     const source = fn("set-transporter-payout/index.ts");
