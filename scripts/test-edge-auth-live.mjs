@@ -8,9 +8,10 @@ if (!anonKey) {
 }
 
 const config = readFileSync("supabase/config.toml", "utf8");
-const functions = [...config.matchAll(/^\[functions\.([^\]]+)\]\s*\n([\s\S]*?)(?=^\[|$(?![\s\S]))/gm)]
-  .filter((match) => /^verify_jwt\s*=\s*false\s*$/m.test(match[2]))
-  .map((match) => match[1]);
+const functions = config.split(/(?=^\[)/m).flatMap((section) => {
+  const name = section.match(/^\[functions\.([^\]]+)\]/)?.[1];
+  return name && /^verify_jwt\s*=\s*false\s*$/m.test(section) ? [name] : [];
+});
 
 if (functions.length === 0) {
   console.log("No Edge Functions with gateway JWT verification disabled.");
@@ -21,14 +22,10 @@ const failures = [];
 for (const name of functions) {
   const response = await fetch(`${projectUrl}/functions/v1/${name}`, {
     method: "POST",
-    headers: {
-      apikey: anonKey,
-      "Content-Type": "application/json",
-    },
+    headers: { apikey: anonKey, "Content-Type": "application/json" },
     body: "{}",
   });
-  const allowed = [401, 403, 410];
-  if (!allowed.includes(response.status)) {
+  if (![401, 403, 410].includes(response.status)) {
     const body = (await response.text()).slice(0, 180);
     failures.push(`${name}: unauthenticated POST returned ${response.status}; expected 401, 403 or retired 410. ${body}`);
   } else {
