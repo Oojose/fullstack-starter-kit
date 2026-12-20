@@ -13,7 +13,7 @@ verify_jwt = false
 [functions.payout-webhook]
 verify_jwt = true
 [functions.verification-callback]
-verify_jwt = false
+verify_jwt = true
 [functions.ingest-whatsapp-webhook]
 verify_jwt = false
 [functions.ingest-telegram-webhook]
