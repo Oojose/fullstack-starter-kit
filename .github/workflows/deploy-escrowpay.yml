@@ -26,6 +26,8 @@ jobs:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       PROJECT_ID: lsiijedcrbutnelurynw
       PRODUCTION_ORIGIN: https://fullstack-starter-kit-iwr4.vercel.app
+      SUPABASE_URL: https://lsiijedcrbutnelurynw.supabase.co
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
@@ -41,3 +43,11 @@ jobs:
         run: supabase functions deploy --project-ref "$PROJECT_ID" --use-api --prune --yes
       - name: Pin browser CORS origin in Supabase
         run: supabase secrets set "ALLOWED_ORIGIN=$PRODUCTION_ORIGIN" --project-ref "$PROJECT_ID"
+      - name: Require the public Supabase key for unauthenticated-call probes
+        run: |
+          test -n "$SUPABASE_ANON_KEY" || {
+            echo "::error::Add SUPABASE_ANON_KEY to the production GitHub environment secrets."
+            exit 1
+          }
+      - name: Probe every gateway-exempt function without a bearer token
+        run: node scripts/test-edge-auth-live.mjs
