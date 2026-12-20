@@ -13,7 +13,7 @@ const POINTS = [
 export function AuthLayout({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
   return (
     <div className="min-h-screen bg-canvas pt-[env(safe-area-inset-top,0px)] lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <aside className="relative hidden min-h-screen flex-col justify-between overflow-hidden bg-navigation p-10 text-navigation-foreground lg:flex xl:p-14">
+      <aside className="relative hidden min-h-screen flex-col justify-between overflow-hidden border-r border-border bg-surface p-10 text-ink lg:flex xl:p-14">
         <div aria-hidden className="pointer-events-none absolute -right-32 top-1/4 h-[480px] w-[480px] rounded-full border border-navigation-border/70" />
         <div aria-hidden className="pointer-events-none absolute -right-16 top-1/3 h-72 w-72 rounded-full bg-primary/15 blur-3xl" />
         <div className="relative"><Brand inverse /></div>
