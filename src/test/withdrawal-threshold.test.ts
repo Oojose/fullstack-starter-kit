@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 
 const migration = readFileSync("supabase/migrations/20261207154732_withdrawal_50k_verification_and_structuring.sql", "utf8");
-const withdrawal = readFileSync("supabase/functions/request-withdrawal/index.ts", "utf8");
+const retiredWithdrawal = readFileSync("supabase/functions/request-withdrawal/index.ts", "utf8");
 const wallet = readFileSync("src/features/wallet/pages.tsx", "utf8");
 const alerts = readFileSync("supabase/functions/_shared/securityAlerts.ts", "utf8");
 const ledgerGuard = readFileSync("supabase/migrations/20261207155814_freeze_wallet_debits_on_structuring_hold.sql", "utf8");
@@ -32,7 +32,7 @@ describe("NGN 50,000 rolling withdrawal verification", () => {
     expect(migration).toContain("'withdrawal_structuring', v_note, true, null, 'automated'");
     expect(alerts).toContain('"withdrawal_structuring"');
     expect(alerts).toContain('withdrawal_structuring: "critical"');
-    expect(withdrawal).toContain('reportSecurityEvent("withdrawal_structuring"');
+    expect(migration).toContain("'withdrawal_structuring'");
     expect(migration).toContain("'WITHDRAWAL_STRUCTURING_HOLD_CREATED'");
     expect(migration).toContain("new.status := 'rejected'");
   });
@@ -44,14 +44,12 @@ describe("NGN 50,000 rolling withdrawal verification", () => {
     expect(migration).toContain("'WITHDRAWAL_STRUCTURING_HOLD_RESOLVED'");
   });
 
-  it("rejects a guarded request before any ledger hold or provider transfer can happen", () => {
-    const rejected = withdrawal.indexOf('if (w.status === "rejected")');
-    const hold = withdrawal.indexOf('db.rpc("ledger_post_batch"');
-    const transfer = withdrawal.indexOf("initiateTransfer(cfg");
-    expect(rejected).toBeGreaterThan(-1);
-    expect(rejected).toBeLessThan(hold);
-    expect(rejected).toBeLessThan(transfer);
-    expect(withdrawal).toContain('code: structuringHold ? "withdrawal_restricted" : "verification_required"');
+  it("the legacy endpoint cannot create withdrawals, hold funds or initiate payouts", () => {
+    expect(retiredWithdrawal).toContain("LEGACY_WITHDRAWAL_RETIRED");
+    expect(retiredWithdrawal).toContain("status: 410");
+    expect(retiredWithdrawal).not.toContain("withdrawal_requests");
+    expect(retiredWithdrawal).not.toContain("ledger_post_batch");
+    expect(retiredWithdrawal).not.toContain("initiateTransfer");
   });
 
   it("freezes new available-wallet debits while preserving reserved and pending settlement paths", () => {
