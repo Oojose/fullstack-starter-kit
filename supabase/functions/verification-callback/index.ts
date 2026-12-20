@@ -5,6 +5,7 @@
  * participant verification is handled through the authenticated marketplace
  * onboarding flow. Keep this endpoint closed until a documented provider
  * adapter, signature contract, and sandbox tests are approved.
+ * RETIRED_FAIL_CLOSED: this endpoint always returns HTTP 410 until then.
  */
 Deno.serve(() => new Response(JSON.stringify({
   error: "This verification callback is not enabled.",
