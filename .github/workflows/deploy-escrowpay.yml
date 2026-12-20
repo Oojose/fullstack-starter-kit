@@ -37,7 +37,7 @@ jobs:
             echo "::error::Add SUPABASE_ACCESS_TOKEN to the production GitHub environment secrets."
             exit 1
           }
-      - name: Deploy EscrowPay marketplace function with JWT verification enabled
-        run: supabase functions deploy escrowpay-marketplace --project-ref "$PROJECT_ID" --use-api --yes
+      - name: Deploy repository functions with config-driven JWT verification and prune removed functions
+        run: supabase functions deploy --project-ref "$PROJECT_ID" --use-api --prune --yes
       - name: Pin browser CORS origin in Supabase
         run: supabase secrets set "ALLOWED_ORIGIN=$PRODUCTION_ORIGIN" --project-ref "$PROJECT_ID"
