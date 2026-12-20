@@ -3,6 +3,7 @@ import { Landmark, CreditCard, Smartphone, Link2 } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { ErrorState } from "@/components/ui/ErrorState";
 import { paymentsRepository } from "@/lib/repositories";
 import { money } from "@/lib/format";
 import type { PaymentRail } from "@/types/domain";
@@ -12,7 +13,7 @@ const RAIL_ICON: Record<PaymentRail, typeof Landmark> = { bank_transfer: Landmar
 const RAIL_LABEL: Record<PaymentRail, string> = { bank_transfer: "Bank transfer", card: "Card", mobile_money: "Mobile money", escrow_ton: "Crypto escrow (TON)" };
 
 export function PaymentsHomePage({ embedded = false }: { embedded?: boolean } = {}) {
-  const { data, isLoading } = useQuery({ queryKey: ["payments"], queryFn: () => paymentsRepository.listForUser() });
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["payments"], queryFn: () => paymentsRepository.listForUser() });
   // Everything on this page is derived from real payment rows — no wallet exists yet, so no "balance".
   const rows = data ?? [];
   const currency = rows[0]?.currency ?? "NGN";
@@ -20,7 +21,7 @@ export function PaymentsHomePage({ embedded = false }: { embedded?: boolean } = 
   const otherCurrencies = rows.length > sameCcy.length;
   const pendingTotal = sameCcy.filter((p) => p.status === "pending" || p.status === "processing").reduce((t, p) => t + p.amount, 0);
   const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0);
-  const completedThisMonth = sameCcy.filter((p) => p.status === "settled" && new Date(p.createdAt) >= monthStart).reduce((t, p) => t + p.amount, 0);
+  const completedThisMonth = sameCcy.filter((p) => p.status === "settled" && new Date(p.settledAt ?? p.createdAt) >= monthStart).reduce((t, p) => t + p.amount, 0);
 
   return (
     <div className="space-y-4">
@@ -42,7 +43,7 @@ export function PaymentsHomePage({ embedded = false }: { embedded?: boolean } = 
 
       <div>
         <h2 className="mb-2">Recent transactions</h2>
-        {isLoading ? <p className="text-[13px] text-body">Loading…</p> : rows.length === 0 ? (
+        {isLoading ? <p className="text-[13px] text-body">Loading…</p> : isError ? <ErrorState message="Payment history could not be loaded. Your records have not been changed." onRetry={() => refetch()} /> : rows.length === 0 ? (
           <EmptyState icon={CreditCard} title="No transactions yet" description="Transactions for funded orders appear here. Itemised receipts are listed below." />
         ) : (
           <div className="space-y-2">
