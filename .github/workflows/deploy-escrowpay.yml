@@ -1,11 +1,10 @@
-name: Deploy EscrowPay marketplace function
+name: Deploy Supabase Edge Functions
 
 on:
   push:
     branches: [main]
     paths:
-      - "supabase/functions/escrowpay-marketplace/**"
-      - "supabase/functions/_shared/**"
+      - "supabase/functions/**"
       - "supabase/config.toml"
       - ".github/workflows/deploy-escrowpay.yml"
   workflow_dispatch:
@@ -14,12 +13,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: deploy-escrowpay-marketplace-production
+  group: deploy-supabase-edge-functions-production
   cancel-in-progress: false
 
 jobs:
   deploy:
-    name: Deploy verified EscrowPay function to production
+    name: Deploy and prune production Edge Functions
     runs-on: ubuntu-latest
     environment: production
     env:
