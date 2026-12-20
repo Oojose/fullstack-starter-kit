@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { passwordStrength, isEmail } from "../app/auth/passwordStrength";
 import { normalizeUsername, usernameProblem } from "../app/auth/identifier";
 import { isServiceRoleBearer } from "../../supabase/functions/_shared/requireServiceRole";
-import { resolveCallerId, HttpError } from "../../supabase/functions/_shared/client";
+import { authenticatedUserId } from "../../supabase/functions/_shared/authGuard";
 import { settleWithProvider } from "../../supabase/functions/_shared/withdrawalSettle";
 
 describe("password strength meter", () => {
@@ -14,16 +14,16 @@ describe("password strength meter", () => {
 
 const g = globalThis as unknown as { fetch: typeof fetch };
 describe("unauthenticated function requests are rejected by the shared caller guard", () => {
-  it("returns 401 when Supabase Auth has no user for a missing or invalid bearer token", async () => {
+  it("returns no caller identity when Supabase Auth has no user for a missing or invalid bearer token", async () => {
     for (const result of [
       { data: { user: null }, error: null },
       { data: { user: null }, error: new Error("Invalid JWT") },
     ]) {
-      await expect(resolveCallerId({ getUser: async () => result })).rejects.toMatchObject({ status: 401, message: "Not authenticated." });
+      await expect(authenticatedUserId({ getUser: async () => result })).resolves.toBeNull();
     }
   });
-  it("returns the authenticated user id only after Supabase Auth validates the token", async () => {
-    await expect(resolveCallerId({ getUser: async () => ({ data: { user: { id: "verified-user" } }, error: null }) })).resolves.toBe("verified-user");
+  it("returns a caller id only after Supabase Auth validates the token", async () => {
+    await expect(authenticatedUserId({ getUser: async () => ({ data: { user: { id: "verified-user" } }, error: null }) })).resolves.toBe("verified-user");
   });
 });
 
