@@ -28,8 +28,17 @@ describe("parseThresholds", () => {
   it("ignores nonsense", () => expect(parseThresholds(() => "-5").largeWithdrawalMinor).toBe(DEFAULT_LARGE_WITHDRAWAL_MINOR));
 });
 describe("wiring", () => {
-  for (const f of ["payment-webhook", "payout-webhook", "ingest-whatsapp-webhook", "ingest-telegram-webhook"])
+  for (const f of ["ingest-whatsapp-webhook", "ingest-telegram-webhook"])
     it(`${f} records a failed signature`, () => expect(readFileSync(`supabase/functions/${f}/index.ts`, "utf8")).toContain('reportSecurityEvent("webhook_signature_failed"'));
+  for (const f of ["payment-webhook", "payout-webhook"])
+    it(`${f} is retired and cannot mutate payment or wallet state`, () => {
+      const source = readFileSync(`supabase/functions/${f}/index.ts`, "utf8");
+      expect(source).toContain("RETIRED_FAIL_CLOSED");
+      expect(source).toContain("status: 410");
+      expect(source).not.toContain("reportSecurityEvent");
+      expect(source).not.toContain("ledger_post");
+      expect(source).not.toContain("initiateTransfer");
+    });
   it("alerting can never break the caller", () => expect(readFileSync("supabase/functions/_shared/securityEvents.ts", "utf8")).toMatch(/catch \(e\)[\s\S]*console\.error/));
   it("events table is append-only and server-written", () => {
     const sql = readFileSync("supabase/migrations/20261105130000_security_events.sql", "utf8");
