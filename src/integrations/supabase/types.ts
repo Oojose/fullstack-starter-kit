@@ -9271,6 +9271,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      ensure_seller_profile: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       save_seller_catalog: {
         Args: { p_categories: string[]; p_offerings: Json }
         Returns: undefined
