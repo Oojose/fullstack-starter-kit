@@ -167,7 +167,7 @@ export function AdminFeesPage() {
         </div>
       </Card>
       <PublishBar label={`Publish ${vehicle} rule`} disabled={!valid} summary={`Base ${rule.baseFee}, ${rule.perKmRate}/km, ×${rule.crossCityMultiplier} cross-city`}
-        onPublish={async (note) => { try { await adminRepository.publishFeeRule(vehicle, rule, note); await qc.invalidateQueries({ queryKey: ["admin-fees"] }); pushToast("success", "Fee rule published."); } catch (e) { pushToast("error", errMsg(e)); } }} />
+        onPublish={async (note) => { try { await adminRepository.publishFeeRule(vehicle, rule, note); await qc.invalidateQueries({ queryKey: ["admin-fees"] }); pushToast("success", "Fee rule published."); } catch (e) { pushToast("error", errMsg(e)); throw e; } }} />
       <HistoryList rows={history.map((h: FeeRuleVersion) => ({ id: h.id, active: h.isActive, text: `Base ${h.baseFee} · ${h.perKmRate}/km · ×${h.crossCityMultiplier}`, note: h.note, at: h.createdAt }))} />
     </div>
   );
