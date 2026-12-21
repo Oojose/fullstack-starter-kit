@@ -1,11 +1,12 @@
 import React from "react";
+import * as Sentry from "@sentry/react";
 import { reportLovableError } from "@/lib/lovable-error-reporting";
 
 interface State { error: Error | null; correlationId: string | null }
 
 /**
  * Top-level boundary. Preserve the original exception and report it to Lovable's
- * preview telemetry so shared route failures can be diagnosed from the preview.
+ * production telemetry so startup and route failures can be diagnosed from Sentry.
  */
 export class AppErrorBoundary extends React.Component<React.PropsWithChildren, State> {
   override state: State = { error: null, correlationId: null };
@@ -17,6 +18,10 @@ export class AppErrorBoundary extends React.Component<React.PropsWithChildren, S
     this.setState({ correlationId });
     // eslint-disable-next-line no-console
     console.error(`[${correlationId}]`, error, info.componentStack);
+    Sentry.captureException(error, {
+      tags: { correlation_id: correlationId, boundary: "app" },
+      extra: { componentStack: info.componentStack ?? "unavailable" },
+    });
     try {
       reportLovableError(error, {
         correlationId,
