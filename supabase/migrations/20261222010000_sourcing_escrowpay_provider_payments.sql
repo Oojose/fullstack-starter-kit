@@ -1,0 +1,99 @@
+-- EscrowPay-backed sourcing payees while preserving the internal escrow ledger and reservation record.
+-- Provider payments are authoritative for real funds; the internal ledger remains the auditable settlement mirror.
+
+alter table public.sourcing_requests
+  add column if not exists provider_funded_minor bigint not null default 0,
+  add column if not exists provider_funded_at timestamptz,
+  add column if not exists provider_refunded_at timestamptz;
+
+alter table public.wallet_reservations
+  add column if not exists reservation_source text not null default 'wallet',
+  add column if not exists provider_reference text,
+  add column if not exists provider_payment_count integer not null default 0,
+  add column if not exists funded_at timestamptz;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.wallet_reservations'::regclass
+      and conname = 'wallet_reservations_reservation_source_check'
+  ) then
+    alter table public.wallet_reservations
+      add constraint wallet_reservations_reservation_source_check
+      check (reservation_source in ('wallet', 'escrowpay')) not valid;
+  end if;
+end
+$$;
+
+alter table public.wallet_reservations
+  validate constraint wallet_reservations_reservation_source_check;
+
+create unique index if not exists wallet_reservations_one_per_sourcing_request_uidx
+  on public.wallet_reservations (sourcing_request_id)
+  where sourcing_request_id is not null;
+
+create table if not exists public.sourcing_provider_payments (
+  id uuid primary key default gen_random_uuid(),
+  request_id uuid not null references public.sourcing_requests(id) on delete restrict,
+  quote_id uuid not null references public.sourcing_quotes(id) on delete restrict,
+  payer_id uuid not null references auth.users(id) on delete restrict,
+  payee_id uuid references auth.users(id) on delete restrict,
+  payee_role text not null check (payee_role in ('sourcer', 'delivery_agent', 'platform')),
+  amount_minor bigint not null check (amount_minor > 0),
+  currency text not null default 'NGN' check (currency = 'NGN'),
+  provider_name text not null default 'escrowpay' check (provider_name = 'escrowpay'),
+  provider_environment text not null default 'test' check (provider_environment in ('test', 'live')),
+  provider_party_id text not null,
+  provider_payout_account_id text not null,
+  provider_transaction_id text unique,
+  provider_checkout_session_id text,
+  provider_checkout_url text,
+  provider_last_status text,
+  provider_funded_minor bigint not null default 0 check (provider_funded_minor >= 0),
+  provider_released_minor bigint not null default 0 check (provider_released_minor >= 0),
+  provider_refunded_minor bigint not null default 0 check (provider_refunded_minor >= 0),
+  provider_settlement_status text not null default 'pending',
+  refund_status text not null default 'not_requested',
+  status text not null default 'pending',
+  provider_metadata jsonb not null default '{}'::jsonb,
+  settled_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint sourcing_provider_payments_payee_identity_check
+    check ((payee_role = 'platform' and payee_id is null) or (payee_role <> 'platform' and payee_id is not null))
+);
+
+create unique index if not exists sourcing_provider_payments_one_role_per_quote_uidx
+  on public.sourcing_provider_payments (request_id, quote_id, payee_role);
+
+create index if not exists sourcing_provider_payments_request_status_idx
+  on public.sourcing_provider_payments (request_id, status, created_at desc);
+
+create index if not exists sourcing_provider_payments_stale_idx
+  on public.sourcing_provider_payments (updated_at)
+  where provider_transaction_id is not null and status in ('pending', 'processing');
+
+alter table public.sourcing_provider_payments enable row level security;
+
+revoke all on table public.sourcing_provider_payments from public, anon, authenticated;
+grant select on table public.sourcing_provider_payments to authenticated;
+grant all on table public.sourcing_provider_payments to service_role;
+
+drop policy if exists sourcing_provider_payments_party_select on public.sourcing_provider_payments;
+create policy sourcing_provider_payments_party_select
+  on public.sourcing_provider_payments
+  for select to authenticated
+  using (
+    public.is_sourcing_party(request_id)
+    or exists (
+      select 1 from public.sourcing_requests r
+      where r.id = sourcing_provider_payments.request_id
+        and r.transporter_id = auth.uid()
+    )
+  );
+
+comment on table public.sourcing_provider_payments is
+  'Per-payee EscrowPay test transactions for sourcing. Provider records are authoritative; wallet_reservations and financial_ledger remain internal accounting mirrors.';
+comment on column public.wallet_reservations.reservation_source is
+  'wallet for legacy internal reservations; escrowpay for provider-funded sourcing reservations mirrored in the internal ledger.';
