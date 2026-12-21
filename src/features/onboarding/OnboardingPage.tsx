@@ -31,7 +31,7 @@ export function OnboardingPage() {
   const { role, roles, addRole, userId } = useRole();
   const navigate = useNavigate();
   const { progress, update } = useOnboardingProgress();
-  const { facts, refetch } = useOnboardingFacts();
+  const { facts, isError: factsError, refetch } = useOnboardingFacts();
   const me = useQuery({ queryKey: ["me", userId], queryFn: () => profilesRepository.me(), staleTime: 5 * 60_000, enabled: Boolean(userId) });
   const [log, setLog] = useState<Bubble[]>([]);
   const [busy, setBusy] = useState(false);
@@ -115,6 +115,7 @@ export function OnboardingPage() {
         {phase !== "finished" && <button onClick={leave} className="inline-flex min-h-10 items-center gap-1 rounded-control px-3 text-[13.5px] text-body hover:bg-canvas"><X className="h-4 w-4" aria-hidden />Skip for now</button>}
       </header>
 
+      {factsError && <div role="status" className="flex items-center justify-between gap-3 rounded-xl border border-warning/25 bg-warning-subtle px-3 py-2.5 text-[12.5px] text-warning"><span>Some setup details could not be checked. You can continue, or retry the checks.</span><button type="button" onClick={refetch} className="shrink-0 font-semibold underline">Retry</button></div>}
       <div role="log" aria-live="polite" aria-label="Setup conversation" className="space-y-3">
         {phase === "loading" && <Skeleton className="h-16 w-4/5" />}
         {phase !== "loading" && phase !== "finished" && <Say>Welcome to TES{first ? `, ${first}` : ""}. This takes about a minute, and you can skip anything.</Say>}
