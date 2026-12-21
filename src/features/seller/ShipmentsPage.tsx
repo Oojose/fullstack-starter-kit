@@ -34,9 +34,7 @@ export function SellerShipmentsPage({ embedded = false }: { embedded?: boolean }
   return (
     <div className="space-y-5">
       {!embedded && <ScreenHeader eyebrow="SELLER WORKSPACE" title="Shipments" description="Track dispatched orders and record the next delivery milestone when it is ready." />}
-      {isLoading && <SkeletonRows />}
-      {isError && <ErrorState message="Your shipment queue could not load." onRetry={() => void refetch()} />}
-      {!isLoading && !isError && data && shipping.length === 0 ? (
+      {isLoading ? <SkeletonRows /> : isError ? <ErrorState message="Your shipment queue could not load." onRetry={() => void refetch()} /> : shipping.length === 0 ? (
         <EmptyState icon={Truck} title="Nothing in transit" description="Orders you dispatch will show their shipment status here." />
       ) : (
         <div className="space-y-2">
