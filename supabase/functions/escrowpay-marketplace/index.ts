@@ -5,6 +5,8 @@ import { requireMfa } from "../_shared/mfaGuard.ts";
 import { parseAdminRequirement } from "../_shared/mfa.ts";
 import { createEscrowPayClient, EscrowPayError, unwrapData } from "../_shared/escrowpayClient.ts";
 import { enforceRateLimit } from "../_shared/rateLimit.ts";
+import { buildOrderPaymentPlan, buildDeliveryFeePaymentPlan, aggregateProviderOrderState, deliveryFeeSharesFunded } from "../_shared/escrowpayMultiPayee.ts";
+import type { FeePayer } from "../_shared/feeShare.ts";
 
 const apiKey = () => Deno.env.get("ESCROWPAY_SECRET_KEY") ?? Deno.env.get("ESCROWPAY_API_KEY") ?? "";
 const stableUuid = async (value: string) => {
@@ -26,6 +28,192 @@ const minor = (value: unknown) => {
   if (!Number.isSafeInteger(result) || result < 1) throw new HttpError(409, "Order amount is invalid.");
   return result;
 };
+
+type EscrowPayDb = ReturnType<typeof serviceClient>;
+type EscrowPayApi = ReturnType<typeof createEscrowPayClient>;
+
+async function createOrReuseCheckout(args: {
+  db: EscrowPayDb;
+  ep: EscrowPayApi;
+  orderId: string;
+  payerId: string;
+  payerRole: "buyer" | "seller";
+  payerPartyId: string;
+  payeeId: string | null;
+  payeeRole: "seller" | "deal_agent" | "delivery_agent" | "platform";
+  payeePartyId: string;
+  payoutAccountId: string;
+  amountMinor: number;
+  description: string;
+}) {
+  const metadata = { payee_role: args.payeeRole, payer_role: args.payerRole };
+  let { data: payment, error: lookupError } = await args.db.from("payments").select("*")
+    .eq("order_id", args.orderId).eq("payer_id", args.payerId)
+    .eq("provider_name", "escrowpay").eq("provider_environment", "test")
+    .eq("payment_model", "escrowpay_marketplace").contains("provider_metadata", metadata).maybeSingle();
+  if (lookupError) throw new HttpError(500, "Could not check the existing payee payment.");
+
+  if (payment) {
+    if (Math.round(Number(payment.amount) * 100) !== args.amountMinor || payment.payee_id !== args.payeeId) {
+      throw new HttpError(409, "The saved payee payment no longer matches the agreed order allocation. Support review is required.");
+    }
+  } else {
+    const { data: inserted, error: insertError } = await args.db.from("payments").insert({
+      order_id: args.orderId, payer_id: args.payerId, payee_id: args.payeeId,
+      rail: "bank_transfer", amount: args.amountMinor / 100, currency: "NGN",
+      provider: "escrowpay", provider_name: "escrowpay", provider_environment: "test",
+      payment_model: "escrowpay_marketplace", status: "pending",
+      provider_settlement_status: "pending", refund_status: "not_requested",
+      provider_metadata: { order_reference: args.orderId, ...metadata, allocation_minor: args.amountMinor },
+    }).select("*").single();
+    if (insertError?.code === "23505") {
+      const retry = await args.db.from("payments").select("*")
+        .eq("order_id", args.orderId).eq("payer_id", args.payerId)
+        .eq("provider_name", "escrowpay").eq("provider_environment", "test")
+        .eq("payment_model", "escrowpay_marketplace").contains("provider_metadata", metadata).maybeSingle();
+      if (retry.error || !retry.data) throw new HttpError(409, "A concurrent payee checkout was created. Refresh and retry.");
+      payment = retry.data;
+      if (Math.round(Number(payment.amount) * 100) !== args.amountMinor || payment.payee_id !== args.payeeId) {
+        throw new HttpError(409, "The saved payee payment does not match the agreed allocation.");
+      }
+    } else if (insertError || !inserted) {
+      throw new HttpError(500, "Could not create the payee payment record.");
+    } else payment = inserted;
+  }
+
+  let tx: Record<string, unknown> | null = null;
+  let transactionId = typeof payment.provider_transaction_id === "string" ? payment.provider_transaction_id : null;
+  if (transactionId) {
+    tx = unwrapData(await args.ep.transaction(transactionId));
+  } else {
+    const created = unwrapData(await args.ep.request<Record<string, unknown>>("/transactions", {
+      method: "POST",
+      idempotencyKey: await stableUuid(`order:${args.orderId}:payee:${args.payeeRole}:${args.payerRole}:create`),
+      body: {
+        type: "standard", amount_minor: args.amountMinor, currency: "NGN", funding_mode: "exact",
+        payer: { party_type: "party", party_id: args.payerPartyId },
+        beneficiary: { party_type: "party", party_id: args.payeePartyId },
+        payout_account_id: args.payoutAccountId,
+        payout_preference: "manual", release_policy: "manual_only", refund_policy: "manual_only",
+        marketplace_commission_bps: 0, external_reference: args.orderId,
+        description: args.description,
+        metadata: { tes_order_id: args.orderId, tes_payee_role: args.payeeRole, tes_payer_role: args.payerRole },
+      },
+    }));
+    transactionId = typeof created.id === "string" ? created.id : typeof created.transaction_id === "string" ? created.transaction_id : null;
+    if (!transactionId) throw new HttpError(502, "EscrowPay did not return a transaction identifier.");
+    const { error: saveTransactionError } = await args.db.from("payments").update({
+      provider_transaction_id: transactionId, provider_last_status: String(created.status ?? "created"), status: "processing",
+    }).eq("id", payment.id);
+    if (saveTransactionError) throw new HttpError(500, "EscrowPay created a transaction but TES could not save its identifier. Retry through the same checkout; do not create a manual payment.");
+    tx = unwrapData(await args.ep.transaction(transactionId));
+  }
+
+  let providerStatus = String(tx.status ?? "").toLowerCase();
+  const underReview = ["under_review", "compliance_hold", "administrative_hold", "on_hold", "held"].includes(providerStatus)
+    || tx.compliance_hold === true || tx.administrative_hold === true || tx.hold_active === true;
+  if (underReview) throw new HttpError(409, "EscrowPay has placed this payee transaction under review. No new checkout was opened.", "compliance_hold");
+  if (["expired", "cancelled", "failed", "refunded", "overpaid"].includes(providerStatus)) {
+    throw new HttpError(409, "This payee transaction is not reusable. Support reconciliation is required before another attempt.");
+  }
+
+  if (["funded", "partially_released", "partially_refunded", "released", "settled"].includes(providerStatus)) {
+    const fundedMinor = Number(tx.funded_minor ?? 0);
+    await args.db.from("payments").update({
+      provider_last_status: providerStatus,
+      provider_funded_amount: Number.isSafeInteger(fundedMinor) ? fundedMinor / 100 : null,
+      provider_funded_at: new Date().toISOString(), status: "processing",
+    }).eq("id", payment.id);
+    return { paymentId: payment.id, transactionId, checkoutUrl: null as string | null, funded: true, status: providerStatus, amountMinor: args.amountMinor };
+  }
+
+  if (["created", "draft"].includes(providerStatus)) {
+    const version = Number(tx.version);
+    if (!Number.isInteger(version)) throw new HttpError(502, "EscrowPay transaction version is unavailable; activation was not attempted.");
+    await args.ep.request(`/transactions/${encodeURIComponent(transactionId)}/activate`, {
+      method: "POST", idempotencyKey: await stableUuid(`order:${args.orderId}:payee:${args.payeeRole}:${args.payerRole}:activate`), body: { version },
+    });
+    tx = unwrapData(await args.ep.transaction(transactionId));
+    providerStatus = String(tx.status ?? "").toLowerCase();
+  }
+
+  let checkoutUrl = typeof payment.provider_checkout_url === "string" ? payment.provider_checkout_url : null;
+  let checkoutReference = typeof payment.provider_checkout_reference === "string" ? payment.provider_checkout_reference : null;
+  if (!checkoutUrl) {
+    const session = unwrapData(await args.ep.request<Record<string, unknown>>(
+      `/transactions/${encodeURIComponent(transactionId)}/checkout-sessions`,
+      {
+        method: "POST",
+        idempotencyKey: await stableUuid(`order:${args.orderId}:payee:${args.payeeRole}:${args.payerRole}:checkout`),
+        body: { allowed_channels: ["bank_transfer"] },
+      },
+    ));
+    checkoutUrl = typeof session.checkout_url === "string" ? session.checkout_url : null;
+    checkoutReference = typeof session.id === "string" ? session.id : null;
+  }
+  if (!checkoutUrl || !checkoutUrl.startsWith("https://")) {
+    throw new HttpError(502, "EscrowPay did not return a valid hosted checkout URL. Do not create another payment.");
+  }
+  const { error: saveLinkError } = await args.db.from("payments").update({
+    provider_transaction_id: transactionId, provider_checkout_reference: checkoutReference,
+    provider_checkout_url: checkoutUrl, provider_last_status: providerStatus || "awaiting_funding", status: "processing",
+  }).eq("id", payment.id);
+  if (saveLinkError) throw new HttpError(500, "Checkout was created but TES could not save the payment link. Retry through the same checkout.");
+  return { paymentId: payment.id, transactionId, checkoutUrl, funded: false, status: providerStatus || "awaiting_funding", amountMinor: args.amountMinor };
+}
+
+async function syncOrderProviderStatus(db: EscrowPayDb, orderId: string) {
+  const [{ data: rows, error: rowsError }, { data: order, error: orderError }] = await Promise.all([
+    db.from("payments").select("status,provider_last_status,provider_settlement_status,refund_status")
+      .eq("order_id", orderId).eq("provider_name", "escrowpay").eq("payment_model", "escrowpay_marketplace"),
+    db.from("orders").select("status,marketplace_resolution_status").eq("id", orderId).maybeSingle(),
+  ]);
+  if (rowsError || orderError || !order || !rows?.length) return "pending";
+  const state = aggregateProviderOrderState(rows.map((row) => ({
+    status: row.status, providerLastStatus: row.provider_last_status,
+    providerSettlementStatus: row.provider_settlement_status, refundStatus: row.refund_status,
+  })));
+  if (state === "funded" && ["SUBMITTED", "APPROVED"].includes(order.status)) {
+    await db.from("orders").update({ status: "FUNDED" }).eq("id", orderId).in("status", ["SUBMITTED", "APPROVED"]);
+  } else if (state === "settled") {
+    await db.from("orders").update({
+      status: "SETTLED", settled_at: new Date().toISOString(),
+      settlement_reason: order.marketplace_resolution_status === "closed_no_refund" ? "dispute_resolved" : "provider_reconciled_release",
+    }).eq("id", orderId).neq("status", "REFUNDED");
+  } else if (state === "refunded" || (state === "mixed_terminal" && order.marketplace_resolution_status === "approved_for_provider_refund")) {
+    await db.from("orders").update({ status: "REFUNDED", marketplace_resolution_status: "provider_refunded" }).eq("id", orderId);
+  } else if (state === "mixed_terminal" && order.marketplace_resolution_status === "closed_no_refund") {
+    await db.from("orders").update({ status: "SETTLED", settled_at: new Date().toISOString(), settlement_reason: "dispute_resolved" }).eq("id", orderId);
+  }
+  return state;
+}
+
+async function syncDeliveryFeePaidAt(db: EscrowPayDb, order: Record<string, unknown>) {
+  const feeMinor = Math.round(Number(order.delivery_fee ?? 0) * 100);
+  if (!Number.isSafeInteger(feeMinor) || feeMinor <= 0) return false;
+  const { data: rows, error } = await db.from("payments").select("payer_id,amount,status,provider_last_status,provider_metadata")
+    .eq("order_id", String(order.id)).eq("provider_name", "escrowpay").eq("payment_model", "escrowpay_marketplace");
+  if (error) return false;
+  const deliveryRows = (rows ?? []).filter((row) =>
+    row.provider_metadata && typeof row.provider_metadata === "object"
+      && (row.provider_metadata as Record<string, unknown>).payee_role === "delivery_agent"
+  );
+  const funded = deliveryFeeSharesFunded({
+    feeMinor, payer: (order.fee_payer ?? "seller_pays") as FeePayer,
+    buyerId: String(order.buyer_id), sellerId: String(order.seller_id),
+    payments: deliveryRows.map((row) => ({
+      payerId: String(row.payer_id), amount: Number(row.amount),
+      payeeRole: String((row.provider_metadata as Record<string, unknown>).payee_role ?? ""),
+      providerLastStatus: row.provider_last_status, status: row.status,
+    })),
+  });
+  if (funded) {
+    await db.from("orders").update({ fee_share_paid_at: new Date().toISOString() }).eq("id", String(order.id)).is("fee_share_paid_at", null);
+  }
+  return funded;
+}
+
+
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
@@ -186,73 +374,164 @@ Deno.serve(async (req) => {
       await enforceRateLimit(db, userId, "escrowpay:checkout:daily", { limit: 20, windowMs: 86_400_000 }, "starting checkouts today");
       const orderId = body.orderId;
       if (typeof orderId !== "string") throw new HttpError(400, "orderId is required.");
-      const { data: order } = await db.from("orders").select("id,buyer_id,seller_id,status,total,currency,fulfillment_type,terms_accepted_at,buyer_purchase_terms_accepted_at,platform_commission_pct,marketplace_resolution_status,delivery_fee,agent_id,deal_agent_id").eq("id", orderId).maybeSingle();
+      const { data: order } = await db.from("orders").select("id,buyer_id,seller_id,status,total,currency,fulfillment_type,terms_accepted_at,buyer_purchase_terms_accepted_at,platform_commission_pct,marketplace_resolution_status,deal_agent_id").eq("id", orderId).maybeSingle();
       if (!order) throw new HttpError(404, "Order not found.");
       if (order.buyer_id === order.seller_id) throw new HttpError(409, "A buyer cannot purchase their own order.");
       if (!["pickup", "seller_delivery"].includes(String(order.fulfillment_type ?? ""))) throw new HttpError(409, "EscrowPay checkout is available only for orders explicitly agreed as pickup or seller delivery.");
       if (order.buyer_id !== userId) throw new HttpError(403, "Only the buyer can start checkout.");
       if (!["SUBMITTED", "APPROVED"].includes(order.status) || (!order.terms_accepted_at && !order.buyer_purchase_terms_accepted_at)) throw new HttpError(409, "The order and its terms must be accepted before checkout.");
-      if (order.currency !== "NGN") throw new HttpError(409, "Only NGN orders are supported.");
-      if (Number(order.delivery_fee ?? 0) > 0 || order.agent_id || order.deal_agent_id) {
-        throw new HttpError(409, "This order has a delivery fee or additional payee. The separate EscrowPay multi-beneficiary delivery transaction is not enabled yet; checkout is blocked rather than misdirecting those funds.");
-      }
+      if (String(order.currency ?? "").toUpperCase() !== "NGN") throw new HttpError(409, "Only NGN orders are supported.");
       if (order.marketplace_resolution_status === "open") throw new HttpError(409, "This order is under dispute.");
-      const [{ data: buyer }, { data: seller }, { data: sellerPayout }, { data: payment }] = await Promise.all([
-        db.from("marketplace_provider_participants").select("party_id,verification_status").eq("user_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle(),
-        db.from("marketplace_provider_participants").select("party_id,verification_status").eq("user_id", order.seller_id).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle(),
-        db.from("marketplace_provider_payout_accounts").select("payout_account_id,payout_eligible,verification_status,account_name_match").eq("user_id", order.seller_id).eq("provider_name", "escrowpay").eq("provider_environment", "test").eq("is_default", true).maybeSingle(),
-        db.from("payments").select("id,status,provider_name,payment_model,provider_transaction_id,provider_checkout_url,provider_last_status").eq("order_id", orderId).eq("payer_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", "test").order("created_at", { ascending: false }).limit(1).maybeSingle(),
-      ]);
-      if (!buyer || buyer.verification_status !== "verified" || !seller || seller.verification_status !== "verified") throw new HttpError(409, "Both buyer and seller must complete EscrowPay verification.");
-      if (!sellerPayout || sellerPayout.verification_status !== "verified" || !sellerPayout.payout_eligible || sellerPayout.account_name_match !== true) throw new HttpError(409, "Seller must have a verified, eligible payout account with a provider-confirmed account-name match.");
-      if (payment?.provider_transaction_id && payment.provider_checkout_url) return jsonResponse({ checkoutUrl: payment.provider_checkout_url, transactionId: payment.provider_transaction_id, reused: true });
-      const amountMinor = minor(order.total);
-      const commissionBps = Math.round(Number(order.platform_commission_pct ?? 0) * 100);
-      if (!Number.isInteger(commissionBps) || commissionBps < 0 || commissionBps > 10000) throw new HttpError(409, "Marketplace commission is invalid.");
-      const transaction = unwrapData(await ep.request<Record<string, unknown>>("/transactions", {
-        method: "POST", idempotencyKey: await stableUuid(`order:${orderId}:create`),
-        body: {
-          type: "standard", amount_minor: amountMinor, currency: "NGN", funding_mode: "exact",
-          payer: { party_type: "party", party_id: buyer.party_id },
-          beneficiary: { party_type: "party", party_id: seller.party_id },
-          payout_account_id: sellerPayout.payout_account_id,
-          payout_preference: "manual",
-          release_policy: "manual_only", refund_policy: "manual_only",
-          marketplace_commission_bps: commissionBps,
-          external_reference: orderId, description: `TES marketplace order ${orderId}`,
-          metadata: { tes_order_id: orderId },
-        },
-      }));
-      const transactionId = typeof transaction.id === "string" ? transaction.id : typeof transaction.transaction_id === "string" ? transaction.transaction_id : null;
-      if (!transactionId) throw new HttpError(502, "EscrowPay did not return a transaction identifier.");
-      const fresh = unwrapData(await ep.transaction(transactionId));
-      const version = Number(fresh.version ?? transaction.version);
-      if (!Number.isInteger(version)) throw new HttpError(502, "EscrowPay transaction version is unavailable; activation was not attempted.");
-      await ep.request(`/transactions/${encodeURIComponent(transactionId)}/activate`, { method: "POST", idempotencyKey: await stableUuid(`order:${orderId}:activate`), body: { version } });
-      const session = unwrapData(await ep.request<Record<string, unknown>>(`/transactions/${encodeURIComponent(transactionId)}/checkout-sessions`, {
-        method: "POST", idempotencyKey: await stableUuid(`order:${orderId}:checkout`), body: { allowed_channels: ["bank_transfer"] },
-      }));
-      const checkoutUrl = typeof session.checkout_url === "string" ? session.checkout_url : null;
-      if (!checkoutUrl) throw new HttpError(502, "EscrowPay created the checkout session but returned no recognized hosted checkout URL. Do not create another payment.");
-      const patch = {
-        provider: "escrowpay", provider_name: "escrowpay", provider_environment: "test",
-        provider_transaction_id: transactionId, provider_checkout_reference: typeof session.id === "string" ? session.id : null,
-        provider_checkout_url: checkoutUrl, provider_last_status: "awaiting_funding",
-        payment_model: "escrowpay_marketplace", status: "processing",
-      };
-      if (payment?.id) {
-        const { error } = await db.from("payments").update(patch).eq("id", payment.id);
-        if (error) throw new HttpError(500, "Checkout was created but TES could not save the payment link. Contact support; do not start another checkout.");
-      } else {
-        const { error } = await db.from("payments").insert({
-          order_id: orderId, payer_id: userId, payee_id: order.seller_id, rail: "bank_transfer",
-          amount: Number(order.total), currency: "NGN",
-          ...patch, provider_settlement_status: "pending", refund_status: "not_requested",
-          provider_metadata: { order_reference: orderId },
-        });
-        if (error) throw new HttpError(500, "Checkout was created but TES could not save the payment link. Contact support; do not start another checkout.");
+
+      let dealAgentCommissionPct = 0;
+      if (order.deal_agent_id) {
+        const { data: deal } = await db.from("deals").select("commission_pct")
+          .eq("order_id", orderId).eq("agent_id", order.deal_agent_id).limit(1).maybeSingle();
+        if (!deal) throw new HttpError(409, "The deal-agent commission could not be verified. Checkout is blocked.");
+        dealAgentCommissionPct = Number(deal.commission_pct ?? 0);
       }
-      return jsonResponse({ checkoutUrl, transactionId, environment: "test" });
+      let plan: ReturnType<typeof buildOrderPaymentPlan>;
+      try {
+        plan = buildOrderPaymentPlan({
+          buyerId: order.buyer_id, sellerId: order.seller_id, total: Number(order.total),
+          platformCommissionPct: Number(order.platform_commission_pct ?? 0),
+          dealAgentId: order.deal_agent_id, dealAgentCommissionPct,
+        });
+      } catch (error) {
+        throw new HttpError(409, error instanceof Error ? error.message : "Order payee allocation is invalid.");
+      }
+
+      const { data: legacyRows, error: legacyError } = await db.from("payments")
+        .select("id,provider_metadata,provider_transaction_id")
+        .eq("order_id", orderId).eq("provider_name", "escrowpay").eq("provider_environment", "test")
+        .eq("payment_model", "escrowpay_marketplace");
+      if (legacyError) throw new HttpError(500, "Could not inspect existing EscrowPay payment attempts.");
+      if ((legacyRows ?? []).some((row) => !row.provider_metadata || typeof row.provider_metadata !== "object" || !(row.provider_metadata as Record<string, unknown>).payee_role)) {
+        throw new HttpError(409, "A single-payee EscrowPay checkout already exists for this order. It cannot be converted after funding has started; support review is required.");
+      }
+
+      const userPayeeIds = [...new Set(plan.payments.map((p) => p.payeeId).filter((id): id is string => Boolean(id)))];
+      const participantIds = [...new Set([userId, ...userPayeeIds])];
+      const [{ data: participants }, { data: payouts }] = await Promise.all([
+        db.from("marketplace_provider_participants").select("user_id,party_id,verification_status")
+          .in("user_id", participantIds).eq("provider_name", "escrowpay").eq("provider_environment", "test"),
+        db.from("marketplace_provider_payout_accounts").select("user_id,payout_account_id,payout_eligible,verification_status,account_name_match")
+          .in("user_id", userPayeeIds).eq("provider_name", "escrowpay").eq("provider_environment", "test").eq("is_default", true),
+      ]);
+      const participantByUser = new Map((participants ?? []).map((row) => [row.user_id, row]));
+      const payoutByUser = new Map((payouts ?? []).map((row) => [row.user_id, row]));
+      const buyer = participantByUser.get(userId);
+      if (!buyer || buyer.verification_status !== "verified") throw new HttpError(409, "The buyer must complete EscrowPay identity verification before checkout.");
+
+      let platformPartyId: string | null = null;
+      let platformPayoutId: string | null = null;
+      if (plan.payments.some((p) => p.payeeRole === "platform")) {
+        platformPartyId = Deno.env.get("ESCROWPAY_PLATFORM_PARTY_ID") ?? null;
+        platformPayoutId = Deno.env.get("ESCROWPAY_PLATFORM_PAYOUT_ACCOUNT_ID") ?? null;
+        if (!platformPartyId || !platformPayoutId) throw new HttpError(409, "The platform business payout destination is not verified. The current commission cannot be collected until platform KYB and payout setup are complete.");
+        const [{ data: platformParticipant }, { data: platformPayout }] = await Promise.all([
+          db.from("marketplace_provider_participants").select("party_id,verification_status")
+            .eq("party_id", platformPartyId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle(),
+          db.from("marketplace_provider_payout_accounts").select("payout_account_id,provider_party_id,payout_eligible,verification_status,account_name_match")
+            .eq("payout_account_id", platformPayoutId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle(),
+        ]);
+        if (!platformParticipant || platformParticipant.verification_status !== "verified" || !platformPayout ||
+            platformPayout.provider_party_id !== platformPartyId || platformPayout.verification_status !== "verified" ||
+            !platformPayout.payout_eligible || platformPayout.account_name_match !== true) {
+          throw new HttpError(409, "The platform business payout destination is not provider-verified. No checkout was created.");
+        }
+      }
+
+      const checkoutLinks: Array<{ payeeRole: string; amountMinor: number; checkoutUrl: string; status: string }> = [];
+      let fundedCount = 0;
+      for (const planned of plan.payments) {
+        let payeePartyId: string;
+        let payoutAccountId: string;
+        if (planned.payeeRole === "platform") {
+          if (!platformPartyId || !platformPayoutId) throw new HttpError(409, "Platform payout setup is incomplete.");
+          payeePartyId = platformPartyId; payoutAccountId = platformPayoutId;
+        } else {
+          const participant = planned.payeeId ? participantByUser.get(planned.payeeId) : null;
+          const payout = planned.payeeId ? payoutByUser.get(planned.payeeId) : null;
+          if (!participant || participant.verification_status !== "verified") throw new HttpError(409, `${planned.payeeRole.replace("_", " ")} must complete EscrowPay identity verification before checkout.`);
+          if (!payout || payout.verification_status !== "verified" || !payout.payout_eligible || payout.account_name_match !== true) {
+            throw new HttpError(409, `${planned.payeeRole.replace("_", " ")} must have a verified, eligible payout account with a provider-confirmed account-name match.`);
+          }
+          payeePartyId = participant.party_id; payoutAccountId = payout.payout_account_id;
+        }
+        const result = await createOrReuseCheckout({
+          db, ep, orderId, payerId: userId, payerRole: "buyer", payerPartyId: buyer.party_id,
+          payeeId: planned.payeeId, payeeRole: planned.payeeRole, payeePartyId, payoutAccountId,
+          amountMinor: planned.amountMinor, description: `TES order ${orderId} — ${planned.payeeRole.replace("_", " ")}`,
+        });
+        if (result.funded) fundedCount++;
+        else if (result.checkoutUrl) checkoutLinks.push({
+          payeeRole: planned.payeeRole, amountMinor: planned.amountMinor, checkoutUrl: result.checkoutUrl, status: result.status,
+        });
+      }
+      await syncOrderProviderStatus(db, orderId);
+      const allFunded = fundedCount === plan.payments.length;
+      return jsonResponse({
+        checkoutLinks, checkoutUrl: checkoutLinks.length === 1 ? checkoutLinks[0].checkoutUrl : null,
+        paymentCount: plan.payments.length, fundedCount, allFunded, totalMinor: plan.totalMinor, environment: "test",
+      });
+    }
+
+    if (action === "create_delivery_fee_checkout") {
+      await enforceRateLimit(db, userId, "escrowpay:delivery-fee:hour", { limit: 5, windowMs: 3_600_000 }, "starting delivery-fee checkouts");
+      await enforceRateLimit(db, userId, "escrowpay:delivery-fee:daily", { limit: 20, windowMs: 86_400_000 }, "starting delivery-fee checkouts today");
+      const orderId = body.orderId;
+      if (typeof orderId !== "string") throw new HttpError(400, "orderId is required.");
+      const { data: order } = await db.from("orders").select("id,buyer_id,seller_id,status,delivery_fee,fee_payer,agent_id,delivery_selection_mode,delivery_agent_agreed_by_buyer,delivery_agent_agreed_by_seller,fee_share_paid_at")
+        .eq("id", orderId).maybeSingle();
+      if (!order) throw new HttpError(404, "Order not found.");
+      const payerRole = order.buyer_id === userId ? "buyer" : order.seller_id === userId ? "seller" : null;
+      if (!payerRole) throw new HttpError(403, "Only the buyer or seller can fund the agreed delivery fee.");
+      if (!["FUNDED", "IN_FULFILLMENT"].includes(order.status)) throw new HttpError(409, "The order must be funded before its delivery fee can be collected.");
+      const feeMinor = Math.round(Number(order.delivery_fee ?? 0) * 100);
+      if (!Number.isSafeInteger(feeMinor) || feeMinor < 0) throw new HttpError(409, "The delivery fee is invalid.");
+      if (feeMinor === 0) return jsonResponse({ notRequired: true, amountMinor: 0 });
+      if (order.fee_share_paid_at) return jsonResponse({ alreadyFunded: true, amountMinor: 0 });
+      if (!order.agent_id) throw new HttpError(409, "The selected transporter must accept the assignment before the delivery fee can be funded.");
+      if (order.delivery_selection_mode === "buyer_seller_agree" && !(order.delivery_agent_agreed_by_buyer && order.delivery_agent_agreed_by_seller)) {
+        throw new HttpError(409, "Both buyer and seller must agree to the selected transporter before funding the delivery fee.");
+      }
+
+      let plan: ReturnType<typeof buildDeliveryFeePaymentPlan>;
+      try {
+        plan = buildDeliveryFeePaymentPlan({
+          feeMinor, payer: (order.fee_payer ?? "seller_pays") as FeePayer,
+          buyerId: order.buyer_id, sellerId: order.seller_id, transporterId: order.agent_id,
+        });
+      } catch (error) {
+        throw new HttpError(409, error instanceof Error ? error.message : "Delivery-fee allocation is invalid.");
+      }
+      const planned = plan.payments.find((p) => p.payerId === userId);
+      if (!planned) return jsonResponse({ notRequired: true, amountMinor: 0 });
+
+      const [{ data: payer }, { data: transporter }, { data: transporterPayout }] = await Promise.all([
+        db.from("marketplace_provider_participants").select("party_id,verification_status")
+          .eq("user_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle(),
+        db.from("marketplace_provider_participants").select("party_id,verification_status")
+          .eq("user_id", order.agent_id).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle(),
+        db.from("marketplace_provider_payout_accounts").select("payout_account_id,payout_eligible,verification_status,account_name_match")
+          .eq("user_id", order.agent_id).eq("provider_name", "escrowpay").eq("provider_environment", "test").eq("is_default", true).maybeSingle(),
+      ]);
+      if (!payer || payer.verification_status !== "verified") throw new HttpError(409, "Complete EscrowPay identity verification before paying the delivery fee.");
+      if (!transporter || transporter.verification_status !== "verified" || !transporterPayout ||
+          transporterPayout.verification_status !== "verified" || !transporterPayout.payout_eligible || transporterPayout.account_name_match !== true) {
+        throw new HttpError(409, "The assigned transporter must be on TES and have a verified EscrowPay payout destination before the delivery fee can be funded.");
+      }
+      const result = await createOrReuseCheckout({
+        db, ep, orderId, payerId: userId, payerRole, payerPartyId: payer.party_id,
+        payeeId: order.agent_id, payeeRole: "delivery_agent", payeePartyId: transporter.party_id,
+        payoutAccountId: transporterPayout.payout_account_id, amountMinor: planned.amountMinor,
+        description: `TES delivery fee for order ${orderId}`,
+      });
+      await syncDeliveryFeePaidAt(db, order);
+      await syncOrderProviderStatus(db, orderId);
+      if (result.funded) return jsonResponse({ alreadyFunded: true, amountMinor: planned.amountMinor, transactionId: result.transactionId });
+      return jsonResponse({ checkoutUrl: result.checkoutUrl, amountMinor: planned.amountMinor, payerRole, transactionId: result.transactionId, reused: result.status === "awaiting_funding" });
     }
 
     if (action === "reconcile") {
