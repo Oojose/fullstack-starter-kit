@@ -24,7 +24,7 @@ export function BuyerHomePage() {
   const orders = ordersQuery.data;
   const open = orders.filter(isOpen);
   const mine = open.filter((o) => needsMyAction(o, "buyer"));
-  const unread = (inboxQuery.data ?? []).filter((n) => !n.readAt).length;
+  const unread = inboxQuery.isError ? 0 : (inboxQuery.data ?? []).filter((n) => !n.readAt).length;
   const currencies = new Set(open.map((o) => o.currency));
   const ccy = open[0]?.currency ?? "NGN";
 
