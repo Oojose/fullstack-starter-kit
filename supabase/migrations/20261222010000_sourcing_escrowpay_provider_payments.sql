@@ -77,21 +77,50 @@ create index if not exists sourcing_provider_payments_stale_idx
 alter table public.sourcing_provider_payments enable row level security;
 
 revoke all on table public.sourcing_provider_payments from public, anon, authenticated;
-grant select on table public.sourcing_provider_payments to authenticated;
 grant all on table public.sourcing_provider_payments to service_role;
 
 drop policy if exists sourcing_provider_payments_party_select on public.sourcing_provider_payments;
-create policy sourcing_provider_payments_party_select
-  on public.sourcing_provider_payments
-  for select to authenticated
-  using (
-    public.is_sourcing_party(request_id)
-    or exists (
-      select 1 from public.sourcing_requests r
-      where r.id = sourcing_provider_payments.request_id
-        and r.transporter_id = auth.uid()
-    )
-  );
+
+create or replace function public.get_sourcing_provider_payment_status(p_request_id uuid)
+returns table (
+  id uuid,
+  payee_role text,
+  amount_minor bigint,
+  currency text,
+  status text,
+  provider_last_status text,
+  provider_funded_minor bigint,
+  provider_released_minor bigint,
+  provider_refunded_minor bigint,
+  checkout_url text
+)
+language plpgsql
+stable
+security definer
+set search_path to 'public', 'pg_temp'
+as $function$
+begin
+  if auth.uid() is null or (
+    not public.is_sourcing_party(p_request_id)
+    and not exists (select 1 from public.sourcing_requests r where r.id = p_request_id and r.transporter_id = auth.uid())
+  ) then
+    raise exception 'Not authorized to view sourcing payment status.'
+      using errcode = '42501';
+  end if;
+
+  return query
+  select p.id, p.payee_role, p.amount_minor, p.currency, p.status, p.provider_last_status,
+         p.provider_funded_minor, p.provider_released_minor, p.provider_refunded_minor,
+         case when r.client_id = auth.uid() then p.provider_checkout_url else null end
+  from public.sourcing_provider_payments p
+  join public.sourcing_requests r on r.id = p.request_id
+  where p.request_id = p_request_id
+  order by p.created_at;
+end
+$function$;
+
+revoke all on function public.get_sourcing_provider_payment_status(uuid) from public, anon;
+grant execute on function public.get_sourcing_provider_payment_status(uuid) to authenticated, service_role;
 
 comment on table public.sourcing_provider_payments is
   'Per-payee EscrowPay test transactions for sourcing. Provider records are authoritative; wallet_reservations and financial_ledger remain internal accounting mirrors.';
