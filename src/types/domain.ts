@@ -113,6 +113,7 @@ export const PaymentIntentSchema = z.object({
   rail: PaymentRail,
   status: z.enum(["pending", "processing", "settled", "failed", "refunded"]),
   createdAt: z.string(),
+  settledAt: z.string().nullable().optional(),
 });
 export type PaymentIntent = z.infer<typeof PaymentIntentSchema>;
 

@@ -27,7 +27,7 @@ import { AgentHomePage } from "@/features/agent/HomePage";
 import { AgentDealsPage, AgentDealDetailPage } from "@/features/agent/DealsPages";
 import { ProposeDealPage } from "@/features/communication/ProposeDealPage";
 import { AgentDeliveriesPage } from "@/features/agent/DeliveriesPage";
-import { WalletPage } from "@/features/wallet/pages";
+import { PaymentsHomePage } from "@/features/payments/pages";
 import { SourcingListPage, NewSourcingPage, SourcingDetailPage } from "@/features/sourcing/pages";
 import { SourcerProfilePage } from "@/features/sourcing/ProfilePage";
 import { routeBase } from "@/app/nav";
@@ -128,9 +128,9 @@ export function AppRoutes() {
         <Route path="deals/new" element={<ProposeDealPage />} />
         <Route path="sellers" element={<SellersListPage />} />
         <Route path="sellers/:sellerId" element={<SellerProfilePage />} />
-        <Route path="payments" element={<Navigate to="/buyer/wallet?tab=payments" replace />} />
-        <Route path="financing" element={<Navigate to="/buyer/wallet" replace />} />
-        <Route path="wallet" element={<WalletPage />} />
+        <Route path="payments" element={<PaymentsHomePage />} />
+        <Route path="financing" element={<Navigate to="/buyer/payments" replace />} />
+        <Route path="wallet" element={<Navigate to="/buyer/payments" replace />} />
         <Route path="analytics" element={<AnalyticsPage />} />
         <Route path="me" element={<ProfileHubPage />} />
         <Route path="welcome" element={<OnboardingPage />} />
@@ -152,8 +152,8 @@ export function AppRoutes() {
         <Route path="orders/:orderId" element={<OrderDetailPage />} />
         <Route path="deals/new" element={<ProposeDealPage />} />
         <Route path="shipments" element={<Navigate to="/seller/orders?tab=shipping" replace />} />
-        <Route path="payments" element={<Navigate to="/seller/wallet?tab=payments" replace />} />
-        <Route path="wallet" element={<WalletPage />} />
+        <Route path="payments" element={<PaymentsHomePage />} />
+        <Route path="wallet" element={<Navigate to="/seller/payments" replace />} />
         <Route path="analytics" element={<AnalyticsPage />} />
         <Route path="me" element={<ProfileHubPage />} />
         <Route path="welcome" element={<OnboardingPage />} />
@@ -177,7 +177,8 @@ export function AppRoutes() {
         <Route path="buyers" element={<Navigate to="/transporter/deals" replace />} />
         <Route path="sellers" element={<SellersListPage />} />
         <Route path="sellers/:sellerId" element={<SellerProfilePage />} />
-        <Route path="wallet" element={<WalletPage />} />
+        <Route path="payments" element={<PaymentsHomePage />} />
+        <Route path="wallet" element={<Navigate to="/transporter/payments" replace />} />
         <Route path="analytics" element={<AnalyticsPage />} />
         <Route path="notifications" element={<Navigate to="/transporter/settings/notifications" replace />} />
         <Route path="me" element={<ProfileHubPage />} />
@@ -198,7 +199,8 @@ export function AppRoutes() {
         <Route path="nearby" element={<NearbyRequestsPage />} />
         <Route path="transporters" element={<MyTransportersPage />} />
         <Route path="profile" element={<SourcerProfilePage />} />
-        <Route path="wallet" element={<WalletPage />} />
+        <Route path="payments" element={<PaymentsHomePage />} />
+        <Route path="wallet" element={<Navigate to="/sourcer/payments" replace />} />
         <Route path="analytics" element={<AnalyticsPage />} />
         <Route path="me" element={<ProfileHubPage />} />
         <Route path="welcome" element={<OnboardingPage />} />
