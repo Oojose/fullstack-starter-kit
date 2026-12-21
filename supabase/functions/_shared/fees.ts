@@ -139,10 +139,14 @@ export function buildSourcingReceipts(i: { actualGoodsMinor: number; savingMinor
 }
 
 /** Receipts when a sourcing request ends with money returned: a dispute decision (some or none to the Sourcer) or a full refund (sourcerMinor = 0). */
-export function buildSourcingRefundReceipts(i: { escrowMinor: number; sourcerMinor: number; clientMinor: number; parties: { clientId: string; sourcerId?: string | null } }): ReceiptDraft[] {
+export function buildSourcingRefundReceipts(i: {
+  escrowMinor: number; sourcerMinor: number; clientMinor: number; deliveryAgentMinor?: number;
+  parties: { clientId: string; sourcerId?: string | null; deliveryAgentId?: string | null };
+}): ReceiptDraft[] {
   const client: ReceiptLine[] = [paidIntoEscrow(i.escrowMinor)];
   if (i.clientMinor > 0) client.push({ key: "refund", label: "Returned to you", amountMinor: i.clientMinor, kind: "credit" });
   const out = [draft("client", i.parties.clientId, client)];
   if (i.sourcerMinor > 0 && i.parties.sourcerId) out.push(draft("sourcer", i.parties.sourcerId, [{ key: "decision_share", label: "Your share of the escrow after the decision", amountMinor: i.sourcerMinor, kind: "credit" }]));
+  if ((i.deliveryAgentMinor ?? 0) > 0 && i.parties.deliveryAgentId) out.push(draft("delivery_agent", i.parties.deliveryAgentId, [{ key: "delivery_fee", label: "Completed delivery fee", amountMinor: i.deliveryAgentMinor!, kind: "credit" }]));
   return out;
 }
