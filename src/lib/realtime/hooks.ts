@@ -5,6 +5,7 @@ import { useRealtimeInvalidate } from "./useRealtimeInvalidate";
 export function useRealtimeOrders() {
   const { userId } = useRole();
   useRealtimeInvalidate({ table: "orders", filter: userId ? `buyer_id=eq.${userId}` : undefined, queryKey: ["orders"] });
+  useRealtimeInvalidate({ table: "orders", filter: userId ? `buyer_id=eq.${userId}` : undefined, queryKey: ["buyer-home"] });
   useRealtimeInvalidate({ table: "orders", filter: userId ? `seller_id=eq.${userId}` : undefined, queryKey: ["requests"] });
 }
 export function useRealtimeNotifications() {
