@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/Card";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { RoleSwitcher } from "@/components/ui/RoleSwitcher";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { ErrorState } from "@/components/ui/ErrorState";
 import { useRole } from "@/app/RoleContext";
 import { NAV_BY_ROLE, ROLE_LABEL, groupedNav, mobileTabs, routeBase } from "@/app/nav";
 import { profilesRepository } from "@/lib/repositories";
@@ -30,6 +31,7 @@ export function ProfileHubPage() {
         <div className="min-w-0">
           {me.isLoading ? <Skeleton className="h-5 w-32" /> : <h1 className="truncate text-[17px]">{name || ROLE_LABEL[role]}</h1>}
           <p className="text-[13px] text-body">{ROLE_LABEL[role]}</p>
+          {me.isError && <button type="button" onClick={() => void me.refetch()} className="mt-1 text-left text-[12px] font-medium text-primary hover:underline">Retry profile details</button>}
         </div>
       </Card>
       <Card className="p-1.5"><RoleSwitcher /></Card>
