@@ -92,6 +92,8 @@ export function FeeShareControl({ order, role, userId }: { order: Order; role: "
   );
   if (order.feeSharePaidAt) return <p className="rounded-control bg-success-subtle px-3 py-2 text-[13px] text-body">All required delivery-fee shares are funded.</p>;
   if (ownFunded) return <p className="rounded-control bg-success-subtle px-3 py-2 text-[13px] text-body">Your delivery-fee share is provider-confirmed and held until delivery is accepted.</p>;
+  const providerAttemptFailed = Boolean(ownPayment && (["expired", "cancelled", "failed", "refunded", "overpaid"].includes(String(ownPayment.providerStatus ?? "").toLowerCase()) || ownPayment.status === "failed" || ownPayment.status === "refunded"));
+  if (providerAttemptFailed) return <Card className="space-y-2"><h2>Delivery-fee payment needs review</h2><p className="text-[13px] text-body">This provider transaction cannot be reused. Contact support for reconciliation before starting another payment. Do not make a manual transfer.</p></Card>;
   if (dueMinor === 0) return (
     <Card className="space-y-2">
       <h2>Delivery fee</h2>
@@ -108,7 +110,7 @@ export function FeeShareControl({ order, role, userId }: { order: Order; role: "
       </div>
       {payments.isError && <p role="alert" className="text-[12px] text-danger">Your payment status could not be checked. Retry before starting another checkout.</p>}
       <Button loading={pay.isPending} disabled={pay.isPending || payments.isError || payments.isLoading} onClick={() => pay.mutate()}>
-        {ownPayment?.status === "failed" || ownPayment?.status === "refunded" ? "Retry delivery-fee payment" : "Prepare delivery-fee checkout"}
+        Prepare delivery-fee checkout
       </Button>
       {checkoutUrl && <a href={checkoutUrl} target="_blank" rel="noopener noreferrer" className="inline-flex text-[13px] font-medium text-primary hover:underline">Open EscrowPay checkout</a>}
     </Card>
