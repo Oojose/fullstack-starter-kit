@@ -7,6 +7,16 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const base = "https://production-business-api.escrowpay.app/api/v1";
 const headers = (key: string) => ({ Accept: "application/json", "X-API-Key": key });
 const unwrap = (x: any) => x?.data && typeof x.data === "object" ? x.data : x;
+async function callSourcingEscrow(url: string, service: string, body: Record<string, unknown>) {
+  const response = await fetch(url + "/functions/v1/escrowpay-sourcing", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + service, apikey: service, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(String(payload.error ?? payload.message ?? "Sourcing provider reconciliation failed."));
+  return payload;
+}
 
 async function syncOrderProviderStatus(db: ReturnType<typeof createClient<any>>, orderId: string) {
   const [{ data: rows }, { data: order }] = await Promise.all([
@@ -87,7 +97,7 @@ Deno.serve(async (req: Request) => {
   const context = unwrap(await contextRes.json().catch(() => ({})));
   if (!contextRes.ok || context.environment !== "test") return json({ error: "EscrowPay credential context is not confirmed as test; no provider operation was attempted." }, 503);
 
-  const stats = { inboxProcessed: 0, inboxFailed: 0, stuckPaymentsChecked: 0, stuckPaymentsReconciled: 0, stuckOperationsChecked: 0, stuckOperationsReconciled: 0, dueReleases: 0, releasesLocked: 0, refundsAttempted: 0, refundsLocked: 0, failures: [] as string[] };
+  const stats = { inboxProcessed: 0, inboxFailed: 0, stuckPaymentsChecked: 0, stuckPaymentsReconciled: 0, stuckOperationsChecked: 0, stuckOperationsReconciled: 0, sourcingPaymentsChecked: 0, sourcingPaymentsReconciled: 0, dueReleases: 0, releasesLocked: 0, refundsAttempted: 0, refundsLocked: 0, failures: [] as string[] };
   // Recover abandoned claims after a worker crash, then select only events whose retry delay has elapsed.
   const staleBefore = new Date(Date.now() - 10 * 60 * 1000).toISOString();
   await db.from("marketplace_provider_webhook_events").update({
@@ -108,12 +118,23 @@ Deno.serve(async (req: Request) => {
       .eq("id", event.id).eq("processing_status", "received").select("id").maybeSingle();
     if (claimError || !claim) continue; // Another worker already claimed this event.
     try {
+      const { data: payment } = await db.from("payments").select("id,order_id,amount,currency,provider_metadata")
+        .eq("provider_name", "escrowpay").eq("provider_transaction_id", event.provider_transaction_id).maybeSingle();
+      if (!payment) {
+        const { data: sourcingPayment } = await db.from("sourcing_provider_payments").select("id,request_id")
+          .eq("provider_transaction_id", event.provider_transaction_id).maybeSingle();
+        if (!sourcingPayment) throw new Error("Payment mapping is not available yet.");
+        const result = await callSourcingEscrow(url, service, { action: "process_provider_event", transactionId: event.provider_transaction_id });
+        if (!result.found) throw new Error("Sourcing provider transaction mapping was not found.");
+        await db.from("marketplace_provider_webhook_events").update({
+          processing_status: "processed", processed_at: new Date().toISOString(), last_error: null,
+        }).eq("id", event.id);
+        stats.inboxProcessed++;
+        continue;
+      }
       const res = await fetch(base + "/transactions/" + encodeURIComponent(event.provider_transaction_id), { headers: headers(key) });
       const tx = unwrap(await res.json().catch(() => ({})));
       if (!res.ok) throw new Error("provider transaction lookup failed");
-      const { data: payment } = await db.from("payments").select("id,order_id,amount,currency,provider_metadata")
-        .eq("provider_name", "escrowpay").eq("provider_transaction_id", event.provider_transaction_id).maybeSingle();
-      if (!payment) throw new Error("Payment mapping is not available yet.");
       const { data: order } = await db.from("orders").select("*")
         .eq("id", payment.order_id).maybeSingle();
       const metadata = tx.metadata && typeof tx.metadata === "object" ? tx.metadata : {};
