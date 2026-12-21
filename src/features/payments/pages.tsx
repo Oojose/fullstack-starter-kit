@@ -6,6 +6,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { paymentsRepository, walletRepository } from "@/lib/repositories";
 import { money } from "@/lib/format";
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import type { PaymentRail } from "@/types/domain";
 import { ReceiptsPanel } from "@/features/wallet/ReceiptsPanel";
 
@@ -48,7 +49,7 @@ export function PaymentsHomePage({ embedded = false }: { embedded?: boolean } = 
   return (
     <div className="space-y-4">
       {!embedded && <ScreenHeader eyebrow="PAYMENTS" title="Payments" description="Follow provider-confirmed transactions, funding progress and receipts in one place." />}
-      {!isError && <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
+      {!isLoading && !isError && <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
         <Card><p className="text-meta uppercase text-body">Pending payments</p><p className="text-[26px] font-semibold">{money(pendingTotal, currency)}</p><p className="text-[12px] text-body">Awaiting an update from the payment provider</p></Card>
         <Card><p className="text-meta uppercase text-body">Completed this month</p><p className="text-[26px] font-semibold">{money(completedThisMonth, currency)}</p></Card>
         <Card><p className="text-meta uppercase text-body">Transactions</p><p className="text-[26px] font-semibold">{rows.length}</p></Card>
