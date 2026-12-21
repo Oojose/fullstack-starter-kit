@@ -1,0 +1,645 @@
+import { serviceClient, getCallerId, jsonResponse, errorResponse, HttpError, requireServiceRole } from "../_shared/client.ts";
+import { CORS_HEADERS } from "../_shared/cors.ts";
+import { createEscrowPayClient, EscrowPayError, unwrapData } from "../_shared/escrowpayClient.ts";
+import { enforceRateLimit } from "../_shared/rateLimit.ts";
+import { requireMfa } from "../_shared/mfaGuard.ts";
+import { parseAdminRequirement } from "../_shared/mfa.ts";
+import { allocateSourcing } from "../_shared/allocation.ts";
+import { allocateSourcingSettlement } from "../_shared/sourcingSettlement.ts";
+import { transitionSourcing } from "../_shared/sourcingEngine.ts";
+import { issueSourcingReceipts, issueSourcingRefundReceipts } from "../_shared/receipts.ts";
+
+const apiKey = () => Deno.env.get("ESCROWPAY_SECRET_KEY") ?? Deno.env.get("ESCROWPAY_API_KEY") ?? "";
+const FUNDED = ["funded", "partially_released", "released", "settled"];
+const TERMINAL_FAILURE = ["expired", "cancelled", "failed", "overpaid", "refunded", "partially_refunded"];
+const stableUuid = async (value: string) => {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  const hex = [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 32).split("");
+  hex[12] = "4"; hex[16] = ((parseInt(hex[16], 16) & 3) | 8).toString(16);
+  const raw = hex.join("");
+  return raw.slice(0, 8) + "-" + raw.slice(8, 12) + "-" + raw.slice(12, 16) + "-" + raw.slice(16, 20) + "-" + raw.slice(20);
+};
+const record = (value: unknown): Record<string, unknown> =>
+  value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+const providerStatus = (tx: Record<string, unknown>) => String(tx.status ?? "").toLowerCase();
+const txId = (tx: Record<string, unknown>) => String(tx.id ?? tx.transaction_id ?? "");
+const fundedMinor = (tx: Record<string, unknown>) => Number(tx.funded_minor ?? 0);
+const releasedMinor = (tx: Record<string, unknown>) => Number(tx.released_minor ?? 0);
+const refundedMinor = (tx: Record<string, unknown>) => Number(tx.refunded_minor ?? 0);
+const heldMinor = (tx: Record<string, unknown>) => Number(tx.escrow_held_minor ?? (fundedMinor(tx) - releasedMinor(tx) - refundedMinor(tx)));
+
+type Db = ReturnType<typeof serviceClient>;
+type Api = ReturnType<typeof createEscrowPayClient>;
+
+async function getVerifiedParticipant(db: Db, userId: string) {
+  const { data } = await db.from("marketplace_provider_participants").select("party_id,verification_status")
+    .eq("user_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle();
+  if (!data || data.verification_status !== "verified" || !data.party_id) {
+    throw new HttpError(409, "Every sourcing payer and payee must complete EscrowPay identity verification before checkout.");
+  }
+  return String(data.party_id);
+}
+
+async function getVerifiedPayout(db: Db, userId: string, partyId: string) {
+  const { data } = await db.from("marketplace_provider_payout_accounts")
+    .select("payout_account_id,provider_party_id,payout_eligible,verification_status,account_name_match")
+    .eq("user_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", "test").eq("is_default", true).maybeSingle();
+  if (!data || data.provider_party_id !== partyId || data.verification_status !== "verified" || !data.payout_eligible || data.account_name_match !== true || !data.payout_account_id) {
+    throw new HttpError(409, "The sourcing payee needs a verified EscrowPay payout account matching their verified party.");
+  }
+  return String(data.payout_account_id);
+}
+
+function sourcingPlan(quote: Record<string, unknown>, hasTransporter: boolean) {
+  const allocation = allocateSourcing({
+    goodsCostMinor: Number(quote.goods_cost_minor),
+    sourcerFeeMinor: Number(quote.sourcer_fee_minor),
+    deliveryFeeMinor: Number(quote.delivery_fee_minor ?? 0),
+    platformFeeMinor: Number(quote.platform_fee_minor ?? 0),
+    chargesMinor: Number(quote.charges_minor ?? 0),
+  });
+  const sourcerMinor = allocation.goodsCostMinor + allocation.sourcerFeeMinor + (hasTransporter ? 0 : allocation.deliveryFeeMinor);
+  const deliveryAgentMinor = hasTransporter ? allocation.deliveryFeeMinor : 0;
+  const platformMinor = allocation.platformMinor + allocation.chargesMinor;
+  const payees = [
+    { role: "sourcer", amountMinor: sourcerMinor },
+    ...(deliveryAgentMinor > 0 ? [{ role: "delivery_agent", amountMinor: deliveryAgentMinor }] : []),
+    ...(platformMinor > 0 ? [{ role: "platform", amountMinor: platformMinor }] : []),
+  ].filter((p) => p.amountMinor > 0);
+  return { allocation, payees, totalMinor: allocation.clientTotalMinor };
+}
+
+async function updatePaymentFromTransaction(db: Db, payment: Record<string, unknown>, tx: Record<string, unknown>) {
+  const status = providerStatus(tx);
+  const funded = fundedMinor(tx), released = releasedMinor(tx), refunded = refundedMinor(tx);
+  const amount = Number(payment.amount_minor ?? 0);
+  const underfunded = FUNDED.includes(status) && funded < amount;
+  const isFullyReleased = released > 0 && released >= funded - refunded;
+  const isFullyRefunded = refunded >= funded && released === 0 && funded > 0;
+  const savedMeta = record(payment.provider_metadata);
+  const updateMeta = {
+    ...savedMeta,
+    funding_fee_deducted_minor: Number(tx.funding_fee_deducted_minor ?? savedMeta.funding_fee_deducted_minor ?? 0),
+    provider_transaction_status: status,
+  };
+  const update = {
+    provider_last_status: status,
+    provider_funded_minor: funded,
+    provider_released_minor: released,
+    provider_refunded_minor: refunded,
+    provider_settlement_status: isFullyReleased ? "settled" : "pending",
+    refund_status: isFullyRefunded ? "succeeded" : refunded > 0 ? "partial" : "not_requested",
+    status: underfunded ? "funding_review" : isFullyRefunded ? "refunded" : isFullyReleased ? "settled" : FUNDED.includes(status) ? "funded" : TERMINAL_FAILURE.includes(status) ? "failed" : "processing",
+    provider_metadata: updateMeta,
+    updated_at: new Date().toISOString(),
+  };
+  const { error } = await db.from("sourcing_provider_payments").update(update).eq("id", payment.id);
+  if (error) throw new HttpError(500, "Could not save the EscrowPay sourcing transaction status.");
+  return { ...payment, ...update };
+}
+
+async function createOrReuseSourcingCheckout(db: Db, ep: Api, args: {
+  requestId: string; quoteId: string; payerId: string; payerPartyId: string;
+  payeeId: string | null; payeeRole: string; payeePartyId: string; payoutAccountId: string;
+  amountMinor: number; currency: string; productType: string;
+}) {
+  const { data: existing, error: lookupError } = await db.from("sourcing_provider_payments").select("*")
+    .eq("request_id", args.requestId).eq("quote_id", args.quoteId).eq("payee_role", args.payeeRole).maybeSingle();
+  if (lookupError) throw new HttpError(500, "Could not check the saved sourcing payee payment.");
+  let payment = existing;
+  if (payment) {
+    if (Number(payment.amount_minor) !== args.amountMinor || payment.payee_id !== args.payeeId ||
+        payment.provider_party_id !== args.payeePartyId || payment.provider_payout_account_id !== args.payoutAccountId) {
+      throw new HttpError(409, "The saved sourcing payee allocation or verified destination changed. Support review is required.");
+    }
+    if (payment.provider_transaction_id) {
+      const tx = unwrapData(await ep.transaction(String(payment.provider_transaction_id)));
+      const updated = await updatePaymentFromTransaction(db, payment, tx);
+      const status = providerStatus(tx);
+      if (FUNDED.includes(status) && fundedMinor(tx) < args.amountMinor) {
+        throw new HttpError(409, "EscrowPay reports a funded transaction with a lower held amount than the agreed payee allocation. Procurement is blocked for reconciliation.");
+      }
+      if (TERMINAL_FAILURE.includes(status)) {
+        throw new HttpError(409, "This provider checkout is terminal and cannot be reused. Support reconciliation is required.");
+      }
+      if (FUNDED.includes(status)) return { payment: updated, checkoutUrl: null, funded: true };
+      if (updated.provider_checkout_url) return { payment: updated, checkoutUrl: String(updated.provider_checkout_url), funded: false };
+      payment = updated;
+    }
+  } else {
+    const { data: inserted, error } = await db.from("sourcing_provider_payments").insert({
+      request_id: args.requestId, quote_id: args.quoteId, payer_id: args.payerId, payee_id: args.payeeId,
+      payee_role: args.payeeRole, amount_minor: args.amountMinor, currency: args.currency,
+      provider_name: "escrowpay", provider_environment: "test", provider_party_id: args.payeePartyId,
+      provider_payout_account_id: args.payoutAccountId, status: "pending",
+      provider_metadata: {
+        tes_sourcing_request_id: args.requestId, tes_quote_id: args.quoteId, payee_role: args.payeeRole,
+        payer_role: "client", payee_party_id: args.payeePartyId, payout_account_id: args.payoutAccountId,
+        allocation_minor: args.amountMinor,
+      },
+    }).select("*").single();
+    if (error || !inserted) throw new HttpError(409, "Could not create the sourcing payee payment. Refresh and try again.");
+    payment = inserted;
+  }
+
+  const metadata = record(payment.provider_metadata);
+  if (payment.provider_transaction_id) throw new HttpError(409, "The saved provider transaction has no reusable checkout link. Support reconciliation is required.");
+  const externalReference = "SRC-" + args.requestId.slice(0, 8) + "-" + args.quoteId.slice(0, 8) + "-" + args.payeeRole;
+  const created = unwrapData(await ep.request<Record<string, unknown>>("/transactions", {
+    method: "POST",
+    idempotencyKey: await stableUuid("tes:sourcing:" + args.requestId + ":" + args.quoteId + ":" + args.payeeRole),
+    body: {
+      amount_minor: args.amountMinor, currency: args.currency, funding_mode: "escrow",
+      payer: { party_id: args.payerPartyId }, beneficiary: { party_id: args.payeePartyId },
+      payout_account_id: args.payoutAccountId, payout_preference: "manual",
+      release_policy: "manual_only", refund_policy: "manual_only", marketplace_commission_bps: 0,
+      external_reference: externalReference,
+      description: "TES sourcing — " + args.productType + " — " + args.payeeRole,
+      metadata: {
+        tes_sourcing_request_id: args.requestId, tes_quote_id: args.quoteId,
+        tes_payee_role: args.payeeRole, payer_role: "client",
+      },
+    },
+  }));
+  const transactionId = txId(created);
+  if (!transactionId) throw new HttpError(502, "EscrowPay did not return a sourcing transaction ID.");
+  let active = created;
+  if (providerStatus(created) === "draft" && Number.isSafeInteger(Number(created.version))) {
+    active = unwrapData(await ep.request<Record<string, unknown>>("/transactions/" + transactionId + "/activate", {
+      method: "POST", idempotencyKey: await stableUuid("tes:sourcing-activate:" + args.requestId + ":" + args.quoteId + ":" + args.payeeRole),
+      body: { version: Number(created.version) },
+    }));
+  }
+  const session = unwrapData(await ep.request<Record<string, unknown>>("/transactions/" + transactionId + "/checkout-sessions", {
+    method: "POST", idempotencyKey: await stableUuid("tes:sourcing-checkout:" + args.requestId + ":" + args.quoteId + ":" + args.payeeRole),
+    body: { expires_in_minutes: 30 },
+  }));
+  const checkoutUrl = String(session.checkout_url ?? session.url ?? session.payment_url ?? "");
+  if (!checkoutUrl) throw new HttpError(502, "EscrowPay did not return a checkout URL for a sourcing payee.");
+  const { data: saved, error: saveError } = await db.from("sourcing_provider_payments").update({
+    provider_transaction_id: transactionId,
+    provider_checkout_session_id: String(session.id ?? session.session_id ?? ""),
+    provider_checkout_url: checkoutUrl,
+    provider_last_status: providerStatus(active),
+    status: "processing",
+    provider_metadata: {
+      ...metadata, external_reference: externalReference, payee_party_id: args.payeePartyId,
+      payout_account_id: args.payoutAccountId, allocation_minor: args.amountMinor,
+    },
+    updated_at: new Date().toISOString(),
+  }).eq("id", payment.id).select("*").single();
+  if (saveError || !saved) throw new HttpError(500, "The provider checkout was created but could not be saved. Reconcile before retrying.");
+  return { payment: saved, checkoutUrl, funded: false };
+}
+
+async function syncSourcingFunding(db: Db, requestId: string) {
+  const { data: request } = await db.from("sourcing_requests").select("*").eq("id", requestId).maybeSingle();
+  if (!request) throw new HttpError(404, "Sourcing request not found.");
+  const { data: rows } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
+  if (!rows?.length) return { allFunded: false, fundedCount: 0, paymentCount: 0, needsReview: false };
+  const quoteId = String(rows[0].quote_id);
+  const { data: quote } = await db.from("sourcing_quotes").select("*").eq("id", quoteId).eq("request_id", requestId).maybeSingle();
+  if (!quote) throw new HttpError(409, "The approved sourcing quote is missing.");
+  const plan = sourcingPlan(quote, Boolean(request.transporter_id));
+  const expected = plan.payees.map((payee) => rows.find((row) => row.payee_role === payee.role && Number(row.amount_minor) === payee.amountMinor));
+  const underfunded = expected.some((row) => row && FUNDED.includes(String(row.provider_last_status ?? "")) && Number(row.provider_funded_minor ?? 0) < Number(row.amount_minor));
+  if (underfunded) {
+    await db.from("sourcing_provider_payments").update({ status: "funding_review", updated_at: new Date().toISOString() })
+      .eq("request_id", requestId).eq("quote_id", quoteId);
+    return { allFunded: false, fundedCount: expected.filter(Boolean).length, paymentCount: plan.payees.length, needsReview: true };
+  }
+  const allFunded = expected.length === plan.payees.length && expected.every((row) =>
+    row && FUNDED.includes(String(row.provider_last_status ?? "")) && Number(row.provider_funded_minor ?? 0) >= Number(row.amount_minor)
+  );
+  const fundedCount = expected.filter((row) => row && FUNDED.includes(String(row.provider_last_status ?? "")) && Number(row.provider_funded_minor ?? 0) >= Number(row.amount_minor)).length;
+  if (!allFunded) return { allFunded: false, fundedCount, paymentCount: plan.payees.length, needsReview: false };
+  const totalFunded = expected.reduce((sum, row) => sum + Number(row?.provider_funded_minor ?? 0), 0);
+  if (totalFunded !== plan.totalMinor) throw new HttpError(409, "Provider-held sourcing funds do not match the approved allocation. Procurement is blocked for reconciliation.");
+  if (request.status === "PAYMENT_PENDING") {
+    const { error: ledgerError } = await db.rpc("ledger_post_transfer", {
+      p_from: "escrowpay_clearing:" + requestId, p_to: "escrow:" + requestId, p_amount: totalFunded,
+      p_currency: request.currency, p_type: "escrowpay_sourcing_funding",
+      p_key: "escrowpay-sourcing-fund:" + requestId + ":" + quoteId, p_sourcing: requestId,
+    });
+    if (ledgerError) throw new HttpError(409, "Provider funding is confirmed but the internal escrow mirror could not be posted. Reconciliation is required.");
+    const reservation = {
+      user_id: request.client_id, amount: totalFunded / 100, currency: request.currency,
+      purpose: "sourcing_request", sourcing_request_id: requestId, status: "consumed",
+      reservation_source: "escrowpay", provider_reference: "escrowpay:" + requestId + ":" + quoteId,
+      provider_payment_count: plan.payees.length, funded_at: new Date().toISOString(), closed_at: new Date().toISOString(),
+    };
+    const { error: reservationError } = await db.from("wallet_reservations").upsert(reservation, { onConflict: "sourcing_request_id" });
+    if (reservationError) throw new HttpError(409, "Provider funding is confirmed but the internal reservation record could not be saved.");
+    await transitionSourcing(db, request, "FUNDED", null, undefined, { provider: "escrowpay", payment_count: plan.payees.length }, {
+      reserved_minor: totalFunded, escrow_minor: totalFunded, provider_funded_minor: totalFunded, provider_funded_at: new Date().toISOString(),
+      quoted_goods_minor: Number(quote.goods_cost_minor), quoted_sourcer_fee_minor: Number(quote.sourcer_fee_minor),
+      quoted_delivery_fee_minor: Number(quote.delivery_fee_minor ?? 0),
+      quoted_platform_fee_minor: Number(quote.platform_fee_minor ?? 0) + Number(quote.charges_minor ?? 0),
+    });
+  }
+  return { allFunded: true, fundedCount: plan.payees.length, paymentCount: plan.payees.length, needsReview: false };
+}
+
+async function resolvePayeeParty(db: Db, payment: Record<string, unknown>) {
+  const saved = String(payment.provider_party_id ?? "");
+  if (!saved) throw new HttpError(409, "Sourcing payee party identity is missing. Manual provider reconciliation is required.");
+  if (typeof payment.payee_id === "string") {
+    const { data: participant } = await db.from("marketplace_provider_participants").select("party_id,verification_status")
+      .eq("user_id", payment.payee_id).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle();
+    if (!participant || participant.party_id !== saved || participant.verification_status !== "verified") {
+      throw new HttpError(409, "Sourcing payee party no longer matches the verified TES participant.");
+    }
+  } else {
+    const { data: participant } = await db.from("marketplace_provider_participants").select("party_id,verification_status")
+      .eq("party_id", saved).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle();
+    if (!participant || participant.verification_status !== "verified") throw new HttpError(409, "Platform payee party is not verified.");
+  }
+  return saved;
+}
+
+async function refreshProviderPayment(db: Db, ep: Api, payment: Record<string, unknown>) {
+  if (!payment.provider_transaction_id) return payment;
+  const tx = unwrapData(await ep.transaction(String(payment.provider_transaction_id)));
+  const meta = record(payment.provider_metadata);
+  const requestId = String(meta.tes_sourcing_request_id ?? "");
+  const quoteId = String(meta.tes_quote_id ?? "");
+  if (requestId !== String(payment.request_id) || quoteId !== String(payment.quote_id)) {
+    throw new HttpError(409, "EscrowPay transaction metadata does not match the saved sourcing payee record.");
+  }
+  return await updatePaymentFromTransaction(db, payment, tx);
+}
+
+async function applyTargets(db: Db, ep: Api, payments: Record<string, unknown>[], reason: string) {
+  for (const payment of payments) {
+    const metadata = record(payment.provider_metadata);
+    const targetRelease = Number(metadata.settlement_release_minor ?? 0);
+    const targetRefund = Number(metadata.settlement_refund_minor ?? 0);
+    if (targetRelease > 0 && Deno.env.get("ESCROWPAY_RELEASE_DESTINATION_VERIFIED") !== "true") {
+      throw new HttpError(503, "Sourcing releases remain disabled until the EscrowPay release destination passes sandbox verification.");
+    }
+    if (targetRefund > 0 && Deno.env.get("ESCROWPAY_REFUND_SANDBOX_VERIFIED") !== "true") {
+      throw new HttpError(503, "Sourcing refunds remain disabled until the EscrowPay refund sandbox passes verification.");
+    }
+    if (!payment.provider_transaction_id) throw new HttpError(409, "A sourcing payee has no provider transaction to settle.");
+    const beneficiaryPartyId = await resolvePayeeParty(db, payment);
+    let tx = unwrapData(await ep.transaction(String(payment.provider_transaction_id)));
+    const currentReleased = releasedMinor(tx), currentRefunded = refundedMinor(tx);
+    let releaseDelta = Math.max(0, targetRelease - currentReleased);
+    let refundDelta = Math.max(0, targetRefund - currentRefunded);
+    if (releaseDelta + refundDelta > heldMinor(tx)) {
+      throw new HttpError(409, "EscrowPay-held funds are insufficient for the approved sourcing settlement. Manual reconciliation is required.");
+    }
+    if (releaseDelta > 0) {
+      await ep.request("/transactions/" + String(payment.provider_transaction_id) + "/releases", {
+        method: "POST",
+        idempotencyKey: await stableUuid("tes:sourcing:release:" + String(payment.id) + ":" + targetRelease),
+        body: { amount_minor: releaseDelta, beneficiary_party_id: beneficiaryPartyId, reason },
+      });
+      tx = unwrapData(await ep.transaction(String(payment.provider_transaction_id)));
+    }
+    currentRefunded = refundedMinor(tx);
+    refundDelta = Math.max(0, targetRefund - currentRefunded);
+    if (refundDelta > 0) {
+      await ep.request("/transactions/" + String(payment.provider_transaction_id) + "/refunds", {
+        method: "POST",
+        idempotencyKey: await stableUuid("tes:sourcing:refund:" + String(payment.id) + ":" + targetRefund),
+        body: { amount_minor: refundDelta, source: "escrow_held", beneficiary_party_id: beneficiaryPartyId, reason },
+      });
+      tx = unwrapData(await ep.transaction(String(payment.provider_transaction_id)));
+    }
+    await updatePaymentFromTransaction(db, payment, tx);
+  }
+}
+
+async function syncSourcingSettlement(db: Db, requestId: string) {
+  const { data: request } = await db.from("sourcing_requests").select("*").eq("id", requestId).maybeSingle();
+  const { data: payments } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
+  if (!request || !payments?.length) return { settled: false, pending: true };
+  const metadata = payments.map((p) => record(p.provider_metadata));
+  const settlementType = String(metadata.find((m) => m.settlement_type)?.settlement_type ?? "");
+  if (!settlementType) return { settled: false, pending: true };
+  const complete = payments.every((p) => {
+    const m = record(p.provider_metadata);
+    return Number(p.provider_released_minor ?? 0) >= Number(m.settlement_release_minor ?? 0)
+      && Number(p.provider_refunded_minor ?? 0) >= Number(m.settlement_refund_minor ?? 0);
+  });
+  if (!complete) return { settled: false, pending: true };
+
+  const lines: Array<{ from: string; to: string; amount: number; currency: string; type: string; key: string; sourcing: string }> = [];
+  const add = (to: string, amount: number, type: string, key: string) => {
+    if (amount > 0) lines.push({ from: "escrow:" + requestId, to, amount, currency: request.currency, type, key, sourcing: requestId });
+  };
+  let sourcerMinor = 0, deliveryAgentMinor = 0, clientMinor = 0, platformMinor = 0;
+  if (settlementType === "receipt") {
+    const { data: quote } = await db.from("sourcing_quotes").select("*").eq("id", payments[0].quote_id).maybeSingle();
+    if (!quote) throw new HttpError(409, "The approved quote is missing during sourcing settlement.");
+    const a = allocateSourcingSettlement({
+      quotedGoodsMinor: Number(quote.goods_cost_minor), actualGoodsMinor: Number(request.actual_goods_minor ?? quote.goods_cost_minor),
+      sourcerFeeMinor: Number(quote.sourcer_fee_minor), deliveryFeeMinor: Number(quote.delivery_fee_minor ?? 0),
+      platformFeeMinor: Number(quote.platform_fee_minor ?? 0) + Number(quote.charges_minor ?? 0),
+      hasDeliveryAgent: Boolean(request.transporter_id),
+    });
+    sourcerMinor = a.sourcerMinor; deliveryAgentMinor = a.deliveryAgentMinor; clientMinor = a.clientRefundMinor; platformMinor = a.platformMinor;
+    add("user_available:" + request.sourcer_id, sourcerMinor, "sourcer_service_fee", "sourcing-settle:" + requestId + ":sourcer");
+    if (deliveryAgentMinor > 0 && request.transporter_id) add("user_available:" + request.transporter_id, deliveryAgentMinor, "delivery_fee", "sourcing-settle:" + requestId + ":delivery_agent");
+    if (platformMinor > 0) add("platform_revenue", platformMinor, "platform_fee", "sourcing-settle:" + requestId + ":platform");
+    if (clientMinor > 0) add("user_available:" + request.client_id, clientMinor, "refund", "sourcing-settle:" + requestId + ":client");
+    const { error } = await db.rpc("ledger_post_batch", { p_transfers: lines });
+    if (error) throw new HttpError(409, "Provider settlement is complete but the internal ledger mirror could not be posted.");
+    await db.from("wallet_reservations").update({ status: "settled", closed_at: new Date().toISOString() }).eq("sourcing_request_id", requestId);
+    await db.from("sourcing_requests").update({ reserved_minor: 0, provider_refunded_at: clientMinor > 0 ? new Date().toISOString() : null }).eq("id", requestId);
+    if (request.status === "SETTLEMENT_READY") {
+      await transitionSourcing(db, request, "SETTLED", null);
+      await transitionSourcing(db, request, "CLOSED", null);
+    }
+    await issueSourcingReceipts(db, request, {
+      actualGoodsMinor: Number(request.actual_goods_minor ?? quote.goods_cost_minor), savingMinor: a.savingMinor,
+      sourcerFeeMinor: Number(quote.sourcer_fee_minor), deliveryFeeMinor: Number(quote.delivery_fee_minor ?? 0),
+      platformFeeMinor: Number(quote.platform_fee_minor ?? 0) + Number(quote.charges_minor ?? 0), hasDeliveryAgent: Boolean(request.transporter_id),
+    });
+    await db.from("notifications").insert([
+      { user_id: request.sourcer_id, event_type: "payment_settled", title: "Funds released", body: request.product_type + ": " + (sourcerMinor / 100) + " " + request.currency + " has been released to your TES balance." },
+      ...(clientMinor > 0 ? [{ user_id: request.client_id, event_type: "payment_settled", title: "You saved money", body: request.product_type + ": " + (clientMinor / 100) + " " + request.currency + " was returned to your TES balance." }] : []),
+      ...(deliveryAgentMinor > 0 && request.transporter_id ? [{ user_id: request.transporter_id, event_type: "payment_settled", title: "Delivery fee released", body: request.product_type + ": " + (deliveryAgentMinor / 100) + " " + request.currency + " was released to your TES balance." }] : []),
+    ]);
+  } else {
+    if (settlementType === "dispute") {
+      sourcerMinor = Number(metadata.find((m) => m.sourcer_settlement_minor != null)?.sourcer_settlement_minor ?? 0);
+      deliveryAgentMinor = Number(metadata.find((m) => m.delivery_settlement_minor != null)?.delivery_settlement_minor ?? 0);
+    }
+    const totalFunded = payments.reduce((sum, p) => sum + Number(p.provider_funded_minor ?? 0), 0);
+    clientMinor = totalFunded - sourcerMinor - deliveryAgentMinor;
+    add("user_available:" + request.sourcer_id, sourcerMinor, "sourcer_service_fee", "sourcing-dispute:" + requestId + ":sourcer");
+    if (deliveryAgentMinor > 0 && request.transporter_id) add("user_available:" + request.transporter_id, deliveryAgentMinor, "delivery_fee", "sourcing-dispute:" + requestId + ":delivery_agent");
+    if (clientMinor > 0) add("user_available:" + request.client_id, clientMinor, "refund", "sourcing-dispute:" + requestId + ":client");
+    const { error } = await db.rpc("ledger_post_batch", { p_transfers: lines });
+    if (error) throw new HttpError(409, "Provider dispute settlement is complete but the internal ledger mirror could not be posted.");
+    await db.from("wallet_reservations").update({ status: settlementType === "procurement_failed" || sourcerMinor === 0 ? "released" : "settled", closed_at: new Date().toISOString() }).eq("sourcing_request_id", requestId);
+    await db.from("sourcing_requests").update({ reserved_minor: 0, provider_refunded_at: clientMinor > 0 ? new Date().toISOString() : null }).eq("id", requestId);
+    if (settlementType === "procurement_failed") {
+      if (request.status === "PROCUREMENT_FAILED") await transitionSourcing(db, request, "REFUNDED", null);
+      if (request.status === "REFUNDED") await transitionSourcing(db, request, "CLOSED", null);
+    } else if (settlementType === "dispute") {
+      if (request.status === "DISPUTED") await transitionSourcing(db, request, "RESOLVED", null, String(metadata.find((m) => m.resolution_note)?.resolution_note ?? "Admin resolution recorded."));
+      const totalReleased = sourcerMinor + deliveryAgentMinor;
+      if (request.status === "RESOLVED") await transitionSourcing(db, request, totalReleased > 0 ? "SETTLED" : "REFUNDED", null);
+      if (request.status === "SETTLED" || request.status === "REFUNDED") await transitionSourcing(db, request, "CLOSED", null);
+      await issueSourcingRefundReceipts(db, request, totalFunded, sourcerMinor, clientMinor);
+    }
+    await db.from("notifications").insert([
+      { user_id: request.client_id, event_type: "sourcing_settlement", title: "Sourcing funds reconciled", body: request.product_type + ": provider settlement is complete." },
+      { user_id: request.sourcer_id, event_type: "sourcing_settlement", title: "Sourcing funds reconciled", body: request.product_type + ": provider settlement is complete." },
+      ...(request.transporter_id ? [{ user_id: request.transporter_id, event_type: "sourcing_settlement", title: "Sourcing delivery payment reconciled", body: request.product_type + ": provider settlement is complete." }] : []),
+    ]);
+  }
+  return { settled: true, pending: false, settlementType, sourcerMinor, deliveryAgentMinor, clientMinor, platformMinor };
+}
+
+async function setSettlementTargets(db: Db, requestId: string, type: string, targets: Array<{ id: string; release: number; refund: number }>, extra: Record<string, unknown> = {}) {
+  for (const target of targets) {
+    const { data: payment } = await db.from("sourcing_provider_payments").select("provider_metadata").eq("id", target.id).single();
+    const metadata = record(payment?.provider_metadata);
+    const { error } = await db.from("sourcing_provider_payments").update({
+      provider_metadata: { ...metadata, settlement_type: type, settlement_release_minor: target.release, settlement_refund_minor: target.refund, ...extra },
+      updated_at: new Date().toISOString(),
+    }).eq("id", target.id).eq("request_id", requestId);
+    if (error) throw new HttpError(500, "Could not save the sourcing settlement instructions.");
+  }
+}
+
+async function runProviderTargets(db: Db, ep: Api, requestId: string, reason: string) {
+  const { data: payments } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
+  if (!payments?.length) throw new HttpError(409, "No EscrowPay payee transactions exist for this sourcing request.");
+  await applyTargets(db, ep, payments, reason);
+  return await syncSourcingSettlement(db, requestId);
+}
+
+async function createCheckout(db: Db, ep: Api, userId: string, requestId: string, quoteId: string) {
+  const { data: request } = await db.from("sourcing_requests").select("*").eq("id", requestId).maybeSingle();
+  if (!request || request.client_id !== userId) throw new HttpError(403, "Only the client can approve and fund this sourcing quote.");
+  if (!["QUOTE_READY", "CLIENT_APPROVAL_REQUIRED", "PAYMENT_PENDING"].includes(request.status)) {
+    throw new HttpError(409, "This sourcing request is not ready for quote approval.");
+  }
+  const { data: quote } = await db.from("sourcing_quotes").select("*").eq("id", quoteId).eq("request_id", requestId).maybeSingle();
+  if (!quote) throw new HttpError(404, "The selected sourcing quote was not found.");
+  const { data: latest } = await db.from("sourcing_quotes").select("id,version").eq("request_id", requestId).order("version", { ascending: false }).limit(1).maybeSingle();
+  if (!latest || latest.id !== quoteId) throw new HttpError(409, "Only the latest sourcing quote can be approved.");
+  if (quote.expires_at && new Date(quote.expires_at).getTime() <= Date.now()) throw new HttpError(409, "This sourcing quote has expired. Request a revised quote.");
+  const hasTransporter = Boolean(request.transporter_id);
+  const plan = sourcingPlan(quote, hasTransporter);
+  if (plan.totalMinor !== Number(quote.total_minor) || plan.totalMinor > Number(request.max_budget_minor)) {
+    throw new HttpError(409, "The quote total does not match its allocation or exceeds the approved budget ceiling.");
+  }
+  if (request.status === "PAYMENT_PENDING") {
+    const { data: prior } = await db.from("sourcing_provider_payments").select("quote_id").eq("request_id", requestId).limit(1).maybeSingle();
+    if (prior && prior.quote_id !== quoteId) throw new HttpError(409, "A different quote already has active provider checkouts. Reconcile or cancel those transactions before changing the quote.");
+  }
+  if (!request.sourcer_id) throw new HttpError(409, "A Sourcer must accept the request before quote payment can begin.");
+  const payerPartyId = await getVerifiedParticipant(db, userId);
+  const sourcerPartyId = await getVerifiedParticipant(db, request.sourcer_id);
+  const sourcerPayoutId = await getVerifiedPayout(db, request.sourcer_id, sourcerPartyId);
+  const payeeConfigs: Array<{ role: string; payeeId: string | null; partyId: string; payoutId: string; amountMinor: number }> = [
+    { role: "sourcer", payeeId: request.sourcer_id, partyId: sourcerPartyId, payoutId: sourcerPayoutId, amountMinor: plan.payees.find((p) => p.role === "sourcer")?.amountMinor ?? 0 },
+  ];
+  if (hasTransporter) {
+    const { data: agentProfile } = await db.from("agent_profiles").select("managed,claimed_at").eq("user_id", request.transporter_id).maybeSingle();
+    if (!agentProfile || (agentProfile.managed && !agentProfile.claimed_at)) throw new HttpError(409, "The selected transporter must have an active TES account before their fee can be funded.");
+    const transporterPartyId = await getVerifiedParticipant(db, request.transporter_id);
+    const transporterPayoutId = await getVerifiedPayout(db, request.transporter_id, transporterPartyId);
+    payeeConfigs.push({ role: "delivery_agent", payeeId: request.transporter_id, partyId: transporterPartyId, payoutId: transporterPayoutId, amountMinor: plan.payees.find((p) => p.role === "delivery_agent")?.amountMinor ?? 0 });
+  }
+  const platformAmount = plan.payees.find((p) => p.role === "platform")?.amountMinor ?? 0;
+  if (platformAmount > 0) {
+    const platformPartyId = Deno.env.get("ESCROWPAY_PLATFORM_PARTY_ID") ?? "";
+    const platformPayoutId = Deno.env.get("ESCROWPAY_PLATFORM_PAYOUT_ACCOUNT_ID") ?? "";
+    if (!platformPartyId || !platformPayoutId) throw new HttpError(503, "The platform payee is not configured for EscrowPay.");
+    const { data: platformParticipant } = await db.from("marketplace_provider_participants").select("party_id,verification_status")
+      .eq("party_id", platformPartyId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle();
+    const { data: platformPayout } = await db.from("marketplace_provider_payout_accounts").select("provider_party_id,payout_eligible,verification_status,account_name_match")
+      .eq("payout_account_id", platformPayoutId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle();
+    if (!platformParticipant || platformParticipant.verification_status !== "verified" || !platformPayout ||
+        platformPayout.provider_party_id !== platformPartyId || platformPayout.verification_status !== "verified" ||
+        !platformPayout.payout_eligible || platformPayout.account_name_match !== true) {
+      throw new HttpError(409, "The platform payee does not have a verified EscrowPay payout destination.");
+    }
+    payeeConfigs.push({ role: "platform", payeeId: null, partyId: platformPartyId, payoutId: platformPayoutId, amountMinor: platformAmount });
+  }
+  const responseQuery = await db.from("sourcing_quote_responses").select("id,decision").eq("request_id", requestId).eq("quote_id", quoteId).eq("user_id", userId).maybeSingle();
+  if (responseQuery.data?.decision === "rejected") throw new HttpError(409, "This quote was already rejected.");
+  if (!responseQuery.data) {
+    const { error } = await db.from("sourcing_quote_responses").insert({ request_id: requestId, quote_id: quoteId, user_id: userId, decision: "accepted" });
+    if (error) throw new HttpError(409, "Could not record your quote approval.");
+  } else if (responseQuery.data.decision !== "accepted") {
+    await db.from("sourcing_quote_responses").update({ decision: "accepted" }).eq("id", responseQuery.data.id);
+  }
+  await db.from("sourcing_requests").update({
+    quoted_goods_minor: Number(quote.goods_cost_minor), quoted_sourcer_fee_minor: Number(quote.sourcer_fee_minor),
+    quoted_delivery_fee_minor: Number(quote.delivery_fee_minor ?? 0),
+    quoted_platform_fee_minor: Number(quote.platform_fee_minor ?? 0) + Number(quote.charges_minor ?? 0),
+  }).eq("id", requestId);
+  if (request.status === "QUOTE_READY") await transitionSourcing(db, request, "CLIENT_APPROVAL_REQUIRED", userId);
+  if (request.status === "CLIENT_APPROVAL_REQUIRED") await transitionSourcing(db, request, "PAYMENT_PENDING", userId);
+  const checkoutLinks = [];
+  for (const payee of payeeConfigs) {
+    if (payee.amountMinor <= 0) continue;
+    const result = await createOrReuseSourcingCheckout(db, ep, {
+      requestId, quoteId, payerId: userId, payerPartyId, payeeId: payee.payeeId,
+      payeeRole: payee.role, payeePartyId: payee.partyId, payoutAccountId: payee.payoutId,
+      amountMinor: payee.amountMinor, currency: String(quote.currency ?? request.currency), productType: String(request.product_type),
+    });
+    checkoutLinks.push({
+      payeeRole: payee.role, amountMinor: payee.amountMinor, checkoutUrl: result.checkoutUrl ?? "",
+      status: result.funded ? "funded" : "pending",
+    });
+  }
+  const funding = await syncSourcingFunding(db, requestId);
+  return {
+    ok: true, checkoutLinks: checkoutLinks.filter((x) => x.checkoutUrl),
+    paymentCount: funding.paymentCount, fundedCount: funding.fundedCount, allFunded: funding.allFunded,
+    needsReview: funding.needsReview,
+  };
+}
+
+async function reconcileRequest(db: Db, ep: Api, requestId: string) {
+  const { data: rows } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
+  for (const payment of rows ?? []) await refreshProviderPayment(db, ep, payment);
+  const funding = await syncSourcingFunding(db, requestId);
+  const settlement = await syncSourcingSettlement(db, requestId);
+  return { ...funding, settlement };
+}
+
+async function confirmReceipt(db: Db, ep: Api, userId: string, requestId: string) {
+  const { data: request } = await db.from("sourcing_requests").select("*").eq("id", requestId).maybeSingle();
+  if (!request || request.client_id !== userId) throw new HttpError(403, "Only the client can confirm receipt.");
+  if (request.status !== "DELIVERED_PENDING_RECEIPT") throw new HttpError(409, "This sourcing request is not awaiting receipt confirmation.");
+  const { data: payments } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
+  if (!payments?.length) throw new HttpError(409, "No provider payee transactions exist for this sourcing request.");
+  const plan = sourcingPlan({ goods_cost_minor: request.quoted_goods_minor, sourcer_fee_minor: request.quoted_sourcer_fee_minor,
+    delivery_fee_minor: request.quoted_delivery_fee_minor, platform_fee_minor: request.quoted_platform_fee_minor, charges_minor: 0 }, Boolean(request.transporter_id));
+  const allFunded = payments.length === plan.payees.length && payments.every((p) =>
+    FUNDED.includes(String(p.provider_last_status ?? "")) && Number(p.provider_funded_minor ?? 0) >= Number(p.amount_minor));
+  if (!allFunded) throw new HttpError(409, "Every sourcing payee transaction must be fully funded by EscrowPay before receipt can be confirmed.");
+  const quote = { goods_cost_minor: request.quoted_goods_minor, sourcer_fee_minor: request.quoted_sourcer_fee_minor,
+    delivery_fee_minor: request.quoted_delivery_fee_minor, platform_fee_minor: request.quoted_platform_fee_minor, charges_minor: 0 };
+  const a = allocateSourcingSettlement({
+    quotedGoodsMinor: Number(quote.goods_cost_minor), actualGoodsMinor: Number(request.actual_goods_minor ?? quote.goods_cost_minor),
+    sourcerFeeMinor: Number(quote.sourcer_fee_minor), deliveryFeeMinor: Number(quote.delivery_fee_minor ?? 0),
+    platformFeeMinor: Number(quote.platform_fee_minor ?? 0), hasDeliveryAgent: Boolean(request.transporter_id),
+  });
+  if (a.escrowMinor !== Number(request.escrow_minor)) throw new HttpError(409, "The internal escrow does not match the provider-funded quote. Manual reconciliation is required.");
+  await transitionSourcing(db, request, "RECEIPT_CONFIRMED", userId, undefined, {}, { receipt_confirmed_at: new Date().toISOString() });
+  await transitionSourcing(db, request, "SETTLEMENT_READY", null);
+  const targets = payments.map((p) => {
+    const role = p.payee_role;
+    const release = role === "sourcer" ? a.sourcerMinor : role === "delivery_agent" ? a.deliveryAgentMinor : a.platformMinor;
+    return { id: p.id, release, refund: Math.max(0, Number(p.amount_minor) - release) };
+  });
+  await setSettlementTargets(db, requestId, "receipt", targets, { settlement_saving_minor: a.savingMinor });
+  await applyTargets(db, ep, payments, "Sourcing receipt confirmed by the client.");
+  return await syncSourcingSettlement(db, requestId);
+}
+
+async function refundAll(db: Db, ep: Api, userId: string, requestId: string) {
+  const { data: request } = await db.from("sourcing_requests").select("*").eq("id", requestId).maybeSingle();
+  if (!request || request.sourcer_id !== userId || request.status !== "PROCUREMENT_FAILED") {
+    throw new HttpError(403, "Only the assigned Sourcer can request a refund after procurement fails.");
+  }
+  const { data: payments } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
+  if (!payments?.length) throw new HttpError(409, "No EscrowPay sourcing transactions exist to refund.");
+  await setSettlementTargets(db, requestId, "procurement_failed", payments.map((p) => ({ id: p.id, release: 0, refund: Number(p.amount_minor) })));
+  await applyTargets(db, ep, payments, "Procurement failed; return all held sourcing funds to the client.");
+  return await syncSourcingSettlement(db, requestId);
+}
+
+async function resolveDispute(db: Db, ep: Api, req: Request, adminId: string, requestId: string, sourcerPercent: number, note: string) {
+  if (!Number.isFinite(sourcerPercent) || sourcerPercent < 0 || sourcerPercent > 100) throw new HttpError(400, "Sourcer share must be between 0 and 100 percent.");
+  if (!note.trim()) throw new HttpError(400, "A written dispute resolution note is required.");
+  const { data: admin } = await db.from("profiles").select("is_platform_admin").eq("id", adminId).single();
+  if (!admin?.is_platform_admin) throw new HttpError(403, "Only platform admins can resolve sourcing disputes.");
+  await requireMfa(req, db, adminId, parseAdminRequirement(Deno.env.get("MFA_ADMIN_POLICY")));
+  const { data: request } = await db.from("sourcing_requests").select("*").eq("id", requestId).maybeSingle();
+  if (!request || request.status !== "DISPUTED") throw new HttpError(409, "This sourcing request has no open dispute.");
+  const { data: payments } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
+  if (!payments?.length) throw new HttpError(409, "No EscrowPay payee transactions exist for this sourcing dispute.");
+  const deliveryCompleted = Boolean(request.delivered_at || request.receipt_confirmed_at);
+  const sourcerPayment = payments.find((p) => p.payee_role === "sourcer");
+  if (!sourcerPayment) throw new HttpError(409, "The Sourcer payee transaction is missing.");
+  const sourcerRelease = Math.floor(Number(sourcerPayment.amount_minor) * sourcerPercent / 100);
+  const deliveryPayment = payments.find((p) => p.payee_role === "delivery_agent");
+  const deliveryRelease = deliveryPayment && deliveryCompleted ? Number(deliveryPayment.amount_minor) : 0;
+  const targets = payments.map((p) => {
+    const release = p.payee_role === "sourcer" ? sourcerRelease : p.payee_role === "delivery_agent" ? deliveryRelease : 0;
+    return { id: p.id, release, refund: Math.max(0, Number(p.amount_minor) - release) };
+  });
+  await setSettlementTargets(db, requestId, "dispute", targets, {
+    sourcer_settlement_minor: sourcerRelease, delivery_settlement_minor: deliveryRelease,
+    resolution_note: note.trim().slice(0, 2000), sourcer_percent: sourcerPercent,
+  });
+  await transitionSourcing(db, request, "RESOLVED", adminId, note.trim(), { sourcer_percent: sourcerPercent });
+  await applyTargets(db, ep, payments, "TES admin sourcing dispute resolution: " + note.trim().slice(0, 500));
+  const result = await syncSourcingSettlement(db, requestId);
+  await db.from("audit_log").insert({
+    actor_user_id: adminId, action: "SOURCING_DISPUTE_RESOLUTION_RECORDED", entity_type: "sourcing_request", entity_id: requestId,
+    after_state: { sourcerPercent, note: note.trim(), sourcerRelease, deliveryRelease, providerSettlementPending: result.pending },
+  });
+  return { ok: true, ...result };
+}
+
+async function processProviderEvent(db: Db, ep: Api, transactionId: string) {
+  const { data: payment } = await db.from("sourcing_provider_payments").select("*").eq("provider_transaction_id", transactionId).maybeSingle();
+  if (!payment) return { found: false };
+  const updated = await refreshProviderPayment(db, ep, payment);
+  const funding = await syncSourcingFunding(db, String(payment.request_id));
+  const settlement = await syncSourcingSettlement(db, String(payment.request_id));
+  return { found: true, funding, settlement, status: updated.provider_last_status };
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
+  try {
+    const body = await req.json();
+    const action = String(body.action ?? "");
+    const db = serviceClient();
+    const ep = createEscrowPayClient(apiKey());
+    if (!apiKey()) throw new HttpError(503, "EscrowPay test API credentials are not configured.");
+
+    if (action === "process_provider_event") {
+      await requireServiceRole(req);
+      if (typeof body.transactionId !== "string") throw new HttpError(400, "transactionId is required.");
+      return jsonResponse(await processProviderEvent(db, ep, body.transactionId));
+    }
+    if (action === "reconcile_request") {
+      const service = await requireServiceRole(req).then(() => true).catch(() => false);
+      const userId = service ? null : await getCallerId(req);
+      if (!service) {
+        const { data: request } = await db.from("sourcing_requests").select("client_id,sourcer_id,transporter_id").eq("id", body.requestId).maybeSingle();
+        if (!request || ![request.client_id, request.sourcer_id, request.transporter_id].includes(userId)) throw new HttpError(403, "Only sourcing participants can reconcile these payments.");
+      }
+      const result = await reconcileRequest(db, ep, String(body.requestId));
+      return jsonResponse(result);
+    }
+
+    const userId = await getCallerId(req);
+    await enforceRateLimit(db, userId, "escrowpay_sourcing", 20, 60);
+    if (action === "create_checkout") {
+      if (typeof body.requestId !== "string" || typeof body.quoteId !== "string") throw new HttpError(400, "requestId and quoteId are required.");
+      return jsonResponse(await createCheckout(db, ep, userId, body.requestId, body.quoteId));
+    }
+    if (action === "confirm_receipt") {
+      if (typeof body.requestId !== "string") throw new HttpError(400, "requestId is required.");
+      return jsonResponse(await confirmReceipt(db, ep, userId, body.requestId));
+    }
+    if (action === "refund_all") {
+      if (typeof body.requestId !== "string") throw new HttpError(400, "requestId is required.");
+      return jsonResponse(await refundAll(db, ep, userId, body.requestId));
+    }
+    if (action === "resolve_dispute") {
+      if (typeof body.requestId !== "string" || typeof body.note !== "string") throw new HttpError(400, "requestId and note are required.");
+      return jsonResponse(await resolveDispute(db, ep, req, userId, body.requestId, Number(body.sourcerPercent), body.note));
+    }
+    throw new HttpError(400, "Unknown sourcing payment action.");
+  } catch (error) {
+    if (error instanceof EscrowPayError) return new Response(JSON.stringify({ error: error.message, code: error.code, providerStatus: error.status }), { status: error.status, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
+    return errorResponse(error);
+  }
+});
