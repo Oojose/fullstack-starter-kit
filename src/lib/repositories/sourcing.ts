@@ -83,13 +83,13 @@ export const sourcingRepository = {
   },
 
   /** Sourcer-only steps after funding. They can never confirm receipt or settle. */
-  async progress(requestId: string, action: SourcingAction, p: { sellerName?: string; amountMinor?: number; paymentMethod?: string; receiptNumber?: string; notes?: string; reason?: string; evidence?: EvidenceItem[]; sellerPhone?: string; sellerLocation?: string } = {}): Promise<void> {
-    await invoke("sourcing-progress", { requestId, action, ...p });
+  async progress(requestId: string, action: SourcingAction, p: { sellerName?: string; amountMinor?: number; paymentMethod?: string; receiptNumber?: string; notes?: string; reason?: string; evidence?: EvidenceItem[]; sellerPhone?: string; sellerLocation?: string } = {}): Promise<{ ok?: boolean; status?: string; pending?: boolean; settled?: boolean }> {
+    return invoke("sourcing-progress", { requestId, action, ...p });
   },
   /** Client-only: confirm receipt (settles) or open a dispute. */
-  async confirmReceipt(requestId: string, opts: { dispute?: boolean; reason?: string } = {}): Promise<{ savingMinor: number }> {
-    const r = await invoke<{ savingMinor?: number }>("confirm-sourcing-receipt", { requestId, dispute: opts.dispute, reason: opts.reason });
-    return { savingMinor: r.savingMinor ?? 0 };
+  async confirmReceipt(requestId: string, opts: { dispute?: boolean; reason?: string } = {}): Promise<{ savingMinor: number; pending: boolean; settled: boolean; status?: string }> {
+    const r = await invoke<{ savingMinor?: number; pending?: boolean; settled?: boolean; status?: string }>("confirm-sourcing-receipt", { requestId, dispute: opts.dispute, reason: opts.reason });
+    return { savingMinor: r.savingMinor ?? 0, pending: Boolean(r.pending), settled: Boolean(r.settled), status: r.status };
   },
 
   // ---------------------------------------------------------------- evidence files
