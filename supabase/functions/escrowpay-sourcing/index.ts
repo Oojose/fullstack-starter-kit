@@ -409,11 +409,29 @@ async function syncSourcingSettlement(db: Db, requestId: string) {
 
 async function setSettlementTargets(db: Db, requestId: string, type: string, targets: Array<{ id: string; release: number; refund: number }>, extra: Record<string, unknown> = {}) {
   for (const target of targets) {
-    const { data: payment } = await db.from("sourcing_provider_payments").select("provider_metadata").eq("id", target.id).single();
-    const metadata = record(payment?.provider_metadata);
+    const { data: payment } = await db.from("sourcing_provider_payments").select("provider_metadata").eq("id", target.id).eq("request_id", requestId).maybeSingle();
+    if (!payment) throw new HttpError(404, "Sourcing payee payment not found while recording settlement instructions.");
+    const metadata = record(payment.provider_metadata);
+    if (metadata.settlement_type && metadata.settlement_type !== type) {
+      throw new HttpError(409, "A different sourcing settlement decision is already recorded.");
+    }
+    if (metadata.settlement_type && (
+      Number(metadata.settlement_release_minor ?? 0) !== target.release
+      || Number(metadata.settlement_refund_minor ?? 0) !== target.refund
+    )) {
+      throw new HttpError(409, "The saved sourcing settlement amounts cannot be changed after provider instructions are recorded.");
+    }
+    for (const [key, value] of Object.entries(extra)) {
+      if (metadata[key] != null && String(metadata[key]) !== String(value)) {
+        throw new HttpError(409, "The saved sourcing settlement decision metadata cannot be changed.");
+      }
+    }
+    const nextMetadata = {
+      ...metadata, settlement_type: type, settlement_release_minor: target.release,
+      settlement_refund_minor: target.refund, ...extra,
+    };
     const { error } = await db.from("sourcing_provider_payments").update({
-      provider_metadata: { ...metadata, settlement_type: type, settlement_release_minor: target.release, settlement_refund_minor: target.refund, ...extra },
-      updated_at: new Date().toISOString(),
+      provider_metadata: nextMetadata, updated_at: new Date().toISOString(),
     }).eq("id", target.id).eq("request_id", requestId);
     if (error) throw new HttpError(500, "Could not save the sourcing settlement instructions.");
   }
@@ -553,17 +571,7 @@ async function confirmReceipt(db: Db, ep: Api, userId: string, requestId: string
     const release = role === "sourcer" ? a.sourcerMinor : role === "delivery_agent" ? a.deliveryAgentMinor : a.platformMinor;
     return { id: p.id, release, refund: Math.max(0, Number(p.amount_minor) - release) };
   });
-  if (existingSettlementType === "receipt") {
-    for (const p of payments) {
-      const meta = record(p.provider_metadata);
-      const target = targets.find((t) => t.id === p.id)!;
-      if (Number(meta.settlement_release_minor ?? 0) !== target.release || Number(meta.settlement_refund_minor ?? 0) !== target.refund) {
-        throw new HttpError(409, "The recorded receipt settlement differs from the current sourcing allocation. Manual reconciliation is required.");
-      }
-    }
-  } else {
-    await setSettlementTargets(db, requestId, "receipt", targets, { settlement_saving_minor: a.savingMinor });
-  }
+  await setSettlementTargets(db, requestId, "receipt", targets, { settlement_saving_minor: a.savingMinor });
   await applyTargets(db, ep, payments, "Sourcing receipt confirmed by the client.");
   return await syncSourcingSettlement(db, requestId);
 }
@@ -578,13 +586,7 @@ async function refundAll(db: Db, ep: Api, userId: string, requestId: string) {
   if (payments.some((p) => Number(p.provider_funded_minor ?? 0) < Number(p.amount_minor))) throw new HttpError(409, "Every sourcing payee transaction must be fully funded before a procurement refund can be processed.");
   const existingType = payments.map((p) => String(record(p.provider_metadata).settlement_type ?? "")).find(Boolean);
   if (existingType && existingType !== "procurement_failed") throw new HttpError(409, "A different sourcing settlement decision is already recorded.");
-  if (existingType === "procurement_failed") {
-    if (payments.some((p) => Number(record(p.provider_metadata).settlement_release_minor ?? 0) !== 0 || Number(record(p.provider_metadata).settlement_refund_minor ?? 0) !== Number(p.amount_minor))) {
-      throw new HttpError(409, "The saved procurement refund targets do not match the funded sourcing allocations.");
-    }
-  } else {
-    await setSettlementTargets(db, requestId, "procurement_failed", payments.map((p) => ({ id: p.id, release: 0, refund: Number(p.amount_minor) })));
-  }
+  await setSettlementTargets(db, requestId, "procurement_failed", payments.map((p) => ({ id: p.id, release: 0, refund: Number(p.amount_minor) })));
   await applyTargets(db, ep, payments, "Procurement failed; return all held sourcing funds to the client.");
   return await syncSourcingSettlement(db, requestId);
 }
@@ -616,11 +618,11 @@ async function resolveDispute(db: Db, ep: Api, req: Request, adminId: string, re
   }
   const existingSettlementType = payments.map((p) => String(record(p.provider_metadata).settlement_type ?? "")).find(Boolean);
   if (existingSettlementType && existingSettlementType !== "dispute") throw new HttpError(409, "A different sourcing settlement decision is already recorded.");
+  await setSettlementTargets(db, requestId, "dispute", targets, {
+    sourcer_settlement_minor: sourcerRelease, delivery_settlement_minor: deliveryRelease,
+    resolution_note: note.trim().slice(0, 2000), sourcer_percent: sourcerPercent,
+  });
   if (!existingDecision) {
-    await setSettlementTargets(db, requestId, "dispute", targets, {
-      sourcer_settlement_minor: sourcerRelease, delivery_settlement_minor: deliveryRelease,
-      resolution_note: note.trim().slice(0, 2000), sourcer_percent: sourcerPercent,
-    });
     await db.from("audit_log").insert({
       actor_user_id: adminId, action: "SOURCING_DISPUTE_RESOLUTION_RECORDED", entity_type: "sourcing_request", entity_id: requestId,
       after_state: { sourcerPercent, note: note.trim(), sourcerRelease, deliveryRelease, providerSettlementPending: true },
