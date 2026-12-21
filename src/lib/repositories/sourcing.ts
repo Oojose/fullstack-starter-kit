@@ -58,7 +58,7 @@ export const sourcingRepository = {
     const verifications = (vs ?? []).map((x: any): SourcingVerificationRec => ({ id: x.id, requestId: x.request_id, sourcerId: x.sourcer_id, targetItem: x.target_item, evidence: x.evidence ?? [], notes: x.notes ?? "", outcome: x.outcome, clientAck: x.client_ack, clientNote: x.client_note ?? null, createdAt: x.created_at, acknowledgedAt: x.acknowledged_at }));
     const payments = (p ?? []).map((x: any): SourcingProviderPaymentRec => ({
       id: x.id, payeeRole: x.payee_role, amountMinor: Number(x.amount_minor), currency: x.currency,
-      status: x.status, providerStatus: x.provider_last_status ?? null, checkoutUrl: x.provider_checkout_url ?? null,
+      status: x.status, providerStatus: x.provider_last_status ?? null, checkoutUrl: x.checkout_url ?? null,
       fundedMinor: Number(x.provider_funded_minor ?? 0), releasedMinor: Number(x.provider_released_minor ?? 0),
       refundedMinor: Number(x.provider_refunded_minor ?? 0),
     }));
