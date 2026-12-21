@@ -79,7 +79,7 @@ export function FeeShareControl({ order, role, userId }: { order: Order; role: "
   const refresh = useRefresh(order.id);
   const pay = useMutation({
     mutationFn: () => ordersRepository.payFeeShare(order.id),
-    onSuccess: (result) => { setCheckoutUrl(result.checkoutUrl); refresh(); },
+    onSuccess: (result) => { if (result.checkoutUrl) setCheckoutUrl(result.checkoutUrl); else pushToast("success", "Your delivery-fee share is already funded."); refresh(); },
     onError: (e: Error) => pushToast("error", e.message),
   });
 
@@ -107,7 +107,7 @@ export function FeeShareControl({ order, role, userId }: { order: Order; role: "
         <p className="text-[13px] text-body">Your agreed share is {money(dueMinor / 100, order.currency)}. It must be confirmed by EscrowPay before the goods can ship.</p>
       </div>
       {payments.isError && <p role="alert" className="text-[12px] text-danger">Your payment status could not be checked. Retry before starting another checkout.</p>}
-      <Button loading={pay.isPending} disabled={pay.isPending || payments.isError} onClick={() => pay.mutate()}>
+      <Button loading={pay.isPending} disabled={pay.isPending || payments.isError || payments.isLoading} onClick={() => pay.mutate()}>
         {ownPayment?.status === "failed" || ownPayment?.status === "refunded" ? "Retry delivery-fee payment" : "Prepare delivery-fee checkout"}
       </Button>
       {checkoutUrl && <a href={checkoutUrl} target="_blank" rel="noopener noreferrer" className="inline-flex text-[13px] font-medium text-primary hover:underline">Open EscrowPay checkout</a>}
