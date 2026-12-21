@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 
 /** Every config change needs a reason (it lands in the audit log) and an explicit confirmation —
  *  these values move real money, so a single stray click must not publish them. */
-export function PublishBar({ label, onPublish, disabled, summary }: { label: string; onPublish: (note: string) => Promise<void>; disabled?: boolean; summary?: string }) {
-  const [note, setNote] = useState("");
+export function PublishBar({ label, onPublish, disabled, summary, defaultNote }: { label: string; onPublish: (note: string) => Promise<void>; disabled?: boolean; summary?: string; defaultNote?: string }) {
+  const [note, setNote] = useState(defaultNote ?? "");
+  useEffect(() => { if (defaultNote !== undefined) setNote(defaultNote); }, [defaultNote]);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const run = async () => { setBusy(true); try { await onPublish(note.trim()); setNote(""); setConfirming(false); } finally { setBusy(false); } };
