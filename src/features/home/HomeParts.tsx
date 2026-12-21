@@ -38,10 +38,10 @@ export function QuickActions({ actions }: { actions: { label: string; href: stri
 /** A number with a plain-English label. `help` says exactly what is counted, so nobody has to guess. */
 export function Stat({ label, value, help, tone }: { label: string; value: ReactNode; help?: string; tone?: "warning" }) {
   return (
-    <Card className="h-full transition-[border-color,box-shadow,transform] duration-local hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-subtle">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-body">{label}</p>
-      <p className={`mt-2 text-[26px] font-semibold leading-tight tracking-[-0.035em] tabular-nums ${tone === "warning" ? "text-warning" : "text-ink"}`}>{value}</p>
-      {help && <p className="mt-1.5 text-[12px] leading-relaxed text-body">{help}</p>}
+    <Card className="h-full min-w-0 p-3 transition-[border-color,box-shadow,transform] duration-local hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-subtle sm:p-[18px]">
+      <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-body sm:text-[11px] sm:tracking-[0.12em]">{label}</p>
+      <p className={`mt-1.5 break-words text-[22px] font-semibold leading-tight tracking-[-0.035em] tabular-nums sm:mt-2 sm:text-[26px] ${tone === "warning" ? "text-warning" : "text-ink"}`}>{value}</p>
+      {help && <p className="mt-1 text-[11px] leading-snug text-body sm:mt-1.5 sm:text-[12px] sm:leading-relaxed">{help}</p>}
     </Card>
   );
 }
