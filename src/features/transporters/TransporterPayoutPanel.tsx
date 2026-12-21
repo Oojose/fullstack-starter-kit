@@ -5,13 +5,14 @@ import { ShieldCheck } from "lucide-react";
 import { paymentsRepository } from "@/lib/repositories";
 
 export function TransporterPayoutPanel({
-  orderId, role, userId, isOnApp, deliveryFee,
+  orderId, role, userId, isOnApp, deliveryFee, feeSharePaidAt,
 }: {
   orderId: string;
   role: "buyer" | "seller" | "agent";
   userId: string;
   isOnApp: boolean;
   deliveryFee: number;
+  feeSharePaidAt?: string | null;
 }) {
   const query = useQuery({
     queryKey: ["payments", orderId],
@@ -21,7 +22,7 @@ export function TransporterPayoutPanel({
   const rows = (query.data ?? []).filter((payment) => payment.payeeRole === "delivery_agent");
   const mine = rows.filter((payment) => payment.payeeId === userId || payment.payerId === userId);
   const providerStatuses = mine.map((payment) => String(payment.providerStatus ?? "").toLowerCase());
-  const held = providerStatuses.includes("funded");
+  const held = providerStatuses.includes("funded") || Boolean(feeSharePaidAt);
   const partiallyReleased = providerStatuses.includes("partially_released");
   const released = mine.some((payment) => payment.status === "settled" || payment.providerSettlementStatus === "settled") || providerStatuses.includes("released");
   const refunded = mine.some((payment) => payment.status === "refunded") || providerStatuses.includes("refunded");
@@ -53,7 +54,7 @@ export function TransporterPayoutPanel({
           : <p className="text-[12.5px] text-body">No funded delivery-fee transaction is recorded yet. The agreed payer must complete the in-app EscrowPay checkout before delivery can proceed.</p>
       ) : (
         held
-          ? <p className="text-[12.5px] text-body">The delivery-fee payment is provider-confirmed and held until the order is accepted or a dispute is resolved.</p>
+          ? <p className="text-[12.5px] text-body">The agreed delivery-fee shares are provider-confirmed and held until the order is accepted or a dispute is resolved.</p>
           : <p className="text-[12.5px] text-body">The delivery-fee transaction must be funded in-app before the goods can ship. No off-platform payout will be initiated.</p>
       )}
     </Card>
