@@ -22,8 +22,8 @@ export function Tabs<T extends string>({ value, onChange, items }: { value: T; o
 }
 export function PageHeader({ title, sub, action }: { title: string; sub?: string; action?: ReactNode }) {
   return (
-    <header className="flex flex-col justify-between gap-4 rounded-[20px] border border-border/80 bg-surface px-5 py-6 shadow-subtle sm:flex-row sm:items-end sm:px-6">
-      <div className="min-w-0"><p className="text-[11px] font-semibold uppercase tracking-[0.13em] text-primary">TRUST &amp; SUPPORT</p><h1 className="mt-1.5 !text-[25px] !font-semibold !leading-tight !tracking-[-0.035em] sm:!text-[29px]">{title}</h1>{sub && <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-body sm:text-[13.5px]">{sub}</p>}</div>
+    <header className="flex flex-col justify-between gap-5 border-b border-border/75 bg-transparent pb-6 sm:flex-row sm:items-end sm:gap-8 sm:pb-7">
+      <div className="min-w-0"><p className="text-[10.5px] font-semibold uppercase tracking-[0.15em] text-primary">TRUST &amp; SUPPORT</p><h1 className="mt-2 !text-[28px] !font-semibold !leading-[1.1] !tracking-[-0.045em] sm:!text-[34px]">{title}</h1>{sub && <p className="mt-2.5 max-w-2xl text-[13.5px] leading-[1.7] text-body sm:text-[14px]">{sub}</p>}</div>
       {action && <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div>}
     </header>
   );
