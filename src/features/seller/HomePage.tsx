@@ -40,6 +40,7 @@ export function SellerHomePage() {
       <PendingDealsCard />
       <ServiceChargeNotice perspective="seller" />
 
+      {nearby.isError && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning/30 bg-warning-subtle px-3 py-2.5 text-[12.5px] text-ink"><span>Nearby requests could not be refreshed. Your orders are still available.</span><button type="button" onClick={() => void nearby.refetch()} className="min-h-9 rounded-full px-3 font-semibold text-primary hover:bg-primary-subtle">Retry</button></div>}
       {nearbyOpen > 0 && (
         <Link to="/seller/orders?tab=nearby" className="block rounded-card focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
           <Card className="flex flex-wrap items-center justify-between gap-2 border-primary/40 bg-primary-subtle"><div><p className="text-[13.5px] font-semibold">{nearbyOpen} nearby {nearbyOpen === 1 ? "request" : "requests"} waiting</p><p className="text-[12.5px] text-body">First to accept gets the order.</p></div><span className="text-[13px] font-medium text-primary" aria-hidden>See them →</span></Card>
