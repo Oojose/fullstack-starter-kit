@@ -5,12 +5,13 @@ import { ShieldCheck } from "lucide-react";
 import { paymentsRepository } from "@/lib/repositories";
 
 export function TransporterPayoutPanel({
-  orderId, role, userId, isOnApp,
+  orderId, role, userId, isOnApp, deliveryFee,
 }: {
   orderId: string;
   role: "buyer" | "seller" | "agent";
   userId: string;
   isOnApp: boolean;
+  deliveryFee: number;
 }) {
   const query = useQuery({
     queryKey: ["payments", orderId],
@@ -23,17 +24,20 @@ export function TransporterPayoutPanel({
     || payment.status === "settled"
   );
   const released = mine.some((payment) => payment.status === "settled" || payment.providerSettlementStatus === "settled");
+  const noFeeDue = !Number.isFinite(deliveryFee) || deliveryFee <= 0;
 
   return (
     <Card className="space-y-2">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-body" aria-hidden="true" /><h3 className="text-[13.5px] font-medium">Transporter payment</h3></div>
-        <StatusBadge tone={!isOnApp ? "warning" : released ? "success" : held ? "info" : "warning"}>{!isOnApp ? "Off-platform" : released ? "Released" : held ? "Held in EscrowPay" : "Awaiting funding"}</StatusBadge>
+        <StatusBadge tone={noFeeDue ? "success" : !isOnApp ? "warning" : released ? "success" : held ? "info" : "warning"}>{noFeeDue ? "No fee due" : !isOnApp ? "Off-platform" : released ? "Released" : held ? "Held in EscrowPay" : "Awaiting funding"}</StatusBadge>
       </div>
       {query.isLoading ? (
         <p className="text-[12.5px] text-body">Checking provider payment status…</p>
       ) : query.isError ? (
         <p role="alert" className="text-[12.5px] text-danger">Transporter payment details could not be checked. No payout was initiated.</p>
+      ) : noFeeDue ? (
+        <p className="text-[12.5px] text-body">No delivery fee is due for this order. No transporter payment is required.</p>
       ) : !isOnApp ? (
         <p className="text-[12.5px] text-body">This transporter is not on TES. TES cannot verify or send a payment to an off-platform transporter. Do not make an off-platform transfer through TES.</p>
       ) : role === "agent" ? (
