@@ -99,7 +99,7 @@ export function buildDeliveryFeePaymentPlan(input: {
 }
 
 const FUNDED_PROVIDER_STATES = new Set([
-  "funded", "partially_released", "partially_refunded", "released", "settled",
+  "funded", "partially_released", "released", "settled,
 ]);
 
 export function aggregateProviderOrderState(rows: Array<{
