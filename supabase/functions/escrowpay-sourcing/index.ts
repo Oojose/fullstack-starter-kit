@@ -73,6 +73,15 @@ async function updatePaymentFromTransaction(db: Db, payment: Record<string, unkn
   const status = providerStatus(tx);
   const funded = fundedMinor(tx), released = releasedMinor(tx), refunded = refundedMinor(tx);
   const amount = Number(payment.amount_minor ?? 0);
+  const actualAmount = Number(tx.amount_minor ?? 0);
+  const held = heldMinor(tx);
+  if (![funded, released, refunded, held, actualAmount].every(Number.isSafeInteger)
+      || funded < 0 || released < 0 || refunded < 0 || held < 0
+      || released + refunded + held > funded
+      || actualAmount !== amount
+      || String(tx.currency ?? "NGN").toUpperCase() !== String(payment.currency ?? "NGN").toUpperCase()) {
+    throw new HttpError(409, "EscrowPay transaction amount, currency or balance fields do not match the saved sourcing payment.");
+  }
   const underfunded = FUNDED.includes(status) && funded < amount;
   const isFullySettled = funded > 0 && released + refunded >= funded;
   const isFullyRefunded = refunded >= funded && released === 0 && funded > 0;
@@ -117,6 +126,10 @@ async function createOrReuseSourcingCheckout(db: Db, ep: Api, args: {
     if (payment.provider_transaction_id) {
       transactionId = String(payment.provider_transaction_id);
       active = unwrapData(await ep.transaction(transactionId));
+      const txMetadata = record(active.metadata);
+      if (String(txMetadata.tes_sourcing_request_id ?? "") !== args.requestId || String(txMetadata.tes_quote_id ?? "") !== args.quoteId) {
+        throw new HttpError(409, "The saved EscrowPay transaction metadata does not match this sourcing quote.");
+      }
       const updated = await updatePaymentFromTransaction(db, payment, active);
       const status = providerStatus(active);
       if (FUNDED.includes(status) && fundedMinor(active) < args.amountMinor) {
@@ -247,7 +260,8 @@ async function syncSourcingFunding(db: Db, requestId: string) {
 
 async function resolvePayeeParty(db: Db, payment: Record<string, unknown>) {
   const saved = String(payment.provider_party_id ?? "");
-  if (!saved) throw new HttpError(409, "Sourcing payee party identity is missing. Manual provider reconciliation is required.");
+  const payoutId = String(payment.provider_payout_account_id ?? "");
+  if (!saved || !payoutId) throw new HttpError(409, "Sourcing payee party or payout identity is missing. Manual provider reconciliation is required.");
   if (typeof payment.payee_id === "string") {
     const { data: participant } = await db.from("marketplace_provider_participants").select("party_id,verification_status")
       .eq("user_id", payment.payee_id).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle();
@@ -258,6 +272,12 @@ async function resolvePayeeParty(db: Db, payment: Record<string, unknown>) {
     const { data: participant } = await db.from("marketplace_provider_participants").select("party_id,verification_status")
       .eq("party_id", saved).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle();
     if (!participant || participant.verification_status !== "verified") throw new HttpError(409, "Platform payee party is not verified.");
+  }
+  const { data: payout } = await db.from("marketplace_provider_payout_accounts")
+    .select("provider_party_id,payout_eligible,verification_status,account_name_match")
+    .eq("payout_account_id", payoutId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle();
+  if (!payout || payout.provider_party_id !== saved || payout.verification_status !== "verified" || !payout.payout_eligible || payout.account_name_match !== true) {
+    throw new HttpError(409, "The saved sourcing payout destination is no longer verified and eligible for release.");
   }
   return saved;
 }
