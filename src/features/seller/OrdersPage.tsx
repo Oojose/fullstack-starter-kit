@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Tabs } from "@/components/ui/Tabs";
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { OrdersListPage } from "@/features/orders/pages";
 import { SellerRequestsPage } from "./RequestsPage";
 import { SellerShipmentsPage } from "./ShipmentsPage";
@@ -13,8 +14,8 @@ export function SellerOrdersPage() {
   const nearby = useQuery({ queryKey: ["broadcast-feed", "seller"], queryFn: () => broadcastsRepository.feed(), refetchInterval: 5000 });
   const nearbyOpen = nearby.data?.filter((i) => i.status === "open" && i.outcome === "notified").length ?? 0;
   return (
-    <div className="space-y-4">
-      <h1>Orders</h1>
+    <div className="space-y-5">
+      <ScreenHeader eyebrow="SELLER WORKSPACE" title="Orders" description="Review new requests, keep an eye on nearby demand and follow every order through delivery." />
       <Tabs label="Orders" tabs={[
         { id: "requests", label: "New requests", badge: requests.data?.length ?? 0, panel: <SellerRequestsPage embedded /> },
         { id: "nearby", label: "Nearby requests", badge: nearbyOpen, panel: <NearbyFeed /> },
