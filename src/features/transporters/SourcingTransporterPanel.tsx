@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { ErrorState } from "@/components/ui/ErrorState";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -21,6 +23,8 @@ export function SourcingTransporterPanel({ requestId }: { requestId: string }) {
     onError: (e: Error) => pushToast("error", e.message),
   });
   if (!role) return null;
+  if (current.isLoading || mine.isLoading) return <Card className="space-y-3"><Skeleton className="h-5 w-32" /><Skeleton className="h-10 w-full" /></Card>;
+  if (current.isError || mine.isError) return <ErrorState message="Transporter details could not load. No assignment has been changed." onRetry={() => { void current.refetch(); void mine.refetch(); }} />;
   const canPick = role === "sourcer" || role === "seller" || role === "buyer";
   return (
     <Card className="space-y-3">
