@@ -571,7 +571,15 @@ async function refundAll(db: Db, ep: Api, userId: string, requestId: string) {
   const { data: payments } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
   if (!payments?.length) throw new HttpError(409, "No EscrowPay sourcing transactions exist to refund.");
   if (payments.some((p) => Number(p.provider_funded_minor ?? 0) < Number(p.amount_minor))) throw new HttpError(409, "Every sourcing payee transaction must be fully funded before a procurement refund can be processed.");
-  await setSettlementTargets(db, requestId, "procurement_failed", payments.map((p) => ({ id: p.id, release: 0, refund: Number(p.amount_minor) })));
+  const existingType = payments.map((p) => String(record(p.provider_metadata).settlement_type ?? "")).find(Boolean);
+  if (existingType && existingType !== "procurement_failed") throw new HttpError(409, "A different sourcing settlement decision is already recorded.");
+  if (existingType === "procurement_failed") {
+    if (payments.some((p) => Number(record(p.provider_metadata).settlement_release_minor ?? 0) !== 0 || Number(record(p.provider_metadata).settlement_refund_minor ?? 0) !== Number(p.amount_minor))) {
+      throw new HttpError(409, "The saved procurement refund targets do not match the funded sourcing allocations.");
+    }
+  } else {
+    await setSettlementTargets(db, requestId, "procurement_failed", payments.map((p) => ({ id: p.id, release: 0, refund: Number(p.amount_minor) })));
+  }
   await applyTargets(db, ep, payments, "Procurement failed; return all held sourcing funds to the client.");
   return await syncSourcingSettlement(db, requestId);
 }
