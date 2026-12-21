@@ -51,13 +51,13 @@ export function SourcingListPage() {
   const completedCount = (data?.requests ?? []).filter((r) => ["SETTLED", "CLOSED"].includes(r.status)).length;
   const row = (r: (typeof rest)[number]) => (
     <li key={r.id}><Link to={`/${routeBase(role)}/sourcing/${r.id}`} className="block"><Card className="flex items-center justify-between gap-3 hover:bg-canvas">
-      <div className="min-w-0"><p className="truncate text-[13.5px] font-medium">{r.productType} · {r.quantity}{r.unit ? ` ${r.unit}` : ""}</p><p className="text-[12.5px] text-body">{r.marketName ?? "Any market"} · budget {money(major(r.budgetMinor), r.currency)}{isSourcer ? ` · for ${r.clientName}` : ""}</p></div>
+      <div className="min-w-0"><p className="truncate text-[13.5px] font-medium">{r.productType} · {r.quantity}{r.unit ? ` ${r.unit}` : ""}</p><p className="text-[12.5px] text-body">{r.marketName ?? "Any market"} · budget ceiling {money(major(r.budgetMinor), r.currency)}{isSourcer ? ` · for ${r.clientName}` : ""}</p></div>
       <StatusBadge tone={toneFor(r.status)}>{SOURCING_LABEL[r.status]}</StatusBadge>
     </Card></Link></li>
   );
   return (
     <div className="space-y-5">
-      <ScreenHeader eyebrow="SOURCING WORKSPACE" title={isSourcer ? "Sourcing requests" : "Sourcing"} description={isSourcer ? "Review matched requests, respond with clear quotes and record each purchase milestone." : "Ask a trusted Sourcer to find goods in a market. Your budget is held while you wait, and you approve the final price before funds move to escrow."}>
+      <ScreenHeader eyebrow="SOURCING WORKSPACE" title={isSourcer ? "Sourcing requests" : "Sourcing"} description={isSourcer ? "Review matched requests, respond with clear quotes and record each purchase milestone." : "Ask a trusted Sourcer to find goods in a market. Your budget is a ceiling; funds are collected through EscrowPay only after you approve a quote."}>
         {!isSourcer && (waiting.length > 0 || rest.length > 0) && <Link to={`/${routeBase(role)}/sourcing/new`} className="inline-flex min-h-11 items-center rounded-control bg-primary px-4 text-[13px] font-semibold text-primary-foreground transition-colors hover:bg-primary-hover">Request a Sourcer</Link>}
       </ScreenHeader>
       <section aria-label="Sourcing overview" className="grid grid-cols-3 gap-2 sm:gap-3">
