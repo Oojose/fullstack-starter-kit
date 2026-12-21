@@ -80,20 +80,20 @@ export function AppShell() {
     <div className="min-h-screen bg-canvas pt-[env(safe-area-inset-top,0px)] lg:flex">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-control focus:bg-primary focus:px-3 focus:py-2 focus:text-primary-foreground">Skip to content</a>
 
-      <aside className="sticky top-0 hidden h-screen w-[248px] shrink-0 border-r border-border bg-surface text-ink lg:flex lg:flex-col">
-        <div className="flex h-16 items-center gap-2 border-b border-border px-5">
+      <aside className="sticky top-0 hidden h-screen w-[264px] shrink-0 border-r border-border/80 bg-surface text-ink lg:flex lg:flex-col">
+        <div className="flex h-[72px] items-center gap-3 border-b border-border/70 px-5">
           <Brand />
           <span className="ml-auto rounded-full bg-primary-subtle px-2.5 py-1 text-[11px] font-semibold text-primary">{ROLE_LABEL[role]}</span>
         </div>
-        <nav className="flex-1 overflow-y-auto px-3 py-4" aria-label="Primary">
+        <nav className="flex-1 overflow-y-auto px-3.5 py-5" aria-label="Primary">
           {groupedNav(navItems).map((g, gi) => (
             <div key={g.group} role="group" aria-labelledby={`nav-g-${g.group}`} className={gi > 0 ? "mt-5" : ""}>
               <p id={`nav-g-${g.group}`} className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.13em] text-body">{g.label}</p>
               <div className="space-y-0.5">
                 {g.items.map((item) => (
                   <NavLink key={item.href} to={item.href}
-                    className={({ isActive }) => clsx("flex min-h-10 items-center gap-3 rounded-control px-3 py-2 text-[13px] font-medium transition-colors duration-local",
-                      isActive ? "bg-primary-subtle text-primary shadow-[inset_2px_0_0_0_var(--color-primary)]" : "text-body hover:bg-canvas hover:text-ink")}>
+                    className={({ isActive }) => clsx("flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-[13.5px] font-medium transition-colors duration-local",
+                      isActive ? "bg-primary-subtle text-primary shadow-[inset_3px_0_0_0_var(--color-primary)]" : "text-body hover:bg-canvas hover:text-ink")}>
                     <item.icon className="h-[18px] w-[18px]" aria-hidden />
                     <span className="flex-1">{item.label}</span>
                     {item.label === "Inbox" && unread > 0 && <span className="rounded-full bg-danger px-1.5 text-[11px] font-semibold text-primary-foreground" aria-label={`${unread} unread`}>{unread}</span>}
@@ -111,10 +111,10 @@ export function AppShell() {
       </aside>
 
       <div className="flex min-h-screen min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-border bg-surface/95 px-4 shadow-[0_1px_0_rgb(0_0_0_/_0.02)] backdrop-blur-xl lg:px-8">
+        <header className="sticky top-0 z-20 flex h-[68px] items-center gap-3 border-b border-border/80 bg-surface/90 px-4 backdrop-blur-2xl lg:px-8">
           <span className="flex items-center gap-2 lg:hidden"><Brand compact /><span className="max-w-[40vw] truncate text-[13px] font-semibold text-ink">{shownName}</span></span>
           <button onClick={() => setPalette(true)} aria-label="Jump to a page (Ctrl+K)"
-            className="hidden min-h-10 items-center gap-2 rounded-control border border-border bg-canvas px-3 text-[13px] text-body hover:border-primary/40 md:flex md:w-72">
+            className="hidden min-h-10 items-center gap-2 rounded-control border border-border bg-canvas px-3 text-[13px] text-body hover:border-primary/40 md:flex md:w-80">
             <Search className="h-4 w-4" aria-hidden /><span className="flex-1 text-left">Jump to…</span>
             <kbd className="rounded border border-border bg-surface px-1.5 text-[11px]">Ctrl K</kbd>
           </button>
@@ -141,7 +141,7 @@ export function AppShell() {
           </div>
         </header>
 
-        <main id="main" ref={mainRef} tabIndex={-1} className="mx-auto w-full max-w-[1600px] flex-1 px-4 pb-28 pt-6 outline-none sm:px-6 lg:px-10 lg:pb-10 lg:pt-8"><Outlet /></main>
+        <main id="main" ref={mainRef} tabIndex={-1} className="mx-auto w-full max-w-[1480px] flex-1 px-4 pb-28 pt-6 outline-none sm:px-7 lg:px-10 lg:pb-12 lg:pt-9"><Outlet /></main>
       </div>
 
       <PullIndicator pull={pull} refreshing={refreshing} />

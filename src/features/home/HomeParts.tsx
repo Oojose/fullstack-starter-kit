@@ -8,12 +8,12 @@ import type { NextStep } from "./nextStep";
 /** A calm, consistent opening for every role workspace. */
 export function WorkspaceIntro({ eyebrow, title, description, children }: { eyebrow: string; title: string; description: string; children?: ReactNode }) {
   return (
-    <header className="relative overflow-hidden rounded-[20px] border border-border bg-surface px-5 py-6 shadow-subtle sm:px-7 sm:py-8">
-      <div aria-hidden className="pointer-events-none absolute -right-12 -top-20 h-56 w-56 rounded-full bg-primary-subtle opacity-80 blur-3xl" />
+    <header className="relative overflow-hidden rounded-2xl border border-border/75 bg-surface px-5 py-6 shadow-subtle sm:px-8 sm:py-8">
+      <div aria-hidden className="pointer-events-none absolute right-0 top-0 h-full w-1/3 bg-gradient-to-l from-canvas/70 to-transparent" />
       <div className="relative max-w-2xl">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">{eyebrow}</p>
-        <h1 className="mt-2 max-w-[18ch] !text-[30px] !font-semibold !leading-[1.12] !tracking-[-0.035em] sm:!text-[38px]">{title}</h1>
-        <p className="mt-3 max-w-xl text-[14px] leading-relaxed text-body sm:text-[15px]">{description}</p>
+        <p className="text-[10.5px] font-semibold uppercase tracking-[0.15em] text-primary">{eyebrow}</p>
+        <h1 className="mt-2 max-w-[19ch] !text-[29px] !font-semibold !leading-[1.1] !tracking-[-0.045em] sm:!text-[36px]">{title}</h1>
+        <p className="mt-3 max-w-xl text-[13.5px] leading-[1.75] text-body sm:text-[14.5px]">{description}</p>
         {children && <div className="mt-5">{children}</div>}
       </div>
     </header>
@@ -26,8 +26,8 @@ export function QuickActions({ actions }: { actions: { label: string; href: stri
     <nav aria-label="Start something" className="flex flex-wrap gap-2">
       {actions.map((a) => (
         <Link key={a.href} to={a.href} className={a.primary
-          ? "inline-flex min-h-11 items-center gap-2 rounded-control bg-primary px-4 text-[13.5px] font-semibold text-primary-foreground shadow-sm transition-all duration-local hover:-translate-y-px hover:bg-primary-hover"
-          : "inline-flex min-h-11 items-center gap-2 rounded-control border border-border bg-surface px-4 text-[13.5px] font-medium text-ink transition-colors duration-local hover:border-primary/40 hover:bg-primary-subtle"}>
+          ? "inline-flex min-h-11 items-center gap-2 rounded-full bg-primary px-5 text-[13.5px] font-semibold text-primary-foreground shadow-sm transition-all duration-local hover:-translate-y-px hover:bg-primary-hover"
+          : "inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-surface px-5 text-[13.5px] font-medium text-ink transition-colors duration-local hover:border-primary/40 hover:bg-primary-subtle"}>
           {a.label}{a.primary && <ArrowUpRight className="h-4 w-4" aria-hidden />}
         </Link>
       ))}
@@ -40,7 +40,7 @@ export function Stat({ label, value, help, tone }: { label: string; value: React
   return (
     <Card className="h-full transition-[border-color,box-shadow,transform] duration-local hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-subtle">
       <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-body">{label}</p>
-      <p className={`mt-2 text-[27px] font-semibold leading-tight tracking-tight tabular-nums ${tone === "warning" ? "text-warning" : "text-ink"}`}>{value}</p>
+      <p className={`mt-2 text-[26px] font-semibold leading-tight tracking-[-0.035em] tabular-nums ${tone === "warning" ? "text-warning" : "text-ink"}`}>{value}</p>
       {help && <p className="mt-1.5 text-[12px] leading-relaxed text-body">{help}</p>}
     </Card>
   );
@@ -55,7 +55,7 @@ export function AttentionList({ title, rows, empty }: { title: string; rows: { i
   return (
     <section aria-labelledby="attention-h" className="space-y-3">
       <div className="flex items-end justify-between gap-3">
-        <div><p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-body">YOUR QUEUE</p><h2 id="attention-h" className="mt-1 !text-[19px] !tracking-tight">{title}</h2></div>
+        <div><p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-body">YOUR WORK QUEUE</p><h2 id="attention-h" className="mt-1 !text-[19px] !tracking-tight">{title}</h2></div>
         {rows.length > 0 && <span className="rounded-full bg-primary-subtle px-2.5 py-1 text-[12px] font-semibold text-primary tabular-nums">{rows.length}</span>}
       </div>
       {rows.length === 0 ? <Card className="border-dashed bg-surface/70"><p className="text-[13.5px] text-body">{empty}</p></Card> : (

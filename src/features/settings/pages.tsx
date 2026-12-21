@@ -82,7 +82,7 @@ function ChannelsSection({ role }: { role: Role }) {
         const status = statusFor(c);
         const enabled = FEATURES[c];
         return (
-          <div key={c} className="flex items-center justify-between rounded-control border border-border p-3">
+          <div key={c} className="flex items-center justify-between rounded-xl border border-border/75 bg-canvas/45 p-3.5">
             <div>
               <span className="text-[13.5px]">{CHANNEL_LABEL[c]}</span>
               {!enabled && <p className="text-[12px] text-body">Not available yet.</p>}
@@ -170,7 +170,7 @@ function CapabilitiesSection() {
   const has = (c: "deal_broker" | "delivery") => data.includes(c);
   const flip = (c: "deal_broker" | "delivery") => save.mutate(has(c) ? data.filter((x) => x !== c) : [...data, c]);
   const row = (c: "deal_broker" | "delivery", title: string, text: string) => (
-    <div className="flex items-center justify-between gap-3 rounded-control border border-border p-3">
+    <div className="flex items-center justify-between gap-3 rounded-xl border border-border/75 bg-canvas/45 p-3.5">
       <div><p className="text-[13.5px] font-medium">{title}</p><p className="text-[12.5px] text-body">{text}</p></div>
       <Toggle on={has(c)} onChange={() => flip(c)} label={title} />
     </div>
@@ -245,7 +245,7 @@ export function SettingsPage({ role }: { role: Role }) {
   const SECTIONS = sectionsFor(role);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <ScreenHeader eyebrow="ACCOUNT PREFERENCES" title="Settings" description="Your settings are organised around the work you do. Changes are saved to your account and affect only the relevant workspace." />
       <div className="grid gap-4 lg:grid-cols-[190px_minmax(0,1fr)]">
       <nav aria-label="Settings sections" className="flex gap-1 overflow-x-auto rounded-[14px] border border-border bg-surface p-1.5 lg:flex-col lg:self-start">

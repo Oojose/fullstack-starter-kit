@@ -80,7 +80,7 @@ export function OrdersListPage({ embedded = false }: { embedded?: boolean } = {}
   if (!role) return null;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       {embedded ? <div className="flex justify-end">{role === "buyer" && <Link to="/buyer/orders/new"><Button>+ New order</Button></Link>}</div> : (
         <ScreenHeader eyebrow="TRADE WORKSPACE" title="Orders" description="Follow every agreement, payment and handover. Your queue makes the next action clear.">
           {role === "buyer" && <Link to="/buyer/orders/new"><Button>+ New order</Button></Link>}
@@ -106,7 +106,7 @@ export function OrdersListPage({ embedded = false }: { embedded?: boolean } = {}
         <EmptyState icon={ShoppingCart} title="No orders match" description="Try a different search or filter." actionLabel="Clear filters" onAction={() => { setQuery(""); setBucket("all"); }} />
       )}
       {rows.length > 0 && (
-        <div className="overflow-x-auto rounded-card border border-border bg-surface">
+        <div className="overflow-x-auto rounded-2xl border border-border/75 bg-surface shadow-subtle">
           <table className="w-full text-left text-[13.5px]">
             <caption className="sr-only">Orders</caption>
             <thead className="border-b border-border text-meta uppercase text-body">
@@ -119,7 +119,7 @@ export function OrdersListPage({ embedded = false }: { embedded?: boolean } = {}
             </thead>
             <tbody>
               {rows.map((o) => (
-                <tr key={o.id} className="border-b border-border last:border-0 hover:bg-canvas">
+                <tr key={o.id} className="border-b border-border/75 last:border-0 hover:bg-canvas/70">
                   <td className="px-4 py-3"><Link to={`/${routeBase(role)}/orders/${o.id}`} className="font-medium text-primary hover:underline">{o.itemSummary}</Link></td>
                   <td className="px-4 py-3 text-body">{role === "seller" ? o.buyerName : o.sellerName}</td>
                   <td className="px-4 py-3"><StatusBadge tone={STATUS_TONE[o.status]}>{o.status.replaceAll("_", " ").toLowerCase()}</StatusBadge><p className={`mt-1 text-[12px] ${nextStep(o, viewer).needsYou ? "font-medium text-ink" : "text-body"}`}>{nextStep(o, viewer).label}</p></td>

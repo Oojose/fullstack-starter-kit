@@ -67,21 +67,28 @@ export function AdminLayout() {
 
   return (
     <AdminMfaGate>
-    <div className="min-h-screen bg-canvas pt-[env(safe-area-inset-top,0px)]">
-      <header className="sticky top-0 z-30 border-b border-border/80 bg-surface/95 text-ink shadow-subtle backdrop-blur-xl">
-        <div className="mx-auto flex max-w-[1440px] items-center gap-3 px-4 py-3 sm:px-6">
-          {!STANDALONE && <Link to={`/${routeBase(role)}/home`} className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-[13px] text-body hover:bg-canvas hover:text-ink"><ArrowLeft className="h-4 w-4" aria-hidden />Back to app</Link>}
-          <Brand compact /><span className="text-[15px] font-semibold tracking-tight">TES Back Office</span><span className="rounded-full bg-warning-subtle px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide text-warning">Staff only</span>
+      <div className="min-h-screen bg-canvas pt-[env(safe-area-inset-top,0px)]">
+        <header className="sticky top-0 z-30 border-b border-border/75 bg-surface/95 text-ink backdrop-blur-2xl">
+          <div className="mx-auto flex min-h-[68px] max-w-[1600px] items-center gap-3 px-4 sm:px-6">
+            {!STANDALONE && <Link to={`/${routeBase(role)}/home`} className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-[13px] text-body transition-colors hover:bg-canvas hover:text-ink"><ArrowLeft className="h-4 w-4" aria-hidden />Back to app</Link>}
+            <Brand compact />
+            <div className="min-w-0"><p className="text-[14px] font-semibold tracking-tight text-ink">TES Back Office</p><p className="text-[11px] text-body">Operations workspace</p></div>
+            <span className="ml-auto rounded-full border border-warning/25 bg-warning-subtle px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-warning">Restricted access</span>
+          </div>
+        </header>
+        <div className="mx-auto grid w-full max-w-[1600px] gap-5 px-3 py-4 sm:px-5 lg:grid-cols-[230px_minmax(0,1fr)] lg:gap-8 lg:px-7 lg:py-7">
+          <aside className="min-w-0 lg:sticky lg:top-[88px] lg:max-h-[calc(100vh-112px)] lg:self-start lg:overflow-y-auto">
+            <p className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-body">Operations</p>
+            <nav aria-label="Admin" className="flex gap-1 overflow-x-auto rounded-2xl border border-border/70 bg-surface p-1.5 shadow-subtle lg:flex-col lg:overflow-visible">
+              {allowedTabs.map((t) => (
+                <NavLink key={t.href} to={t.href} className={({ isActive }) => clsx("flex min-h-10 shrink-0 items-center rounded-xl px-3 py-2 text-[12.5px] font-medium transition-colors duration-local lg:w-full", isActive ? "bg-primary-subtle text-primary" : "text-body hover:bg-canvas hover:text-ink")}>{t.label}</NavLink>
+              ))}
+            </nav>
+          </aside>
+          <main className="min-w-0 rounded-2xl border border-border/70 bg-surface p-4 shadow-subtle sm:p-6 lg:p-7"><Outlet /></main>
         </div>
-        <nav aria-label="Admin" className="mx-auto flex max-w-[1440px] gap-1 overflow-x-auto px-4 sm:px-6">
-          {allowedTabs.map((t) => (
-            <NavLink key={t.href} to={t.href} className={({ isActive }) => clsx("whitespace-nowrap border-b-2 px-3 py-2.5 text-[13.5px] font-medium", isActive ? "border-primary text-primary" : "border-transparent text-body hover:text-ink")}>{t.label}</NavLink>
-          ))}
-        </nav>
-      </header>
-      <main className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8"><Outlet /></main>
-      <ToastHost />
-    </div>
+        <ToastHost />
+      </div>
     </AdminMfaGate>
   );
 }

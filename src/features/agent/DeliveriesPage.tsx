@@ -32,7 +32,7 @@ export function AgentDeliveriesPage() {
   });
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <ScreenHeader eyebrow="TRANSPORTER WORKSPACE" title="Deliveries" description="Accept matched jobs, follow active handovers and keep the buyer informed at every step." />
       {active.length > 0 && (
         <section aria-label="My active deliveries" className="space-y-2">
@@ -54,7 +54,7 @@ export function AgentDeliveriesPage() {
       {data && data.length > 0 && (
         <div className="space-y-2">
           {data.map((o) => (
-            <Card key={o.orderId} className="space-y-2 transition-[border-color,box-shadow] hover:border-primary/30 hover:shadow-subtle">
+            <Card key={o.orderId} className="space-y-3 transition-[border-color,box-shadow] hover:border-primary/30 hover:shadow-subtle">
               <div className="mb-2 flex items-start justify-between">
                 <p className="font-medium">{o.itemSummary}</p>
                 {o.deliveryFee != null && <p className="font-medium text-success">{money(o.deliveryFee, "NGN")}</p>}
@@ -67,7 +67,7 @@ export function AgentDeliveriesPage() {
                   {o.distanceKm} km {o.estimatedMinutes != null ? `· ~${o.estimatedMinutes} min` : "· ETA to be negotiated"}
                 </p>
               )}
-              <div className="flex flex-col-reverse gap-2 sm:flex-row">
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <Button variant="secondary" loading={decline.isPending} onClick={() => decline.mutate(o.orderId)}>Decline</Button>
                 <Button loading={accept.isPending} onClick={() => accept.mutate(o.orderId)}>Accept delivery</Button>
               </div>
