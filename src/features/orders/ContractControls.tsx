@@ -1,14 +1,14 @@
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { ordersRepository } from "@/lib/repositories";
+import { ordersRepository, paymentsRepository } from "@/lib/repositories";
 import { pushToast } from "@/lib/toast-store";
 import { money } from "@/lib/format";
-import { contractSettlementClause, isInspectionActive, feeShareStatus } from "@/lib/contract";
+import { contractSettlementClause, isInspectionActive, feeShareStatus, feeShares } from "@/lib/contract";
 import { toMinor } from "@/lib/settlement";
-import type { Order, PaymentRail } from "@/types/domain";
+import type { Order } from "@/types/domain";
 
 const errMsg = (e: Error) => e.message;
 function useRefresh(orderId: string) {
@@ -59,17 +59,58 @@ export function InspectionAgreementCard({ order, role }: { order: Order; role: "
   );
 }
 
-const RAILS: { id: PaymentRail; label: string }[] = [{ id: "bank_transfer", label: "Bank transfer" }, { id: "card", label: "Card" }, { id: "mobile_money", label: "Mobile money" }];
+/** Each non-zero delivery-fee share is funded separately by the agreed payer before shipping. */
+export function FeeShareControl({ order, role, userId }: { order: Order; role: "buyer" | "seller"; userId: string }) {
+  const feeMinor = toMinor(order.deliveryFee ?? 0);
+  const payer = order.feePayer ?? "seller_pays";
+  const shares = feeShares(feeMinor, payer);
+  const dueMinor = role === "buyer" ? shares.buyerMinor : shares.sellerMinor;
+  const payments = useQuery({
+    queryKey: ["payments", order.id],
+    queryFn: () => paymentsRepository.listForOrder(order.id),
+    enabled: feeMinor > 0,
+  });
+  const ownPayment = payments.data?.find((p) => p.payeeRole === "delivery_agent" && p.payerId === userId);
+  const ownFunded = Boolean(ownPayment && (
+    ["funded", "partially_released", "released", "settled"].includes(String(ownPayment.providerStatus ?? "").toLowerCase())
+    || ownPayment.status === "settled"
+  ));
+  const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
+  const refresh = useRefresh(order.id);
+  const pay = useMutation({
+    mutationFn: () => ordersRepository.payFeeShare(order.id),
+    onSuccess: (result) => { setCheckoutUrl(result.checkoutUrl); refresh(); },
+    onError: (e: Error) => pushToast("error", e.message),
+  });
 
-/** Buyer owes a share of the delivery fee (buyer_pays / split) → it must be paid in before the goods can ship. */
-export function FeeShareControl({ order }: { order: Order; role: "buyer" | "seller" }) {
-  const s = feeShareStatus({ feeMinor: toMinor(order.deliveryFee ?? 0), payer: order.feePayer ?? "seller_pays", paidAt: order.feeSharePaidAt ?? null });
-  if (s.status === "not_required" || !["FUNDED", "IN_FULFILLMENT", "SHIPPED", "AT_RISK"].includes(order.status)) return null;
-  if (s.status === "paid") return <p className="rounded-control bg-success-subtle px-3 py-2 text-[13px] text-body">The delivery fee share was recorded in the historical order record.</p>;
-  return (
+  if (feeMinor === 0 || !["FUNDED", "IN_FULFILLMENT", "SHIPPED", "AT_RISK"].includes(order.status)) return null;
+  if (shares.platformMinor > 0) return (
     <Card className="space-y-2">
       <h2>Delivery fee payment unavailable</h2>
-      <p className="text-[13px] text-body">Delivery-fee payment is not available for this order yet. Do not send a separate transfer to the seller or transporter. Continue only when an in-app payment option is shown here.</p>
+      <p className="text-[13px] text-body">TES-funded delivery is not enabled. The buyer and seller must agree on who pays this fee before shipping.</p>
+    </Card>
+  );
+  if (order.feeSharePaidAt) return <p className="rounded-control bg-success-subtle px-3 py-2 text-[13px] text-body">All required delivery-fee shares are funded.</p>;
+  if (ownFunded) return <p className="rounded-control bg-success-subtle px-3 py-2 text-[13px] text-body">Your delivery-fee share is provider-confirmed and held until delivery is accepted.</p>;
+  if (dueMinor === 0) return (
+    <Card className="space-y-2">
+      <h2>Delivery fee</h2>
+      <p className="text-[13px] text-body">The {role === "buyer" ? "seller" : "buyer"} is responsible for the delivery-fee payment.</p>
+      {payments.isError && <p role="alert" className="text-[12px] text-danger">Payment status could not be checked. No delivery-fee payment was changed.</p>}
+    </Card>
+  );
+
+  return (
+    <Card className="space-y-3">
+      <div>
+        <h2>Delivery fee payment</h2>
+        <p className="text-[13px] text-body">Your agreed share is {money(dueMinor / 100, order.currency)}. It must be confirmed by EscrowPay before the goods can ship.</p>
+      </div>
+      {payments.isError && <p role="alert" className="text-[12px] text-danger">Your payment status could not be checked. Retry before starting another checkout.</p>}
+      <Button loading={pay.isPending} disabled={pay.isPending || payments.isError} onClick={() => pay.mutate()}>
+        {ownPayment?.status === "failed" || ownPayment?.status === "refunded" ? "Retry delivery-fee payment" : "Prepare delivery-fee checkout"}
+      </Button>
+      {checkoutUrl && <a href={checkoutUrl} target="_blank" rel="noopener noreferrer" className="inline-flex text-[13px] font-medium text-primary hover:underline">Open EscrowPay checkout</a>}
     </Card>
   );
 }
