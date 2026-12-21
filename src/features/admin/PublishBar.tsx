@@ -8,7 +8,7 @@ export function PublishBar({ label, onPublish, disabled, summary, defaultNote }:
   useEffect(() => { if (defaultNote !== undefined) setNote(defaultNote); }, [defaultNote]);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
-  const run = async () => { setBusy(true); try { await onPublish(note.trim()); setNote(""); setConfirming(false); } finally { setBusy(false); } };
+  const run = async () => { setBusy(true); try { await onPublish(note.trim()); setNote(""); setConfirming(false); } catch { /* Keep the reason and confirmation open so a failed publish is never mistaken for success. */ } finally { setBusy(false); } };
   return (
     <div className="space-y-2 rounded-card border border-border bg-surface p-4">
       <label htmlFor="publish-note" className="text-[13px] font-medium">Why are you changing this?</label>
