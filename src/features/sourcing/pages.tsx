@@ -13,7 +13,7 @@ import { StatusBadge, type StatusTone } from "@/components/ui/StatusBadge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton, SkeletonRows } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/ErrorState";
-import { sourcingRepository, walletRepository, sourcerRepository } from "@/lib/repositories";
+import { sourcingRepository, sourcerRepository } from "@/lib/repositories";
 import { DEFAULT_CATEGORY_SCHEMAS, getCategorySchema, visibleFields, validateCategoryAttributes, SEED_MARKETS, SOURCING_LABEL, type SourcingStatus } from "@/lib/sourcing";
 import { useRole } from "@/app/RoleContext";
 import { money } from "@/lib/format";
