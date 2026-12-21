@@ -561,10 +561,13 @@ Deno.serve(async (req) => {
     if (action === "release" || action === "refund" || action === "system_release" || action === "system_refund" || action === "admin_release") {
       const orderId = body.orderId;
       if (typeof orderId !== "string") throw new HttpError(400, "orderId is required.");
-      const { data: payment } = await db.from("payments").select("*")
+      let paymentQuery = db.from("payments").select("*")
         .eq("provider_name", "escrowpay").eq("provider_environment", "test")
-        .eq("payment_model", "escrowpay_marketplace").eq("order_id", orderId).maybeSingle();
-      if (!payment?.provider_transaction_id) throw new HttpError(404, "EscrowPay payment was not found.");
+        .eq("payment_model", "escrowpay_marketplace").eq("order_id", orderId);
+      if (typeof body.paymentId === "string") paymentQuery = paymentQuery.eq("id", body.paymentId);
+      const { data: payment, error: paymentLookupError } = await paymentQuery.maybeSingle();
+      if (paymentLookupError) throw new HttpError(409, "paymentId is required when an order has multiple payee transactions.");
+      if (!payment?.provider_transaction_id) throw new HttpError(404, "EscrowPay payee payment was not found.");
       const { data: order } = await db.from("orders").select("*").eq("id", orderId).maybeSingle();
       if (!order) throw new HttpError(404, "Order was not found.");
       if (action === "release" || action === "system_release" || action === "admin_release") {
@@ -583,12 +586,27 @@ Deno.serve(async (req) => {
         tx.compliance_hold === true || tx.administrative_hold === true || tx.hold_active === true;
       if (underReview) throw new HttpError(409, "EscrowPay has placed this transaction under review. No funds operation was sent.", "compliance_hold");
       const releaseOperation = ["release", "system_release", "admin_release"].includes(action);
-      const allowedStatuses = releaseOperation ? ["funded", "partially_released"] : ["funded", "partially_refunded"];
-      if (!allowedStatuses.includes(txStatus)) throw new HttpError(409, "Provider status is not eligible for this funds operation. Reconcile the transaction before moving funds.", "funding_not_final");
-
       const fundedMinor = Number(tx.funded_minor ?? 0);
       const releasedMinor = Number(tx.released_minor ?? tx.released_amount_minor ?? 0);
       const refundedMinor = Number(tx.refunded_minor ?? tx.refunded_amount_minor ?? 0);
+      if (releaseOperation && fundedMinor > 0 && releasedMinor >= fundedMinor - refundedMinor) {
+        await db.from("payments").update({
+          provider_released_amount: releasedMinor / 100, provider_released_at: new Date().toISOString(),
+          provider_last_status: txStatus, provider_settlement_status: "settled", status: "settled", settled_at: new Date().toISOString(),
+        }).eq("id", payment.id);
+        await syncOrderProviderStatus(db, orderId);
+        return jsonResponse({ ok: true, reused: true, fully_released: true, released_minor: releasedMinor });
+      }
+      if (!releaseOperation && fundedMinor > 0 && releasedMinor === 0 && refundedMinor >= fundedMinor) {
+        await db.from("payments").update({
+          provider_refunded_amount: refundedMinor / 100, provider_refunded_at: new Date().toISOString(),
+          provider_last_status: txStatus, refund_status: "succeeded", status: "refunded",
+        }).eq("id", payment.id);
+        await syncOrderProviderStatus(db, orderId);
+        return jsonResponse({ ok: true, reused: true, fully_refunded: true, refunded_minor: refundedMinor });
+      }
+      const allowedStatuses = releaseOperation ? ["funded", "partially_released"] : ["funded", "partially_refunded"];
+      if (!allowedStatuses.includes(txStatus)) throw new HttpError(409, "Provider status is not eligible for this funds operation. Reconcile the transaction before moving funds.", "funding_not_final");
       const availableMinor = Number(tx.escrow_held_minor ?? tx.available_minor ?? (fundedMinor - releasedMinor - refundedMinor));
       if (![fundedMinor, releasedMinor, refundedMinor, availableMinor].every(Number.isSafeInteger) ||
           fundedMinor <= 0 || releasedMinor < 0 || refundedMinor < 0 || availableMinor <= 0 ||
@@ -616,7 +634,7 @@ Deno.serve(async (req) => {
         const amountMinor = body.amountMinor === undefined ? availableMinor : Number(body.amountMinor);
         if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) throw new HttpError(400, "Release amount must be a positive integer in minor units.");
         const operation = amountMinor === availableMinor ? "release" : "partial_release";
-        const idempotencyKey = await stableUuid(`tes:${operation}:${orderId}:${amountMinor}`);
+        const idempotencyKey = await stableUuid(`tes:${operation}:${orderId}:${payment.id}:${amountMinor}`);
         const fingerprint = await digest(`${payment.provider_transaction_id}:${operation}:${amountMinor}:NGN`);
         const { data: prior } = await db.from("marketplace_provider_operations").select("id,status,response_summary")
           .eq("idempotency_key", idempotencyKey).maybeSingle();
@@ -671,15 +689,7 @@ Deno.serve(async (req) => {
             provider_last_status: String(confirmed.status ?? txStatus), provider_settlement_status: allReleased ? "settled" : "pending",
             status: allReleased ? "settled" : "processing", settled_at: allReleased ? new Date().toISOString() : null,
           }).eq("id", payment.id);
-          if (allReleased) {
-            const orderUpdate = db.from("orders").update({
-              status: "SETTLED", settled_at: new Date().toISOString(),
-              settlement_reason: adminRelease ? "dispute_resolved" : early ? "receipt_confirmed" : "window_expired",
-              ...(adminRelease ? { marketplace_resolution_status: "closed_no_refund" } : {}),
-            }).eq("id", orderId);
-            if (adminRelease) await orderUpdate.eq("status", "DISPUTED");
-            else await orderUpdate.eq("status", "DELIVERED_PENDING_REVIEW");
-          }
+          if (allReleased) await syncOrderProviderStatus(db, orderId);
           const summary = { provider_release_id: result.id ?? result.release_id ?? null, released_minor: nowReleased, fully_released: allReleased };
           await db.from("marketplace_provider_operations").update({ status: "succeeded", provider_operation_id: String(summary.provider_release_id ?? ""), response_summary: summary, completed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("idempotency_key", idempotencyKey);
           return jsonResponse({ ok: true, ...summary });
@@ -705,7 +715,7 @@ Deno.serve(async (req) => {
       if (!refundRequest) throw new HttpError(409, "No approved refund request exists for this order.");
       const amountMinor = Number(body.amountMinor ?? availableMinor);
       if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) throw new HttpError(400, "Refund amount must be a positive integer in minor units.");
-      const idempotencyKey = await stableUuid(`tes:refund:${orderId}:${amountMinor}`);
+      const idempotencyKey = await stableUuid(`tes:refund:${orderId}:${payment.id}:${amountMinor}`);
       const fingerprint = await digest(`${payment.provider_transaction_id}:refund:${amountMinor}:escrow_held:NGN`);
       const { data: prior } = await db.from("marketplace_provider_operations").select("id,status,response_summary")
         .eq("idempotency_key", idempotencyKey).maybeSingle();
@@ -762,9 +772,7 @@ Deno.serve(async (req) => {
           provider_settlement_status: allRefunded && releasedMinor > 0 ? "settled" : "pending",
           status: allRefunded ? "refunded" : "processing",
         }).eq("id", payment.id);
-        if (allRefunded) await db.from("orders").update({
-          status: "REFUNDED", marketplace_resolution_status: "provider_refunded",
-        }).eq("id", orderId);
+        if (allRefunded) await syncOrderProviderStatus(db, orderId);
         await db.from("marketplace_refund_requests").update({
           status: allRefunded ? "refunded" : "provider_pending", provider_reference: payment.provider_transaction_id,
           provider_refund_id: String(result.id ?? result.refund_id ?? ""), provider_response: { status: confirmed.status ?? null, refunded_minor: nowRefunded },
