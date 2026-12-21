@@ -562,7 +562,7 @@ Deno.serve(async (req) => {
       const { data: payment } = await db.from("payments").select("id,order_id,provider_transaction_id,provider_funded_amount,provider_released_amount,provider_refunded_amount").eq("provider_name", "escrowpay").eq("provider_transaction_id", transactionId).maybeSingle();
       if (!payment) throw new HttpError(404, "EscrowPay payment not found.");
       const { data: order } = await db.from("orders").select("*").eq("id", payment.order_id).single();
-      if (!order || (order.buyer_id !== userId && order.seller_id !== userId)) throw new HttpError(403, "Only order participants can view reconciliation.");
+      if (!order || (order.buyer_id !== userId && order.seller_id !== userId && order.agent_id !== userId && order.deal_agent_id !== userId)) throw new HttpError(403, "Only order participants can view reconciliation.");
       const tx = unwrapData(await ep.transaction(transactionId));
       const transactionOrderId = String(tx.metadata?.tes_order_id ?? String(tx.external_reference ?? "").split(":")[0]);
       if (transactionOrderId !== payment.order_id) throw new HttpError(409, "Provider transaction reference does not match the saved payee payment.", "reference_mismatch");
