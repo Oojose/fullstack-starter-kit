@@ -122,9 +122,16 @@ export const ordersRepository = {
     return invokeOrderFn<{ inspectionActive: boolean }>("agree-inspection-period", { orderId, agree });
   },
 
-  /** Buyer's share of the delivery fee (buyer_pays / split) — must be paid before the goods ship. */
-  async payFeeShare(orderId: string, rail: PaymentRail): Promise<void> {
-    await invokeOrderFn("pay-delivery-fee-share", { orderId, rail });
+  /** Creates the caller's separate EscrowPay delivery-fee transaction. The server derives the payer from auth.uid(). */
+  async payFeeShare(orderId: string): Promise<{ checkoutUrl: string; amountMinor: number }> {
+    const result = await invokeFn<{ checkoutUrl: string; amountMinor: number }>(
+      "escrowpay-marketplace",
+      { action: "create_delivery_fee_checkout", orderId },
+    );
+    if (!result.checkoutUrl || !result.checkoutUrl.startsWith("https://")) {
+      throw new RepositoryError("EscrowPay did not return a valid delivery-fee checkout URL.", "business");
+    }
+    return result;
   },
 
   /** Delivery agent records the handover using the code the buyer reads out, with who received it, how many, signature,
