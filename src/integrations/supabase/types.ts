@@ -6380,20 +6380,6 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "sourcing_provider_payments_payer_id_fkey"
-            columns: ["payer_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "sourcing_provider_payments_payee_id_fkey"
-            columns: ["payee_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "sourcing_provider_payments_request_id_fkey"
             columns: ["request_id"]
             isOneToOne: false
