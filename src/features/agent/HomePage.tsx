@@ -35,7 +35,7 @@ export function AgentHomePage() {
       <AttentionList title="Needs you" empty="No delivery needs you right now. New offers appear here the moment they match you."
         rows={[...offerRows, ...mine.map((o) => ({ id: o.id, title: o.itemSummary, subtitle: o.deliveryCity ? `To ${o.deliveryCity}` : undefined, step: nextStep(o, "agent"), href: `/transporter/orders/${o.id}` }))]} />
 
-      <section aria-label="At a glance" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <section aria-label="At a glance" className="grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-4">
         <Stat label="New offers" value={offers.data.length} help="Waiting for your answer" />
         <Stat label="Deliveries in progress" value={activeJobs.length} help="Assigned to you, not yet delivered" />
         <Stat label="Active deals" value={activeDeals.length} help="Brokered between a buyer and a seller" />
