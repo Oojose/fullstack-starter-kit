@@ -202,6 +202,7 @@ export function AdminCommissionPage() {
       <Card className="space-y-3">
         <NumberField id="pct" label="Platform commission on deal value" value={pct} step={0.25} onChange={setPct} suffix="%" />
         {!valid && <p role="alert" className="text-[13px] text-danger">Commission must be between 0 and 100%.</p>}
+        {pct === 0 && valid && <p role="status" className="rounded-control border border-border bg-surface p-3 text-[13.5px]">Pilot rate: no platform commission will be charged on new orders after this rate is published. Orders already funded keep their original terms.</p>}
         <p className="rounded-control bg-canvas p-3 text-[13.5px]" aria-live="polite">On a {money(100_000, "NGN")} deal the platform earns <b>{money(valid ? Math.round(100_000 * pct / 100) : 0, "NGN")}</b>. Orders already funded keep the rate they were created with.</p>
       </Card>
       <PublishBar label="Publish commission rate" disabled={!valid} summary={`${pct}% on new orders`}
