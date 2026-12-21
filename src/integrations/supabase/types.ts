@@ -6292,6 +6292,206 @@ export type Database = {
           },
         ]
       }
+      sourcing_provider_payments: {
+        Row: {
+          amount_minor: number
+          created_at: string
+          currency: string
+          id: string
+          payee_id: string | null
+          payee_role: string
+          payer_id: string
+          provider_checkout_session_id: string | null
+          provider_checkout_url: string | null
+          provider_environment: string
+          provider_funded_minor: number
+          provider_last_status: string | null
+          provider_metadata: NonNullable<Json>
+          provider_name: string
+          provider_party_id: string
+          provider_payout_account_id: string
+          provider_refunded_minor: number
+          provider_released_minor: number
+          provider_settlement_status: string
+          provider_transaction_id: string | null
+          quote_id: string
+          refund_status: string
+          request_id: string
+          settled_at: string | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_minor: number
+          created_at?: string
+          currency?: string
+          id?: string
+          payee_id?: string | null
+          payee_role: string
+          payer_id: string
+          provider_checkout_session_id?: string | null
+          provider_checkout_url?: string | null
+          provider_environment?: string
+          provider_funded_minor?: number
+          provider_last_status?: string | null
+          provider_metadata?: NonNullable<Json>
+          provider_name?: string
+          provider_party_id: string
+          provider_payout_account_id: string
+          provider_refunded_minor?: number
+          provider_released_minor?: number
+          provider_settlement_status?: string
+          provider_transaction_id?: string | null
+          quote_id: string
+          refund_status?: string
+          request_id: string
+          settled_at?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          amount_minor?: number
+          created_at?: string
+          currency?: string
+          id?: string
+          payee_id?: string | null
+          payee_role?: string
+          payer_id?: string
+          provider_checkout_session_id?: string | null
+          provider_checkout_url?: string | null
+          provider_environment?: string
+          provider_funded_minor?: number
+          provider_last_status?: string | null
+          provider_metadata?: NonNullable<Json>
+          provider_name?: string
+          provider_party_id?: string
+          provider_payout_account_id?: string
+          provider_refunded_minor?: number
+          provider_released_minor?: number
+          provider_settlement_status?: string
+          provider_transaction_id?: string | null
+          quote_id?: string
+          refund_status?: string
+          request_id?: string
+          settled_at?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sourcing_provider_payments_payer_id_fkey"
+            columns: ["payer_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sourcing_provider_payments_payee_id_fkey"
+            columns: ["payee_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sourcing_provider_payments_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "sourcing_requests"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sourcing_provider_payments_quote_id_fkey"
+            columns: ["quote_id"]
+            isOneToOne: false
+            referencedRelation: "sourcing_quotes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sourcing_quotes: {
+        Row: {
+          charges_minor: number
+          created_at: string
+          delivery_fee_minor: number
+          delivery_terms: string | null
+          expires_at: string | null
+          goods_cost_minor: number
+          id: string
+          parent_quote_id: string | null
+          platform_fee_minor: number
+          proposed_by: string
+          proposer_role: string
+          quality_terms: string | null
+          quantity: number | null
+          request_id: string
+          seller_terms: string | null
+          sourcer_fee_minor: number
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          charges_minor?: number
+          created_at?: string
+          delivery_fee_minor?: number
+          delivery_terms?: string | null
+          expires_at?: string | null
+          goods_cost_minor: number
+          id?: string
+          parent_quote_id?: string | null
+          platform_fee_minor?: number
+          proposed_by: string
+          proposer_role: string
+          quality_terms?: string | null
+          quantity?: number | null
+          request_id: string
+          seller_terms?: string | null
+          sourcer_fee_minor: number
+          version: number
+        }
+        Update: {
+          charges_minor?: number
+          created_at?: string
+          delivery_fee_minor?: number
+          delivery_terms?: string | null
+          expires_at?: string | null
+          goods_cost_minor?: number
+          id?: string
+          parent_quote_id?: string | null
+          platform_fee_minor?: number
+          proposed_by?: string
+          proposer_role?: string
+          quality_terms?: string | null
+          quantity?: number | null
+          request_id?: string
+          seller_terms?: string | null
+          sourcer_fee_minor?: number
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sourcing_quotes_parent_quote_id_fkey"
+            columns: ["parent_quote_id"]
+            isOneToOne: false
+            referencedRelation: "sourcing_quotes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sourcing_quotes_proposed_by_fkey"
+            columns: ["proposed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sourcing_quotes_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "sourcing_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       sourcing_quotes: {
         Row: {
           charges_minor: number
@@ -7604,8 +7804,12 @@ export type Database = {
           closed_at: string | null
           created_at: string
           currency: string
+          funded_at: string | null
           id: string
+          provider_payment_count: number
+          provider_reference: string | null
           purpose: string
+          reservation_source: string
           sourcing_request_id: string | null
           status: string
           user_id: string
@@ -7616,8 +7820,12 @@ export type Database = {
           closed_at?: string | null
           created_at?: string
           currency: string
+          funded_at?: string | null
           id?: string
+          provider_payment_count?: number
+          provider_reference?: string | null
           purpose: string
+          reservation_source?: string
           sourcing_request_id?: string | null
           status?: string
           user_id: string
@@ -7627,8 +7835,12 @@ export type Database = {
           closed_at?: string | null
           created_at?: string
           currency?: string
+          funded_at?: string | null
           id?: string
+          provider_payment_count?: number
+          provider_reference?: string | null
           purpose?: string
+          reservation_source?: string
           sourcing_request_id?: string | null
           status?: string
           user_id?: string
@@ -9345,6 +9557,21 @@ export type Database = {
         }
       }
       shipment_view: { Args: { p_order: string }; Returns: Json }
+      get_sourcing_provider_payment_status: {
+        Args: { p_request_id: string }
+        Returns: {
+          amount_minor: number
+          checkout_url: string | null
+          currency: string
+          id: string
+          payee_role: string
+          provider_funded_minor: number
+          provider_last_status: string | null
+          provider_refunded_minor: number
+          provider_released_minor: number
+          status: string
+        }[]
+      }
       sourcing_transporter: { Args: { p_request: string }; Returns: Json }
       staff_has_any_role: { Args: { p_roles: string[] }; Returns: boolean }
       staff_has_role: { Args: { p_role: string }; Returns: boolean }
