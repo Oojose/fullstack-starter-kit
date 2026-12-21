@@ -41,7 +41,7 @@ function KnownTransporterChooser({ order, onDone }: { order: Order; onDone: () =
   const chosen = list.data?.find((t) => t.agentId === pick);
   const assign = useMutation({
     mutationFn: () => ordersRepository.selectDeliveryAgent(order.id, { mode: "seller_known", agentId: pick }),
-    onSuccess: () => { refresh(); onDone(); pushToast("success", chosen && !chosen.onApp ? `${chosen.name} is assigned. The buyer has been told, and can add their bank account so they're paid automatically.` : `The job was offered to ${chosen?.name ?? "your transporter"}. They'll confirm in the app.`); },
+    onSuccess: () => { refresh(); onDone(); pushToast("success", chosen && !chosen.onApp ? `${chosen.name} is assigned. TES cannot verify or pay an off-platform transporter. Use an on-platform transporter with verified EscrowPay setup for in-app payment.` : `The job was offered to ${chosen?.name ?? "your transporter"}. They'll confirm in the app.`); },
     onError: (e: Error) => pushToast("error", e.message),
   });
   return (
