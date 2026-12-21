@@ -375,9 +375,8 @@ export function SourcingDetailPage() {
           ))}
           {clientMayApprove && latest && (
             <div className="space-y-1.5">
-              <Button loading={approve.isPending} onClick={() => approve.mutate(latest.id)}>Approve &amp; pay {money(major(latest.totalMinor), r.currency)} into escrow</Button>
-              {latest.totalMinor > r.reservedMinor && <p className="text-[12.5px] text-body">This is more than the {money(major(r.reservedMinor), r.currency)} held — the difference will be taken from your available wallet funds.</p>}
-              <p className="text-[12.5px] text-body">Your Sourcer pays the market seller out of this. Anything unspent stays yours.</p>
+              <Button loading={approve.isPending} onClick={() => approve.mutate(latest.id)}>Approve quote and prepare EscrowPay checkout</Button>
+              <p className="text-[12.5px] text-body">Your Sourcer pays the market seller. Any unspent goods budget is refunded after you confirm receipt. Separate transporter fees are paid only to an assigned, verified TES transporter.</p>
             </div>
           )}
         </section>
