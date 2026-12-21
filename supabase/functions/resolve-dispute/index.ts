@@ -118,7 +118,7 @@ Deno.serve(async (req: Request) => {
       entity_type: "order", entity_id: orderId,
       after_state: { sellerPercent, note: note.trim().slice(0,2000), providerState, providerResults },
     });
-    if (pending || !terminal) return json({
+    if (!terminal) return json({
       ok: false, decisionRecorded: true, providerOperationPending: true,
       code: "provider_operation_pending", providerState, providerResults,
       error: "One or more payee operations remain pending provider confirmation. Reconcile before taking further action.",
