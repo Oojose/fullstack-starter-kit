@@ -12,6 +12,12 @@ import { ReceiptsPanel } from "@/features/wallet/ReceiptsPanel";
 
 const RAIL_ICON: Record<PaymentRail, typeof Landmark> = { bank_transfer: Landmark, card: CreditCard, mobile_money: Smartphone, escrow_ton: Link2 };
 const RAIL_LABEL: Record<PaymentRail, string> = { bank_transfer: "Bank transfer", card: "Card", mobile_money: "Mobile money", escrow_ton: "Crypto escrow (TON)" };
+const PAYEE_LABEL: Record<string, string> = {
+  seller: "Seller payment",
+  deal_agent: "Deal-agent commission",
+  delivery_agent: "Transporter fee",
+  platform: "TES platform fee",
+};
 
 function LegacyBalanceSummary() {
   const balance = useQuery({ queryKey: ["legacy-balance-summary", "NGN"], queryFn: () => walletRepository.get("NGN"), staleTime: 30_000 });
@@ -75,11 +81,11 @@ export function PaymentsHomePage({ embedded = false }: { embedded?: boolean } = 
               <Card key={p.id} className="flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   {(() => { const Icon = RAIL_ICON[p.rail]; return <Icon className="h-4 w-4 text-body" />; })()}
-                  <div><p className="text-[13.5px] font-medium">{RAIL_LABEL[p.rail]}</p><p className="text-[12px] text-body">{p.orderId}</p></div>
+                  <div><p className="text-[13.5px] font-medium">{p.payeeRole ? PAYEE_LABEL[p.payeeRole] : RAIL_LABEL[p.rail]}</p><p className="text-[12px] text-body">{RAIL_LABEL[p.rail]} · {p.orderId}</p></div>
                 </div>
                 <div className="text-right">
                   <p className="text-[13.5px] font-medium">{money(p.amount, p.currency)}</p>
-                  <StatusBadge tone={p.status === "settled" ? "success" : p.status === "refunded" ? "info" : p.status === "failed" ? "danger" : "pending"}>{p.status}</StatusBadge>
+                  <StatusBadge tone={p.status === "settled" ? "success" : p.status === "refunded" ? "info" : p.status === "failed" ? "danger" : "pending"}>{p.providerStatus === "funded" ? "Held in EscrowPay" : p.status}</StatusBadge>
                 </div>
               </Card>
             ))}
