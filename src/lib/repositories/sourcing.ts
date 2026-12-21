@@ -75,10 +75,10 @@ export const sourcingRepository = {
   async submitQuote(q: { requestId: string; goodsCostMinor: number; sourcerFeeMinor: number; deliveryFeeMinor: number; note?: string }): Promise<void> {
     await invoke("submit-sourcing-quote", { ...q, platformFeeMinor: 0, chargesMinor: 0 });
   },
-  async approveQuote(requestId: string, quoteId: string): Promise<{ checkoutLinks: Array<{ payeeRole: string; amountMinor: number; checkoutUrl: string; status: string }>; paymentCount: number; fundedCount: number; allFunded: boolean }> {
+  async approveQuote(requestId: string, quoteId: string): Promise<{ checkoutLinks: Array<{ payeeRole: string; amountMinor: number; checkoutUrl: string; status: string }>; paymentCount: number; fundedCount: number; allFunded: boolean; needsReview?: boolean }> {
     return invoke("approve-sourcing-quote", { requestId, quoteId });
   },
-  async reconcilePayments(requestId: string): Promise<{ paymentCount: number; fundedCount: number; allFunded: boolean }> {
+  async reconcilePayments(requestId: string): Promise<{ paymentCount: number; fundedCount: number; allFunded: boolean; needsReview?: boolean; settlement?: { settled: boolean; pending: boolean; settlementType?: string } }> {
     return invoke("escrowpay-sourcing", { action: "reconcile_request", requestId });
   },
 
