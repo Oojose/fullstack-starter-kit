@@ -4,7 +4,7 @@ import {
   buildDeliveryFeePaymentPlan,
   buildOrderPaymentPlan,
   deliveryFeeSharesFunded,
-} from "../../supabase/functions/_shared/escrowpayMultiPayee.ts";
+} from "./escrowpayMultiPayee.ts";
 
 describe("EscrowPay multi-payee order allocation", () => {
   it("routes the full pilot order amount to the seller when commission is zero", () => {
