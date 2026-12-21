@@ -46,7 +46,7 @@ Deno.serve(async (req: Request) => {
     if (!order) return json({ error: "Order not found" }, 404);
     if (order.status !== "DISPUTED") return json({ error: "There is no open dispute for this order" }, 409);
     const { data: payments, error: paymentsError } = await db.from("payments")
-      .select("id,payment_model,provider_name,provider_metadata,status,provider_last_status,provider_settlement_status,refund_status")
+      .select("id,payment_model,provider_name,provider_metadata,status,provider_last_status,provider_settlement_status,refund_status,provider_released_amount,provider_refunded_amount")
       .eq("order_id", orderId).eq("provider_name", "escrowpay").eq("payment_model", "escrowpay_marketplace")
       .order("created_at", { ascending: true });
     if (paymentsError || !payments?.length) return json({ error: "EscrowPay payee payments are not recorded. This case requires manual support review." }, 409);
@@ -55,12 +55,27 @@ Deno.serve(async (req: Request) => {
         ? payment.provider_metadata as Record<string, unknown> : {};
       return typeof metadata.payee_role === "string" ? metadata.payee_role : "seller";
     };
+    const irreversibleSellerRelease = sellerPercent === 0 && payments.some((payment) =>
+      payeeRole(payment) !== "delivery_agent" && (
+        payment.status === "settled" || payment.provider_settlement_status === "settled"
+        || Number(payment.provider_released_amount ?? 0) > 0
+        || ["released", "partially_released"].includes(String(payment.provider_last_status ?? "").toLowerCase())
+      )
+    );
+    const priorRefundConflict = sellerPercent === 100 && payments.some((payment) =>
+      payment.status === "refunded" || payment.refund_status === "succeeded"
+      || Number(payment.provider_refunded_amount ?? 0) > 0
+      || ["refunded", "partially_refunded"].includes(String(payment.provider_last_status ?? "").toLowerCase())
+    );
+    if (irreversibleSellerRelease || priorRefundConflict) {
+      return json({ error: "A payee payment has already crossed an irreversible release or refund boundary. The dispute requires manual provider reconciliation; no additional funds operation was attempted." }, 409);
+    }
 
     if (sellerPercent === 0) {
       for (const payment of payments) {
-        if (payeeRole(payment) === "delivery_agent") continue;
+        if (payeeRole(payment) === "delivery_agent" || payment.status === "refunded" || payment.refund_status === "succeeded") continue;
         const { data: existing } = await db.from("marketplace_refund_requests").select("id")
-          .eq("order_id", orderId).eq("payment_id", payment.id).eq("status", "approved_for_provider_refund")
+          .eq("order_id", orderId).eq("payment_id", payment.id).in("status", ["approved_for_provider_refund", "provider_pending", "refunded"])
           .limit(1).maybeSingle();
         if (!existing) {
           const { error } = await db.from("marketplace_refund_requests").insert({
