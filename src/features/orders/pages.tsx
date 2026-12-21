@@ -307,8 +307,8 @@ export function OrderDetailPage() {
       {role === "buyer" && data.status === "FUNDED" && data.deliverySelectionMode === "buyer_seller_agree" && data.selectedDeliveryAgentId && !data.deliveryAgentAgreedByBuyer && <AgreeAgentPanel order={data} />}
       {role === "seller" && data.status === "FUNDED" && !data.agentId && <ChooseAgentPanel order={data} />}
       {isParty && hasTransporter && payoutInfo.isError && <ErrorState message="Transporter payment details could not be checked. No payout will be attempted." onRetry={() => void payoutInfo.refetch()} />}
-      {isParty && hasTransporter && !["REJECTED", "CANCELLED", "REFUNDED"].includes(data.status) && <TransporterPayoutPanel orderId={data.id} />}
-      {isParty && <FeeShareControl order={data} role={role as "buyer" | "seller"} />}
+      {(isParty || role === "agent") && hasTransporter && !["REJECTED", "CANCELLED", "REFUNDED"].includes(data.status) && <TransporterPayoutPanel orderId={data.id} role={role as "buyer" | "seller" | "agent"} userId={userId} isOnApp={!offAppTransporter} />}
+      {isParty && <FeeShareControl order={data} role={role as "buyer" | "seller"} userId={userId} />}
       {role === "buyer" && data.status === "SHIPPED" && !offAppTransporter && <HandoverCodeCard order={data} />}
       {role === "agent" && data.status === "SHIPPED" && data.agentId === userId && <><DeliveryRequirements order={data} /><HandoverForm order={data} /></>}
       {role === "agent" && data.agentId === userId && ["IN_FULFILLMENT", "SHIPPED"].includes(data.status) && <CheckInControl orderId={data.id} />}
