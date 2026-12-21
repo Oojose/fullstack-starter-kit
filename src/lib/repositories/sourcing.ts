@@ -21,7 +21,7 @@ function client() { if (!supabase) throw notConfiguredError("Supabase"); return 
 // deno-lint-ignore no-explicit-any
 const mapRequest = (r: any): SourcingRequestRec => ({
   id: r.id, clientId: r.client_id, clientName: r.client_name ?? "", clientRole: r.client_role, sourcerId: r.sourcer_id, sourcerName: r.sourcer_name ?? null, status: r.status, category: r.category, productType: r.product_type,
-  quantity: Number(r.quantity), unit: r.unit, attributes: r.attributes ?? {}, marketId: r.market_id, marketName: r.preferred_market_text ?? null, country: r.country, currency: r.currency,
+  quantity: Number(r.quantity), unit: r.unit, attributes: r.attributes ?? {}, marketId: r.market_id, marketName: r.preferred_market_text ?? null, transporterId: r.transporter_id ?? null, country: r.country, currency: r.currency,
   budgetMinor: Number(r.max_budget_minor), reservedMinor: Number(r.reserved_minor), quotedGoodsMinor: Number(r.quoted_goods_minor ?? 0), quotedSourcerFeeMinor: Number(r.quoted_sourcer_fee_minor ?? 0), quotedDeliveryFeeMinor: Number(r.quoted_delivery_fee_minor ?? 0), quotedPlatformFeeMinor: Number(r.quoted_platform_fee_minor ?? 0), escrowMinor: Number(r.escrow_minor ?? 0), actualGoodsMinor: r.actual_goods_minor != null ? Number(r.actual_goods_minor) : null, savingMinor: r.actual_goods_minor != null ? Number(r.quoted_goods_minor ?? 0) - Number(r.actual_goods_minor) : null, purchase: null, requiredBy: r.required_by, bargainingMode: r.bargaining_mode, instructions: r.instructions, createdAt: r.created_at, updatedAt: r.updated_at,
 });
 
