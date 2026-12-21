@@ -1,16 +1,35 @@
 import { supabase } from "@/lib/supabase";
+import { supabase } from "@/lib/supabase";
 import { RepositoryError, notConfiguredError } from "./errors";
 import type { PaymentIntent } from "@/types/domain";
+
+function mapPayment(r: Record<string, unknown>): PaymentIntent {
+  const metadata = (r.provider_metadata && typeof r.provider_metadata === "object" ? r.provider_metadata : {}) as Record<string, unknown>;
+  const role = typeof metadata.payee_role === "string" && ["seller", "deal_agent", "delivery_agent", "platform"].includes(metadata.payee_role)
+    ? metadata.payee_role as PaymentIntent["payeeRole"] : null;
+  return {
+    id: String(r.id), orderId: String(r.order_id), amount: Number(r.amount), currency: String(r.currency),
+    rail: r.rail as PaymentIntent["rail"], status: r.status as PaymentIntent["status"],
+    createdAt: String(r.created_at), settledAt: typeof r.settled_at === "string" ? r.settled_at : null,
+    payeeRole: role, payerId: typeof r.payer_id === "string" ? r.payer_id : null,
+    payeeId: typeof r.payee_id === "string" ? r.payee_id : null,
+    providerStatus: typeof r.provider_last_status === "string" ? r.provider_last_status : null,
+    providerSettlementStatus: typeof r.provider_settlement_status === "string" ? r.provider_settlement_status : null,
+  };
+}
 
 export const paymentsRepository = {
   async listForUser(): Promise<PaymentIntent[]> {
     if (!supabase) throw notConfiguredError("Supabase");
     const { data, error } = await supabase.from("payments").select("*").order("created_at", { ascending: false });
     if (error) throw new RepositoryError(error.message, "network");
-    // deno-lint-ignore no-explicit-any
-    return (data ?? []).map((r: any) => ({
-      id: r.id, orderId: r.order_id, amount: Number(r.amount), currency: r.currency,
-      rail: r.rail, status: r.status, createdAt: r.created_at, settledAt: r.settled_at ?? null,
-    }));
+    return (data ?? []).map((r) => mapPayment(r as Record<string, unknown>));
+  },
+
+  async listForOrder(orderId: string): Promise<PaymentIntent[]> {
+    if (!supabase) throw notConfiguredError("Supabase");
+    const { data, error } = await supabase.from("payments").select("*").eq("order_id", orderId).order("created_at", { ascending: true });
+    if (error) throw new RepositoryError(error.message, "network");
+    return (data ?? []).map((r) => mapPayment(r as Record<string, unknown>));
   },
 };
