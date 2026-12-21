@@ -5,6 +5,8 @@ import { ServiceChargeNotice } from "@/components/ui/ServiceChargeNotice";
 import { useSearchParams, useNavigate, Link } from "@/lib/router-compat";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card } from "@/components/ui/Card";
+import { ErrorState } from "@/components/ui/ErrorState";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { Button } from "@/components/ui/Button";
 import { ordersRepository, sellersRepository, type PartyMatch } from "@/lib/repositories";
@@ -34,7 +36,7 @@ export function CreateOrderPage() {
 
   const total = qty * unitPrice;
   const sellerId = found?.id ?? presetSellerId;
-  const { data: seller } = useQuery({ queryKey: ["seller", sellerId], queryFn: () => sellersRepository.get(sellerId), enabled: Boolean(sellerId) });
+  const { data: seller, isLoading: sellerLoading, isError: sellerError, refetch: refetchSeller } = useQuery({ queryKey: ["seller", sellerId], queryFn: () => sellersRepository.get(sellerId), enabled: Boolean(sellerId) });
   // Show the chosen seller whether they were searched for or came from a link.
   const chosen: PartyMatch | null = found ?? (seller ? { id: seller.id, name: seller.name, business: null, username: "", roles: ["seller"], verified: seller.verificationStatus === "verified" } : null);
 
@@ -62,7 +64,9 @@ export function CreateOrderPage() {
       <InAppNotice compact />
 
       <Card className="space-y-5 p-5 sm:p-6">
-        <PartyFinder role="seller" label="Seller" selected={chosen} onSelect={(p) => { setFound(p); if (!p && presetSellerId) navigate("/buyer/orders/new", { replace: true }); }} />
+        {sellerLoading && presetSellerId ? <div className="space-y-2" role="status" aria-label="Loading selected seller"><Skeleton className="h-4 w-24" /><Skeleton className="h-12 w-full" /></div> : null}
+        {sellerError && presetSellerId ? <ErrorState message="The selected seller could not be loaded. Search for the seller again before submitting." onRetry={() => void refetchSeller()} /> : null}
+        {(!presetSellerId || !!seller) && <PartyFinder role="seller" label="Seller" selected={chosen} onSelect={(p) => { setFound(p); if (!p && presetSellerId) navigate("/buyer/orders/new", { replace: true }); }} />}
 
         <div>
           <label className="mb-1 block text-[13px] font-medium" htmlFor="item">What do you need?</label>
@@ -106,7 +110,7 @@ export function CreateOrderPage() {
           </label>
         </div>
 
-        <Button className="w-full justify-center" loading={submit.isPending} onClick={() => { if (!sellerId) return pushToast("error", "Choose a seller."); if (cleanFreeText(item).length < 2) return pushToast("error", "Say what you need."); if (!category) return pushToast("error", "Choose a category, or “Something else”."); if (!(qty > 0) || !(unitPrice > 0)) return pushToast("error", "Enter a quantity and a unit price."); if (!fulfillmentType) return pushToast("error", "Choose pickup or seller delivery."); if (!acceptedMarketplaceTerms) return pushToast("error", "Please confirm that you have reviewed and accepted the marketplace terms."); submit.mutate(); }}>Review &amp; submit order</Button>
+        <Button className="w-full justify-center" loading={submit.isPending} onClick={() => { if (!sellerId || (presetSellerId && (sellerLoading || sellerError || !seller))) return pushToast("error", "Confirm the selected seller is available before submitting."); if (cleanFreeText(item).length < 2) return pushToast("error", "Say what you need."); if (!category) return pushToast("error", "Choose a category, or “Something else”."); if (!(qty > 0) || !(unitPrice > 0)) return pushToast("error", "Enter a quantity and a unit price."); if (!fulfillmentType) return pushToast("error", "Choose pickup or seller delivery."); if (!acceptedMarketplaceTerms) return pushToast("error", "Please confirm that you have reviewed and accepted the marketplace terms."); submit.mutate(); }}>Review &amp; submit order</Button>
         <p className="text-[12px] text-body">The seller must accept the exact order terms before payment becomes available. Any delivery fee is handled separately through the payment option shown in the order.</p>
       </Card>
     </div>
