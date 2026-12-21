@@ -107,16 +107,19 @@ async function createOrReuseSourcingCheckout(db: Db, ep: Api, args: {
     .eq("request_id", args.requestId).eq("quote_id", args.quoteId).eq("payee_role", args.payeeRole).maybeSingle();
   if (lookupError) throw new HttpError(500, "Could not check the saved sourcing payee payment.");
   let payment = existing;
+  let transactionId = "";
+  let active: Record<string, unknown> | null = null;
   if (payment) {
     if (Number(payment.amount_minor) !== args.amountMinor || payment.payee_id !== args.payeeId ||
         payment.provider_party_id !== args.payeePartyId || payment.provider_payout_account_id !== args.payoutAccountId) {
       throw new HttpError(409, "The saved sourcing payee allocation or verified destination changed. Support review is required.");
     }
     if (payment.provider_transaction_id) {
-      const tx = unwrapData(await ep.transaction(String(payment.provider_transaction_id)));
-      const updated = await updatePaymentFromTransaction(db, payment, tx);
-      const status = providerStatus(tx);
-      if (FUNDED.includes(status) && fundedMinor(tx) < args.amountMinor) {
+      transactionId = String(payment.provider_transaction_id);
+      active = unwrapData(await ep.transaction(transactionId));
+      const updated = await updatePaymentFromTransaction(db, payment, active);
+      const status = providerStatus(active);
+      if (FUNDED.includes(status) && fundedMinor(active) < args.amountMinor) {
         throw new HttpError(409, "EscrowPay reports a funded transaction with a lower held amount than the agreed payee allocation. Procurement is blocked for reconciliation.");
       }
       if (TERMINAL_FAILURE.includes(status)) {
@@ -143,31 +146,33 @@ async function createOrReuseSourcingCheckout(db: Db, ep: Api, args: {
   }
 
   const metadata = record(payment.provider_metadata);
-  if (payment.provider_transaction_id) throw new HttpError(409, "The saved provider transaction has no reusable checkout link. Support reconciliation is required.");
   const externalReference = "SRC-" + args.requestId.slice(0, 8) + "-" + args.quoteId.slice(0, 8) + "-" + args.payeeRole;
-  const created = unwrapData(await ep.request<Record<string, unknown>>("/transactions", {
-    method: "POST",
-    idempotencyKey: await stableUuid("tes:sourcing:" + args.requestId + ":" + args.quoteId + ":" + args.payeeRole),
-    body: {
-      amount_minor: args.amountMinor, currency: args.currency, funding_mode: "escrow",
-      payer: { party_id: args.payerPartyId }, beneficiary: { party_id: args.payeePartyId },
-      payout_account_id: args.payoutAccountId, payout_preference: "manual",
-      release_policy: "manual_only", refund_policy: "manual_only", marketplace_commission_bps: 0,
-      external_reference: externalReference,
-      description: "TES sourcing — " + args.productType + " — " + args.payeeRole,
-      metadata: {
-        tes_sourcing_request_id: args.requestId, tes_quote_id: args.quoteId,
-        tes_payee_role: args.payeeRole, payer_role: "client",
+  if (!transactionId) {
+    const created = unwrapData(await ep.request<Record<string, unknown>>("/transactions", {
+      method: "POST",
+      idempotencyKey: await stableUuid("tes:sourcing:" + args.requestId + ":" + args.quoteId + ":" + args.payeeRole),
+      body: {
+        amount_minor: args.amountMinor, currency: args.currency, funding_mode: "escrow",
+        payer: { party_id: args.payerPartyId }, beneficiary: { party_id: args.payeePartyId },
+        payout_account_id: args.payoutAccountId, payout_preference: "manual",
+        release_policy: "manual_only", refund_policy: "manual_only", marketplace_commission_bps: 0,
+        external_reference: externalReference,
+        description: "TES sourcing — " + args.productType + " — " + args.payeeRole,
+        metadata: {
+          tes_sourcing_request_id: args.requestId, tes_quote_id: args.quoteId,
+          tes_payee_role: args.payeeRole, payer_role: "client",
+        },
       },
-    },
-  }));
-  const transactionId = txId(created);
-  if (!transactionId) throw new HttpError(502, "EscrowPay did not return a sourcing transaction ID.");
-  let active = created;
-  if (providerStatus(created) === "draft" && Number.isSafeInteger(Number(created.version))) {
+    }));
+    transactionId = txId(created);
+    if (!transactionId) throw new HttpError(502, "EscrowPay did not return a sourcing transaction ID.");
+    active = created;
+  }
+  if (!active) active = unwrapData(await ep.transaction(transactionId));
+  if (providerStatus(active) === "draft" && Number.isSafeInteger(Number(active.version))) {
     active = unwrapData(await ep.request<Record<string, unknown>>("/transactions/" + transactionId + "/activate", {
       method: "POST", idempotencyKey: await stableUuid("tes:sourcing-activate:" + args.requestId + ":" + args.quoteId + ":" + args.payeeRole),
-      body: { version: Number(created.version) },
+      body: { version: Number(active.version) },
     }));
   }
   const session = unwrapData(await ep.request<Record<string, unknown>>("/transactions/" + transactionId + "/checkout-sessions", {
