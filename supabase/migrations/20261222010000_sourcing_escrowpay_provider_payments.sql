@@ -6,6 +6,18 @@ alter table public.sourcing_requests
   add column if not exists provider_funded_at timestamptz,
   add column if not exists provider_refunded_at timestamptz;
 
+-- Introduce an explicit funding-pending state while keeping every existing state valid.
+alter table public.sourcing_requests drop constraint if exists sourcing_requests_status_check;
+alter table public.sourcing_requests
+  add constraint sourcing_requests_status_check check (status = any (array[
+    'DRAFT','SUBMITTED','MATCHING','SOURCER_OFFERED','SOURCER_ACCEPTED','VERIFYING','NEGOTIATING',
+    'QUOTE_READY','CLIENT_APPROVAL_REQUIRED','PAYMENT_PENDING','FUNDED','PROCUREMENT_IN_PROGRESS',
+    'PURCHASED','DELIVERY_PENDING','IN_TRANSIT','DELIVERED_PENDING_RECEIPT','RECEIPT_CONFIRMED',
+    'INSPECTION_PERIOD_ACTIVE','SETTLEMENT_READY','SETTLED','CLOSED','REJECTED','CANCELLED','EXPIRED',
+    'DISPUTED','PROCUREMENT_FAILED','DELIVERY_FAILED','REFUNDED','RESOLVED'
+  ])) not valid;
+alter table public.sourcing_requests validate constraint sourcing_requests_status_check;
+
 alter table public.wallet_reservations
   add column if not exists reservation_source text not null default 'wallet',
   add column if not exists provider_reference text,
