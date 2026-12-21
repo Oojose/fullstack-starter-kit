@@ -95,7 +95,7 @@ async function createOrReuseCheckout(args: {
         beneficiary: { party_type: "party", party_id: args.payeePartyId },
         payout_account_id: args.payoutAccountId,
         payout_preference: "manual", release_policy: "manual_only", refund_policy: "manual_only",
-        marketplace_commission_bps: 0, external_reference: args.orderId,
+        marketplace_commission_bps: 0, external_reference: `${args.orderId}:${args.payeeRole}:${args.payerRole}`,
         description: args.description,
         metadata: { tes_order_id: args.orderId, tes_payee_role: args.payeeRole, tes_payer_role: args.payerRole },
       },
