@@ -113,11 +113,11 @@ async function createOrReuseCheckout(args: {
   const underReview = ["under_review", "compliance_hold", "administrative_hold", "on_hold", "held"].includes(providerStatus)
     || tx.compliance_hold === true || tx.administrative_hold === true || tx.hold_active === true;
   if (underReview) throw new HttpError(409, "EscrowPay has placed this payee transaction under review. No new checkout was opened.", "compliance_hold");
-  if (["expired", "cancelled", "failed", "refunded", "overpaid"].includes(providerStatus)) {
+  if (["expired", "cancelled", "failed", "refunded", "overpaid", "partially_refunded"].includes(providerStatus)) {
     throw new HttpError(409, "This payee transaction is not reusable. Support reconciliation is required before another attempt.");
   }
 
-  if (["funded", "partially_released", "partially_refunded", "released", "settled"].includes(providerStatus)) {
+  if (["funded", "partially_released", "released", "settled"].includes(providerStatus)) {
     const fundedMinor = Number(tx.funded_minor ?? 0);
     await args.db.from("payments").update({
       provider_last_status: providerStatus,
