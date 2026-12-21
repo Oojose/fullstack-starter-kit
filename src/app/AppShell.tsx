@@ -46,7 +46,7 @@ export function AppShell() {
   const qc = useQueryClient();
   const { pull, refreshing } = usePullToRefresh(useCallback(() => qc.refetchQueries({ type: "active" }), [qc]));   // swipe down on a phone refreshes what is on screen
 
-  const { data: notifications } = useQuery({ queryKey: ["notifications"], queryFn: () => notificationsRepository.list(), enabled: Boolean(role) });
+  const { data: notifications, isError: notificationsError, refetch: retryNotifications } = useQuery({ queryKey: ["notifications"], queryFn: () => notificationsRepository.list(), enabled: Boolean(role) });
   useRealtimeNotifications();
   const unread = (notifications ?? []).filter((n) => !n.readAt).length;
   useEffect(() => { messagesRepository.markDelivered().catch(() => { /* ticks are a courtesy */ }); }, [unread]);   // this app has received what was sent to me: the sender gets a second tick
@@ -123,7 +123,7 @@ export function AppShell() {
             <Link key={a.href} to={a.href} className="hidden min-h-9 items-center rounded-control bg-primary px-3.5 text-[13.5px] font-medium text-primary-foreground hover:bg-primary-hover sm:inline-flex">{a.label}</Link>
           ))}
           <button onClick={() => setPalette(true)} aria-label="Jump to a page" className="rounded-control p-2.5 hover:bg-canvas md:hidden"><Search className="h-[18px] w-[18px] text-body" /></button>
-          <Link to={inboxHref} aria-label={unread > 0 ? `Inbox, ${unread} unread` : "Inbox"} className="relative rounded-control p-2.5 hover:bg-canvas">
+          <Link to={inboxHref} aria-label={notificationsError ? "Inbox notifications unavailable" : unread > 0 ? `Inbox, ${unread} unread` : "Inbox"} className="relative rounded-control p-2.5 hover:bg-canvas">
             <Bell className="h-[18px] w-[18px] text-body" />
             {unread > 0 && <span className="absolute right-1 top-1 min-w-4 rounded-full bg-danger px-1 text-center text-[10px] font-semibold leading-4 text-primary-foreground">{unread > 9 ? "9+" : unread}</span>}
           </Link>
@@ -141,6 +141,12 @@ export function AppShell() {
           </div>
         </header>
 
+        {notificationsError && (
+          <div role="status" className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-canvas px-3 py-2 text-[12px] text-body sm:mx-7 lg:mx-10">
+            <span>Notifications are temporarily unavailable. Your messages and orders are unaffected.</span>
+            <button type="button" onClick={() => void retryNotifications()} className="min-h-8 rounded-control px-2 font-semibold text-primary hover:bg-primary-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">Try again</button>
+          </div>
+        )}
         <main id="main" ref={mainRef} tabIndex={-1} className="mx-auto w-full max-w-[1480px] flex-1 px-4 pb-28 pt-6 outline-none sm:px-7 lg:px-10 lg:pb-12 lg:pt-9"><Outlet /></main>
       </div>
 
