@@ -6609,6 +6609,9 @@ export type Database = {
           preferred_market_text: string | null
           preferred_sourcer_id: string | null
           product_type: string
+          provider_funded_at: string | null
+          provider_funded_minor: number
+          provider_refunded_at: string | null
           purchased_at: string | null
           quantity: number
           quoted_delivery_fee_minor: number | null
@@ -6660,6 +6663,9 @@ export type Database = {
           preferred_market_text?: string | null
           preferred_sourcer_id?: string | null
           product_type: string
+          provider_funded_at?: string | null
+          provider_funded_minor?: number
+          provider_refunded_at?: string | null
           purchased_at?: string | null
           quantity: number
           quoted_delivery_fee_minor?: number | null
@@ -6710,6 +6716,9 @@ export type Database = {
           preferred_market_text?: string | null
           preferred_sourcer_id?: string | null
           product_type?: string
+          provider_funded_at?: string | null
+          provider_funded_minor?: number
+          provider_refunded_at?: string | null
           purchased_at?: string | null
           quantity?: number
           quoted_delivery_fee_minor?: number | null
