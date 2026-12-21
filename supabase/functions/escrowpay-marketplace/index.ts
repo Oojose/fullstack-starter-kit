@@ -728,8 +728,12 @@ Deno.serve(async (req) => {
         if (!admin?.is_platform_admin) throw new HttpError(403, "Only an authorized platform administrator can execute an approved provider refund.");
         await requireMfa(req, db, userId, parseAdminRequirement(Deno.env.get("MFA_ADMIN_POLICY")));
       }
-      if (!alreadyRefunded && (order.marketplace_resolution_status !== "approved_for_provider_refund" || !["DISPUTED", "CANCELLED"].includes(order.status))) {
-        throw new HttpError(409, "Refund requires an approved dispute or cancellation outcome.");
+      const paymentMetadata = payment.provider_metadata && typeof payment.provider_metadata === "object"
+        ? payment.provider_metadata as Record<string, unknown> : {};
+      const deliveryFeeRefund = paymentMetadata.payee_role === "delivery_agent" && order.marketplace_resolution_status === "closed_no_refund";
+      const refundApproved = order.marketplace_resolution_status === "approved_for_provider_refund" || deliveryFeeRefund;
+      if (!alreadyRefunded && (!refundApproved || !["DISPUTED", "CANCELLED"].includes(order.status))) {
+        throw new HttpError(409, "Refund requires an approved dispute outcome for this payee payment.");
       }
       if (alreadyRefunded) {
         await db.from("payments").update({
