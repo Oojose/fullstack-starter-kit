@@ -116,8 +116,8 @@ export function AdminSourcerDispatchPage() {
   useEffect(() => { if (data) setW(data); }, [data]);
   const problem = w ? validateSourcerWeights(w) : null;
   const ranked = useMemo(() => (w && !problem ? rankSourcers(SAMPLE, SAMPLE_REQUEST, w) : []), [w, problem]);
+  if (isError) return <ErrorState message="Sourcer weights couldn't load." onRetry={() => void refetch()} />;
   if (isLoading || !w) return <Skeleton className="h-64" />;
-  if (isError) return <ErrorState message="Sourcer weights couldn't load." onRetry={() => refetch()} />;
   return (
     <div className="space-y-5">
       <ScreenHeader eyebrow="ADMIN WORKSPACE" title="Sourcer dispatch" description="Tune and review the factors that rank eligible Sourcers for new requests." />
