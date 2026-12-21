@@ -10,17 +10,17 @@ begin
   if not exists (
     select 1 from pg_constraint
     where conrelid = 'public.platform_commission_configs'::regclass
-      and conname = 'platform_commission_configs_pct_range_check'
+      and conname = 'platform_commission_configs_commission_pct_check'
   ) then
     alter table public.platform_commission_configs
-      add constraint platform_commission_configs_pct_range_check
+      add constraint platform_commission_configs_commission_pct_check
       check (commission_pct >= 0 and commission_pct <= 100) not valid;
   end if;
 end
 $$;
 
 alter table public.platform_commission_configs
-  validate constraint platform_commission_configs_pct_range_check;
+  validate constraint platform_commission_configs_commission_pct_check;
 
 create or replace function public.my_service_charge()
 returns jsonb
