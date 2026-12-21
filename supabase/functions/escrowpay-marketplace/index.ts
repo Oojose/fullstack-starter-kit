@@ -587,27 +587,16 @@ Deno.serve(async (req) => {
       const fundedMinor = Number(tx.funded_minor ?? 0);
       const releasedMinor = Number(tx.released_minor ?? tx.released_amount_minor ?? 0);
       const refundedMinor = Number(tx.refunded_minor ?? tx.refunded_amount_minor ?? 0);
-      if (releaseOperation && fundedMinor > 0 && releasedMinor >= fundedMinor - refundedMinor) {
-        await db.from("payments").update({
-          provider_released_amount: releasedMinor / 100, provider_released_at: new Date().toISOString(),
-          provider_last_status: txStatus, provider_settlement_status: "settled", status: "settled", settled_at: new Date().toISOString(),
-        }).eq("id", payment.id);
-        await syncOrderProviderStatus(db, orderId);
-        return jsonResponse({ ok: true, reused: true, fully_released: true, released_minor: releasedMinor });
-      }
-      if (!releaseOperation && fundedMinor > 0 && releasedMinor === 0 && refundedMinor >= fundedMinor) {
-        await db.from("payments").update({
-          provider_refunded_amount: refundedMinor / 100, provider_refunded_at: new Date().toISOString(),
-          provider_last_status: txStatus, refund_status: "succeeded", status: "refunded",
-        }).eq("id", payment.id);
-        await syncOrderProviderStatus(db, orderId);
-        return jsonResponse({ ok: true, reused: true, fully_refunded: true, refunded_minor: refundedMinor });
-      }
+      const alreadyReleased = releaseOperation && fundedMinor > 0 && releasedMinor >= fundedMinor - refundedMinor;
+      const alreadyRefunded = !releaseOperation && fundedMinor > 0 && releasedMinor === 0 && refundedMinor >= fundedMinor;
       const allowedStatuses = releaseOperation ? ["funded", "partially_released"] : ["funded", "partially_refunded"];
-      if (!allowedStatuses.includes(txStatus)) throw new HttpError(409, "Provider status is not eligible for this funds operation. Reconcile the transaction before moving funds.", "funding_not_final");
+      if (!alreadyReleased && !alreadyRefunded && !allowedStatuses.includes(txStatus)) {
+        throw new HttpError(409, "Provider status is not eligible for this funds operation. Reconcile the transaction before moving funds.", "funding_not_final");
+      }
       const availableMinor = Number(tx.escrow_held_minor ?? tx.available_minor ?? (fundedMinor - releasedMinor - refundedMinor));
       if (![fundedMinor, releasedMinor, refundedMinor, availableMinor].every(Number.isSafeInteger) ||
-          fundedMinor <= 0 || releasedMinor < 0 || refundedMinor < 0 || availableMinor <= 0 ||
+          fundedMinor <= 0 || releasedMinor < 0 || refundedMinor < 0 ||
+          (!alreadyReleased && !alreadyRefunded && availableMinor <= 0) ||
           availableMinor > fundedMinor - releasedMinor - refundedMinor) {
         throw new HttpError(409, "EscrowPay did not return a consistent held-funds balance. No funds operation was sent.", "provider_balance_unverified");
       }
@@ -617,14 +606,26 @@ Deno.serve(async (req) => {
           const { data: admin } = await db.from("profiles").select("is_platform_admin").eq("id", userId).maybeSingle();
           if (!admin?.is_platform_admin) throw new HttpError(403, "Only a platform administrator can execute a dispute release.");
           await requireMfa(req, db, userId, parseAdminRequirement(Deno.env.get("MFA_ADMIN_POLICY")));
-          if (order.status !== "DISPUTED" || !["closed_no_refund","approved_for_provider_refund"].includes(order.marketplace_resolution_status)) {
-            throw new HttpError(409, "Dispute release requires a recorded seller-favourable resolution.");
+          const resolvedStatus = ["closed_no_refund", "approved_for_provider_refund", "provider_refunded"].includes(order.marketplace_resolution_status);
+          if (!alreadyReleased && (order.status !== "DISPUTED" || !resolvedStatus)) {
+            throw new HttpError(409, "Dispute release requires a recorded admin resolution.");
+          }
+          if (alreadyReleased && !["SETTLED", "REFUNDED", "DISPUTED"].includes(order.status)) {
+            throw new HttpError(409, "The order is not in a state that can confirm this completed release.");
           }
         } else {
           if (!systemRelease && order.buyer_id !== userId) throw new HttpError(403, "Only the buyer can authorize an early or scheduled release.");
-          if (order.status !== "DELIVERED_PENDING_REVIEW" || !order.receipt_confirmed_at || order.marketplace_resolution_status === "open") {
+          if (!alreadyReleased && (order.status !== "DELIVERED_PENDING_REVIEW" || !order.receipt_confirmed_at || order.marketplace_resolution_status === "open")) {
             throw new HttpError(409, "Release requires confirmed delivery, a valid inspection state and no open dispute.");
           }
+        }
+        if (alreadyReleased) {
+          await db.from("payments").update({
+            provider_released_amount: releasedMinor / 100, provider_released_at: new Date().toISOString(),
+            provider_last_status: txStatus, provider_settlement_status: "settled", status: "settled", settled_at: new Date().toISOString(),
+          }).eq("id", payment.id);
+          await syncOrderProviderStatus(db, orderId);
+          return jsonResponse({ ok: true, reused: true, fully_released: true, released_minor: releasedMinor });
         }
         const early = !systemRelease && !adminRelease && body.early === true;
         const inspectionEnd = order.inspection_ends_at ? new Date(order.inspection_ends_at).getTime() : 0;
@@ -704,8 +705,19 @@ Deno.serve(async (req) => {
         if (!admin?.is_platform_admin) throw new HttpError(403, "Only an authorized platform administrator can execute an approved provider refund.");
         await requireMfa(req, db, userId, parseAdminRequirement(Deno.env.get("MFA_ADMIN_POLICY")));
       }
-      if (order.marketplace_resolution_status !== "approved_for_provider_refund" || !["DISPUTED", "CANCELLED"].includes(order.status)) {
+      if (!alreadyRefunded && (order.marketplace_resolution_status !== "approved_for_provider_refund" || !["DISPUTED", "CANCELLED"].includes(order.status))) {
         throw new HttpError(409, "Refund requires an approved dispute or cancellation outcome.");
+      }
+      if (alreadyRefunded) {
+        await db.from("payments").update({
+          provider_refunded_amount: refundedMinor / 100, provider_refunded_at: new Date().toISOString(),
+          provider_last_status: txStatus, refund_status: "succeeded", status: "refunded",
+        }).eq("id", payment.id);
+        await db.from("marketplace_refund_requests").update({
+          status: "refunded", completed_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+        }).eq("payment_id", payment.id).in("status", ["approved_for_provider_refund", "provider_pending"]);
+        await syncOrderProviderStatus(db, orderId);
+        return jsonResponse({ ok: true, reused: true, fully_refunded: true, refunded_minor: refundedMinor });
       }
       const { data: refundRequest } = await db.from("marketplace_refund_requests").select("id,reason,status")
         .eq("order_id", orderId).eq("payment_id", payment.id).eq("status", "approved_for_provider_refund")
