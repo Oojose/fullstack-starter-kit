@@ -347,8 +347,31 @@ export function SourcingDetailPage() {
         {r.instructions && <p className="border-t border-border pt-2 text-body">{r.instructions}</p>}
       </Card>
 
+      {isClient && r.status === "PAYMENT_PENDING" && (
+        <Card className="space-y-3">
+          <div className="flex items-center justify-between gap-2"><h2>Complete EscrowPay payments</h2><StatusBadge tone="warning">Payment pending</StatusBadge></div>
+          <p className="text-[13px] text-body">Each payee is funded in a separate EscrowPay transaction. The Sourcer cannot begin procurement until every required transaction is confirmed. Do not make manual transfers.</p>
+          {payments.length === 0 ? <p role="status" className="text-[12.5px] text-body">Preparing the provider checkouts… Refresh in a moment.</p> : (
+            <div className="space-y-2">
+              {payments.map((payment) => {
+                const status = String(payment.providerStatus ?? "").toLowerCase();
+                const funded = ["funded", "partially_released", "released", "settled"].includes(status) || payment.status === "funded" || payment.status === "settled";
+                const failed = ["expired", "cancelled", "failed", "overpaid", "refunded", "partially_refunded"].includes(status) || payment.status === "failed" || payment.status === "refunded";
+                const label = payment.payeeRole === "delivery_agent" ? "Transporter" : payment.payeeRole === "platform" ? "TES platform" : "Sourcer";
+                return (
+                  <div key={payment.id} className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border p-3">
+                    <div><p className="text-[13px] font-medium">{label}</p><p className="text-[12px] text-body">{money(major(payment.amountMinor), payment.currency)}</p></div>
+                    {funded ? <StatusBadge tone="success">Funded — held</StatusBadge> : failed ? <StatusBadge tone="warning">Needs review</StatusBadge> : payment.checkoutUrl ? <a href={payment.checkoutUrl} target="_blank" rel="noopener noreferrer" className="text-[13px] font-semibold text-primary underline">Pay with EscrowPay</a> : <StatusBadge tone="warning">Preparing checkout</StatusBadge>}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          <Button variant="secondary" loading={reconcilePayments.isPending} disabled={payments.length === 0} onClick={() => reconcilePayments.mutate()}>Refresh payment status</Button>
+        </Card>
+      )}
       {(isClient || isMySourcing) && r.quotedGoodsMinor > 0 && <MoneyBreakdown breakdown={sourcingBreakdown({ ...r, hasDeliveryAgent: Boolean(r.transporterId) })} stage={sourcingStage(r.status)} currency={r.currency} />}
-      {(isClient || isMySourcing) && <SourcingTransporterPanel requestId={r.id} status={r.status} />}
+      {(isClient || isMySourcing) && <SourcingTransporterPanel requestId={r.id} status={r.status} />
       {isClient && r.reservedMinor > 0 && <p className="rounded-control bg-canvas px-3 py-2 text-[13px] text-body">{money(major(r.reservedMinor), r.currency)} is provider-funded and mirrored in the internal sourcing reservation and settlement ledger. It is not a withdrawable wallet balance.</p>}
 
       {myOffer?.status === "offered" && r.status === "SOURCER_OFFERED" && (
