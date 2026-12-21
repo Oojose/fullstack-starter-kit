@@ -1,4 +1,4 @@
-import { jsonResponse, errorResponse, HttpError } from "../_shared/client.ts";
+import { errorResponse, HttpError } from "../_shared/client.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
 
 /** Receipt confirmation triggers EscrowPay payee releases and the unused-budget refund. */
