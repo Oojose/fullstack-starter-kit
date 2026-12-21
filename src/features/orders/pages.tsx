@@ -106,7 +106,26 @@ export function OrdersListPage({ embedded = false }: { embedded?: boolean } = {}
         <EmptyState icon={ShoppingCart} title="No orders match" description="Try a different search or filter." actionLabel="Clear filters" onAction={() => { setQuery(""); setBucket("all"); }} />
       )}
       {rows.length > 0 && (
-        <div className="overflow-x-auto rounded-2xl border border-border/75 bg-surface shadow-subtle">
+        <div className="space-y-2 md:hidden" aria-label="Orders">
+          {rows.map((o) => {
+            const step = nextStep(o, viewer);
+            return (
+              <Link key={o.id} to={`/${routeBase(role)}/orders/${o.id}`} className="block rounded-2xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+                <Card className="space-y-3 transition-colors hover:bg-canvas">
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="min-w-0 break-words text-[13.5px] font-semibold text-ink">{o.itemSummary}</p>
+                    <StatusBadge tone={STATUS_TONE[o.status]}>{o.status.replaceAll("_", " ").toLowerCase()}</StatusBadge>
+                  </div>
+                  <div className="flex items-end justify-between gap-3 border-t border-border/70 pt-2.5">
+                    <div className="min-w-0"><p className="truncate text-[12.5px] text-body">{role === "seller" ? o.buyerName : o.sellerName}</p><p className={`mt-1 text-[12px] ${step.needsYou ? "font-semibold text-ink" : "text-body"}`}>{step.label}</p></div>
+                    <p className="shrink-0 text-[13.5px] font-semibold tabular-nums text-ink">{money(o.total, o.currency)}</p>
+                  </div>
+                </Card>
+              </Link>
+            );
+          })}
+        </div>
+        <div className="hidden overflow-x-auto rounded-2xl border border-border/75 bg-surface shadow-subtle md:block">
           <table className="w-full text-left text-[13.5px]">
             <caption className="sr-only">Orders</caption>
             <thead className="border-b border-border text-meta uppercase text-body">
