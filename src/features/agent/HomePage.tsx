@@ -19,27 +19,31 @@ export function AgentHomePage() {
   const deals = useQuery({ queryKey: ["deals"], queryFn: () => dealsRepository.listForAgent() });
 
   if (offers.isLoading || jobs.isLoading || deals.isLoading) return <SkeletonCards />;
-  if (!offers.data || !jobs.data || !deals.data) return <ErrorState message="Your deliveries couldn't load." onRetry={() => { void offers.refetch(); void jobs.refetch(); void deals.refetch(); }} />;
+  const offersData = offers.data ?? [];
+  const jobsData = jobs.data ?? [];
+  const dealsData = deals.data ?? [];
+  const hasPartialError = offers.isError || jobs.isError || deals.isError;
 
-  const activeJobs = jobs.data.filter(isOpen);
+  const activeJobs = jobsData.filter(isOpen);
   const mine = activeJobs.filter((o) => needsMyAction(o, "agent"));
-  const activeDeals = deals.data.filter((d) => d.status !== "completed" && d.status !== "fell_through");
-  const commissionEarned = deals.data.filter((d) => d.status === "completed").reduce((s, d) => s + d.estValue * (d.commissionPct / 100), 0);
-  const offerRows = offers.data.map((o) => ({ id: o.orderId, title: o.itemSummary, subtitle: `${o.pickupCity ?? "Pickup"} → ${o.deliveryCity ?? "Delivery"}${o.deliveryFee != null ? ` · ${money(o.deliveryFee, "NGN")}` : ""}`, step: { needsYou: true, tone: "action" as const, label: "New delivery offer" }, href: "/transporter/deliveries" }));
+  const activeDeals = dealsData.filter((d) => d.status !== "completed" && d.status !== "fell_through");
+  const commissionEarned = dealsData.filter((d) => d.status === "completed").reduce((s, d) => s + d.estValue * (d.commissionPct / 100), 0);
+  const offerRows = offersData.map((o) => ({ id: o.orderId, title: o.itemSummary, subtitle: `${o.pickupCity ?? "Pickup"} → ${o.deliveryCity ?? "Delivery"}${o.deliveryFee != null ? ` · ${money(o.deliveryFee, "NGN")}` : ""}`, step: { needsYou: true, tone: "action" as const, label: "New delivery offer" }, href: "/transporter/deliveries" }));
 
   return (
     <div className="space-y-6">
       <WorkspaceIntro eyebrow="TRANSPORTER WORKSPACE" title="Every delivery, under control." description="See new delivery offers, manage active jobs and keep your work moving from pickup to handover." />
       <QuickActions actions={[{ label: "Deliveries", href: "/transporter/deliveries", primary: true }, { label: "Propose a deal", href: "/transporter/deals/new" }, { label: "Request a Sourcer", href: "/transporter/sourcing/new" }]} />
 
+      {hasPartialError && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning/30 bg-warning-subtle px-3 py-2.5 text-[12.5px] text-ink"><span>Some delivery or deal information could not be loaded. Available work is still shown.</span><button type="button" onClick={() => { void offers.refetch(); void jobs.refetch(); void deals.refetch(); }} className="min-h-9 rounded-full px-3 font-semibold text-primary hover:bg-primary-subtle">Retry</button></div>}
       <AttentionList title="Needs you" empty="No delivery needs you right now. New offers appear here the moment they match you."
         rows={[...offerRows, ...mine.map((o) => ({ id: o.id, title: o.itemSummary, subtitle: o.deliveryCity ? `To ${o.deliveryCity}` : undefined, step: nextStep(o, "agent"), href: `/transporter/orders/${o.id}` }))]} />
 
       <section aria-label="At a glance" className="grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-4">
-        <Stat label="New offers" value={offers.data.length} help="Waiting for your answer" />
-        <Stat label="Deliveries in progress" value={activeJobs.length} help="Assigned to you, not yet delivered" />
-        <Stat label="Active deals" value={activeDeals.length} help="Brokered between a buyer and a seller" />
-        <Stat label="Commission earned" value={money(commissionEarned, "NGN")} help="From completed deals" />
+        <Stat label="New offers" value={offers.isError ? "—" : offersData.length} help="Waiting for your answer" />
+        <Stat label="Deliveries in progress" value={jobs.isError ? "—" : activeJobs.length} help="Assigned to you, not yet delivered" />
+        <Stat label="Active deals" value={deals.isError ? "—" : activeDeals.length} help="Brokered between a buyer and a seller" />
+        <Stat label="Commission earned" value={deals.isError ? "—" : money(commissionEarned, "NGN")} help="From completed deals" />
       </section>
 
       {activeDeals.length > 0 && (
