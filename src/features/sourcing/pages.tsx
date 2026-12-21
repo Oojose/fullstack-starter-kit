@@ -100,6 +100,7 @@ export function NewSourcingPage() {
   const fields = visibleFields(schema, attrs);
   const budgetMinor = Math.round(Number(budget) * 100);
   const available = wallet.data?.balances.availableMinor ?? 0;
+  const schemasReady = !schemasQ.isLoading && !schemasQ.isError && Boolean(schemasQ.data?.length);
   const short = budgetMinor > 0 && available < budgetMinor;
 
   const key = useIdempotencyKey();
@@ -113,6 +114,7 @@ export function NewSourcingPage() {
     if (!v.ok) return;
     if (!category) return setErrors({ cat: "Choose a category, or “Something else”." });
     if (!productType.trim()) return setErrors({ product: "Say what you want bought." });
+    if (!Number.isFinite(quantity) || !(quantity > 0)) return setErrors({ quantity: "Enter a quantity greater than zero." });
     if (!(budgetMinor > 0)) return setErrors({ budget: "Enter the most you're prepared to spend." });
     setErrors({}); create.mutate();
   };
@@ -129,7 +131,7 @@ export function NewSourcingPage() {
           <div><CategorySelect id="cat" value={category} allowed={schemas.map((c) => c.id)} productText={productType} onChange={(id) => { setCategory(id); setAttrs({}); setErrors({}); }} />{err("cat")}</div>
           <div><label htmlFor="prod" className="mb-1 block text-[13px] font-medium">What do you want bought?</label><input id="prod" className={inputCls} value={productType} onChange={(e) => setProductType(e.target.value)} placeholder="Anything: a product, a market item or a service" maxLength={200} />{err("product")}</div>
           <div className="grid grid-cols-2 gap-3">
-            <div><label htmlFor="qty" className="mb-1 block text-[13px] font-medium">Quantity</label><input id="qty" type="number" min={1} className={inputCls} value={quantity} onChange={(e) => setQuantity(Number(e.target.value))} /></div>
+            <div><label htmlFor="qty" className="mb-1 block text-[13px] font-medium">Quantity</label><input id="qty" type="number" min={0.01} step="any" className={inputCls} value={quantity} onChange={(e) => setQuantity(Number(e.target.value))} />{err("quantity")}</div>
             <div><label htmlFor="unit" className="mb-1 block text-[13px] font-medium">Unit (optional)</label><input id="unit" className={inputCls} value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="kg, crate…" /></div>
           </div>
           <div><label htmlFor="mkt" className="mb-1 block text-[13px] font-medium">Market</label>
@@ -154,9 +156,12 @@ export function NewSourcingPage() {
           </div>
         </fieldset>
 
+        {schemasQ.isLoading && <p role="status" className="text-[12.5px] text-body">Loading the current category requirements…</p>}
+        {schemasQ.isError && <ErrorState message="Current category requirements could not load. You can keep this draft, but don't submit until they are available." onRetry={() => void schemasQ.refetch()} />}
+        {!schemasQ.isLoading && !schemasQ.isError && !schemasQ.data?.length && <ErrorState message="No active category definitions are available yet. Please try again later." onRetry={() => void schemasQ.refetch()} />}
         <div className="grid gap-3 border-t border-border pt-3 sm:grid-cols-2">
           <div><label htmlFor="budget" className="mb-1 block text-[13px] font-medium">Most you'll spend ({CCY})</label><input id="budget" type="number" min={0} className={inputCls} value={budget} onChange={(e) => setBudget(e.target.value)} />{err("budget")}
-            <p className="mt-0.5 text-[12px] text-body">Available in your wallet: <b>{money(major(available), CCY)}</b>. This amount is held while you wait and released if nothing is bought.</p></div>
+            {wallet.isLoading ? <p role="status" className="mt-0.5 text-[12px] text-body">Checking available funds…</p> : wallet.isError ? <p role="alert" className="mt-0.5 text-[12px] text-danger">Your available balance could not be checked. Retry before submitting.</p> : <p className="mt-0.5 text-[12px] text-body">Available in your wallet: <b>{money(major(available), CCY)}</b>. This amount is held while you wait and released if nothing is bought.</p>}</div>
           <div><label htmlFor="by" className="mb-1 block text-[13px] font-medium">Needed by (optional)</label><input id="by" type="date" className={inputCls} value={requiredBy} onChange={(e) => setRequiredBy(e.target.value)} /></div>
           <div className="sm:col-span-2" role="radiogroup" aria-label="Who negotiates the price">
             <p className="mb-1 text-[13px] font-medium">Who negotiates the price?</p>
@@ -168,7 +173,7 @@ export function NewSourcingPage() {
         {short && (
           <p role="alert" className="rounded-control bg-warning-subtle px-3 py-2 text-[13px]">Your available funds don't cover this budget. {"Add money"} on your <Link to={`/${routeBase(role)}/wallet`} className="font-medium text-primary hover:underline">Wallet</Link> first.</p>
         )}
-        <Button loading={create.isPending} disabled={short} onClick={submit}>Send request</Button>
+        <Button loading={create.isPending} disabled={short || wallet.isLoading || wallet.isError || !schemasReady} onClick={submit}>Send request</Button>
       </Card>
     </div>
   );
@@ -178,20 +183,23 @@ export function NewSourcingPage() {
 function QuoteForm({ requestId, label }: { requestId: string; label: string }) {
   const qc = useQueryClient();
   const [f, setF] = useState({ goods: "", fee: "", delivery: "", note: "" });
-  const total = (Number(f.goods) || 0) + (Number(f.fee) || 0) + (Number(f.delivery) || 0);
+  const amounts = [f.goods, f.fee, f.delivery].map((v) => v === "" ? 0 : Number(v));
+  const validAmounts = amounts.every((v) => Number.isFinite(v) && v >= 0) && amounts.some((v) => v > 0);
+  const total = amounts.reduce((sum, v) => sum + v, 0);
   const send = useMutation({
     mutationFn: () => sourcingRepository.submitQuote({ requestId, goodsCostMinor: Math.round((Number(f.goods) || 0) * 100), sourcerFeeMinor: Math.round((Number(f.fee) || 0) * 100), deliveryFeeMinor: Math.round((Number(f.delivery) || 0) * 100), note: f.note || undefined }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["sourcing"] }); setF({ goods: "", fee: "", delivery: "", note: "" }); pushToast("success", "Quote sent."); },
     onError: (e: Error) => pushToast("error", e.message),
   });
-  const field = (k: "goods" | "fee" | "delivery", l: string) => <div><label htmlFor={`q-${k}`} className="mb-1 block text-[12.5px] font-medium">{l} ({CCY})</label><input id={`q-${k}`} type="number" min={0} className={inputCls} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></div>;
+  const field = (k: "goods" | "fee" | "delivery", l: string) => <div><label htmlFor={`q-${k}`} className="mb-1 block text-[12.5px] font-medium">{l} ({CCY})</label><input id={`q-${k}`} type="number" min={0} step="0.01" className={inputCls} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></div>;
   return (
     <Card className="space-y-3">
       <h2>{label}</h2>
       <div className="grid gap-3 sm:grid-cols-3">{field("goods", "Cost of the goods")}{field("fee", "Sourcer fee")}{field("delivery", "Delivery")}</div>
       <input aria-label="Note" className={inputCls} placeholder="Note (optional)" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
       <p className="text-[13px]" aria-live="polite">Total the client pays: <b>{money(total, CCY)}</b></p>
-      <Button disabled={!(total > 0)} loading={send.isPending} onClick={() => send.mutate()}>Send quote</Button>
+      {!validAmounts && <p role="alert" className="text-[12px] text-danger">Enter non-negative amounts and make sure the quote total is greater than zero.</p>}
+      <Button disabled={!validAmounts} loading={send.isPending} onClick={() => send.mutate()}>Send quote</Button>
     </Card>
   );
 }
@@ -209,6 +217,7 @@ function PurchaseForm({ requestId, quotedMinor, currency }: { requestId: string;
   const [reason, setReason] = useState("");
   const amountMinor = Math.round(Number(f.amount) * 100);
   const over = amountMinor > quotedMinor;
+  const amountValid = f.amount !== "" && Number.isFinite(amountMinor) && amountMinor >= 0;
   const done = () => { qc.invalidateQueries({ queryKey: ["sourcing"] }); };
   const save = useMutation({ mutationFn: () => sourcingRepository.progress(requestId, "record_purchase", { sellerName: f.seller, amountMinor, paymentMethod: f.method, receiptNumber: f.receipt, notes: f.notes, evidence: ev, sellerPhone: f.phone, sellerLocation: f.location }), onSuccess: () => { done(); qc.invalidateQueries({ queryKey: ["external-sellers"] }); pushToast("success", "Purchase recorded."); }, onError: (e: Error) => pushToast("error", e.message) });
   const fail = useMutation({ mutationFn: () => sourcingRepository.progress(requestId, "procurement_failed", { reason }), onSuccess: () => { done(); pushToast("success", "The client was refunded in full."); }, onError: (e: Error) => pushToast("error", e.message) });
@@ -217,14 +226,14 @@ function PurchaseForm({ requestId, quotedMinor, currency }: { requestId: string;
       <h2>Record your purchase</h2>
       <p className="text-[13px] text-body">Enter what you actually paid the market seller. The client approved up to {money(major(quotedMinor), currency)} — you're reimbursed what you really paid plus your fee, and any saving goes back to them.</p>
       <div className="grid gap-3 sm:grid-cols-2">
-        <div><label htmlFor="p-seller" className="mb-1 block text-[12.5px] font-medium">Who did you buy from?</label><input id="p-seller" list="known-sellers" className={inputCls} value={f.seller} onChange={(e) => setF({ ...f, seller: e.target.value })} /><datalist id="known-sellers">{(sellers.data ?? []).map((x) => <option key={x.id} value={x.name} />)}</datalist>{known && <p className="mt-0.5 text-[12px] text-body">Saved seller{known.location ? ` · ${known.location}` : ""}</p>}</div>
-        <div><label htmlFor="p-amt" className="mb-1 block text-[12.5px] font-medium">Amount you paid ({currency})</label><input id="p-amt" type="number" min={0} className={inputCls} value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} />{over && <p role="alert" className="mt-0.5 text-[12px] text-danger">That's above the approved quote — ask the client for a revised quote first.</p>}</div>
+        <div><label htmlFor="p-seller" className="mb-1 block text-[12.5px] font-medium">Who did you buy from?</label><input id="p-seller" list="known-sellers" className={inputCls} value={f.seller} onChange={(e) => setF({ ...f, seller: e.target.value })} /><datalist id="known-sellers">{(sellers.data ?? []).map((x) => <option key={x.id} value={x.name} />)}</datalist>{known && <p className="mt-0.5 text-[12px] text-body">Saved seller{known.location ? ` · ${known.location}` : ""}</p>}{sellers.isError && <p role="status" className="mt-0.5 text-[12px] text-warning">Saved seller suggestions are unavailable. You can still enter the seller details manually.</p>}</div>
+        <div><label htmlFor="p-amt" className="mb-1 block text-[12.5px] font-medium">Amount you paid ({currency})</label><input id="p-amt" type="number" min={0} step="0.01" className={inputCls} value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} />{over && <p role="alert" className="mt-0.5 text-[12px] text-danger">That's above the approved quote — ask the client for a revised quote first.</p>}</div>
         <div><label htmlFor="p-method" className="mb-1 block text-[12.5px] font-medium">How did you pay?</label><select id="p-method" className={inputCls} value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>{PAY_METHODS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
         <div><label htmlFor="p-rcpt" className="mb-1 block text-[12.5px] font-medium">Receipt number (optional)</label><input id="p-rcpt" className={inputCls} value={f.receipt} onChange={(e) => setF({ ...f, receipt: e.target.value })} /></div>
       </div>
       {!known && f.seller.trim() && <div className="grid gap-3 sm:grid-cols-2"><div><label htmlFor="p-loc" className="mb-1 block text-[12.5px] font-medium">Where is the stall? (optional)</label><input id="p-loc" className={inputCls} value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} /></div><div><label htmlFor="p-phone" className="mb-1 block text-[12.5px] font-medium">Their phone (optional)</label><input id="p-phone" inputMode="tel" className={inputCls} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></div></div>}
       <div><p className="mb-1 text-[12.5px] font-medium">Proof of payment {f.method === "bank_transfer" || f.method === "pos" ? "(required)" : "(receipt photo, or a receipt number above)"}</p><EvidencePicker requestId={requestId} items={ev} onChange={setEv} kind={f.method === "bank_transfer" ? "bank_transfer_proof" : f.method === "pos" ? "pos_receipt" : f.method === "cash" ? "cash_receipt" : "receipt"} label="Attach receipt or transfer proof" max={6} /></div>
-      <div className="flex flex-wrap gap-2"><Button loading={save.isPending} disabled={!f.seller.trim() || !(f.amount !== "" && amountMinor >= 0) || over} onClick={() => save.mutate()}>Save purchase</Button><Button variant="ghost" onClick={() => setFailing((v) => !v)}>I couldn't buy it</Button></div>
+      <div className="flex flex-wrap gap-2"><Button loading={save.isPending} disabled={!f.seller.trim() || !amountValid || over} onClick={() => save.mutate()}>Save purchase</Button><Button variant="ghost" onClick={() => setFailing((v) => !v)}>I couldn't buy it</Button></div>
       {failing && <div className="space-y-2 rounded-control bg-warning-subtle p-3"><label htmlFor="p-why" className="block text-[13px] font-medium">Why couldn't you buy it? (the client is refunded in full)</label><input id="p-why" className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} /><Button variant="destructive" disabled={!reason.trim()} loading={fail.isPending} onClick={() => fail.mutate()}>Refund the client</Button></div>}
     </Card>
   );
@@ -303,6 +312,7 @@ export function SourcingDetailPage() {
   const clientMayProposeFirst = isClient && canQuote && r.bargainingMode === "client" && quotes.length === 0;
   const clientMayApprove = isClient && ["QUOTE_READY", "CLIENT_APPROVAL_REQUIRED"].includes(r.status) && latest && !latest.accepted;
   const schema = getCategorySchema(r.category, schemasQ.data ?? DEFAULT_CATEGORY_SCHEMAS);
+  const schemaReady = !schemasQ.isLoading && !schemasQ.isError && Boolean(schemasQ.data?.length);
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-5">
@@ -311,6 +321,9 @@ export function SourcingDetailPage() {
         <StatusBadge tone={toneFor(r.status)}>{SOURCING_LABEL[r.status]}</StatusBadge>
       </ScreenHeader>
 
+      {schemasQ.isLoading && <p role="status" className="text-[12.5px] text-body">Checking the current category requirements…</p>}
+      {schemasQ.isError && <ErrorState message="Category-specific field labels could not load. The saved request details remain available; quote actions are paused until the schema can be checked." onRetry={() => void schemasQ.refetch()} />}
+      {!schemasQ.isLoading && !schemasQ.isError && !schemasQ.data?.length && <ErrorState message="No active category definitions are available. Quote actions are paused." onRetry={() => void schemasQ.refetch()} />}
       <Card className="space-y-2 text-[13.5px]">
         <div className="flex justify-between"><span className="text-body">Quantity</span><span>{r.quantity}{r.unit ? ` ${r.unit}` : ""}</span></div>
         <div className="flex justify-between"><span className="text-body">Market</span><span>{r.marketName ?? "Any"}{r.marketAutoResolved ? " (nearest to your location)" : ""}</span></div>
@@ -357,8 +370,8 @@ export function SourcingDetailPage() {
         </section>
       )}
 
-      {sourcerMayQuote && <QuoteForm requestId={r.id} label={latest ? "Send a revised quote" : "Send your quote"} />}
-      {(clientMayCounter || clientMayProposeFirst) && <QuoteForm requestId={r.id} label={quotes.length ? "Counter with your own price" : "Propose a price"} />}
+      {sourcerMayQuote && schemaReady && <QuoteForm requestId={r.id} label={latest ? "Send a revised quote" : "Send your quote"} />}
+      {(clientMayCounter || clientMayProposeFirst) && schemaReady && <QuoteForm requestId={r.id} label={quotes.length ? "Counter with your own price" : "Propose a price"} />}
       {isMySourcing && <SourcerSteps r={r} />}
       {isClient && r.status === "DELIVERED_PENDING_RECEIPT" && <ReceiptPanel requestId={r.id} savingMinor={r.savingMinor} currency={r.currency} />}
       {isMySourcing && r.status === "DELIVERED_PENDING_RECEIPT" && <p role="status" className="rounded-control bg-canvas px-3 py-2 text-[13px] text-body">Delivered — waiting for the client to confirm they received it. You're paid when they do.</p>}

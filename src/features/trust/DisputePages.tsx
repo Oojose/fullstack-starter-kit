@@ -39,7 +39,7 @@ export function DisputesListPage() {
 export function OpenDisputePage() {
   const [params] = useSearchParams(); const orderId = params.get("order"); const { role } = useRole(); const base = routeBase(role!); const navigate = useNavigate(); const qc = useQueryClient();
   const [category, setCategory] = useState("other"); const [description, setDescription] = useState(""); const [requested, setRequested] = useState("");
-  const { data: order, isLoading } = useQuery({ queryKey: ["order", orderId], queryFn: () => ordersRepository.get(orderId!), enabled: Boolean(orderId) });
+  const { data: order, isLoading, isError, refetch } = useQuery({ queryKey: ["order", orderId], queryFn: () => ordersRepository.get(orderId!), enabled: Boolean(orderId) });
   const open = useMutation({
     mutationFn: () => disputeRepository.open({ subjectType: "order", subjectId: orderId!, category, description, requested, amountMinor: order ? Math.round(order.total * 100) : undefined, currency: order?.currency,
       parties: order ? [{ user_id: order.buyerId, party_role: "buyer", name: order.buyerName }, { user_id: order.sellerId, party_role: "seller", name: order.sellerName }, ...(order.agentId ? [{ user_id: order.agentId, party_role: "transporter", name: "Transporter" }] : [])] : [] }),
@@ -48,6 +48,7 @@ export function OpenDisputePage() {
   });
   if (!orderId) return <ErrorState message="Open this from an order so we know which transaction it's about." />;
   if (isLoading) return <Skeleton className="h-40 w-full" />;
+  if (isError || !order) return <ErrorState message="The linked order could not be loaded or you may not have permission to report it." onRetry={() => void refetch()} />;
   return (
     <div className="mx-auto max-w-xl space-y-4">
       <PageHeader title="Report a problem" sub={order ? `${order.itemSummary} · ${order.buyerName} ↔ ${order.sellerName}` : undefined} />
