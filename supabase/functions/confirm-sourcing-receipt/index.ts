@@ -14,7 +14,7 @@ Deno.serve(async (req) => {
     const response = await fetch(url + "/functions/v1/escrowpay-sourcing", {
       method: "POST",
       headers: { Authorization: authorization, apikey: anon, "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "confirm_receipt", requestId: body.requestId }),
+      body: JSON.stringify(body.dispute ? { action: "open_dispute", requestId: body.requestId, reason: body.reason } : { action: "confirm_receipt", requestId: body.requestId }),
     });
     const result = await response.json().catch(() => ({}));
     return new Response(JSON.stringify(result), { status: response.status, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
