@@ -8,11 +8,10 @@ import { deliveryFeeSharesFunded } from "@/shared/escrowpayMultiPayee";
 import type { FeePayer } from "@/types/domain";
 
 export function TransporterPayoutPanel({
-  orderId, role, userId, isOnApp, deliveryFee, buyerId, sellerId, feePayer,
+  orderId, role, isOnApp, deliveryFee, buyerId, sellerId, feePayer,
 }: {
   orderId: string;
   role: "buyer" | "seller" | "agent";
-  userId: string;
   isOnApp: boolean;
   deliveryFee: number;
   buyerId: string;
