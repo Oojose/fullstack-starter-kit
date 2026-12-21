@@ -19,6 +19,7 @@ import { NotificationPreferences } from "@/features/agent/NotificationsPage";
 import { openExternal } from "@/lib/safe-url";
 import { CategoryMultiPicker } from "@/components/ui/CategoryPicker";
 import { ClaimAccountCard } from "@/features/transporters/ClaimAccountCard";
+import { EscrowPaySetupPanel } from "@/features/orders/EscrowPaySetupPanel";
 
 const VEHICLE_OPTIONS: { id: VehicleMode; label: string }[] = [
   { id: "bicycle", label: "Bicycle" }, { id: "bike", label: "Motorbike" }, { id: "car", label: "Car" },
@@ -276,6 +277,7 @@ export function SettingsPage({ role }: { role: Role }) {
             <p className="text-[12.5px] text-body">Crypto payments are not currently supported.</p>
           )}
         </Card>
+        <EscrowPaySetupPanel role={role} />
       )}
 
       {section === "capabilities" && <CapabilitiesSection />}
