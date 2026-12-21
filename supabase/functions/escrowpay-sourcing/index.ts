@@ -244,7 +244,7 @@ async function syncSourcingFunding(db: Db, requestId: string) {
     });
     if (ledgerError) throw new HttpError(409, "Provider funding is confirmed but the internal escrow mirror could not be posted. Reconciliation is required.");
     const reservation = {
-      user_id: request.client_id, amount: totalFunded / 100, currency: request.currency,
+      user_id: request.client_id, amount_minor: totalFunded, currency: request.currency,
       purpose: "sourcing_request", sourcing_request_id: requestId, status: "consumed",
       reservation_source: "escrowpay", provider_reference: "escrowpay:" + requestId + ":" + quoteId,
       provider_payment_count: plan.payees.length, funded_at: new Date().toISOString(), closed_at: new Date().toISOString(),
@@ -379,7 +379,6 @@ async function syncSourcingSettlement(db: Db, requestId: string) {
     if (clientMinor > 0) add("user_available:" + request.client_id, clientMinor, "refund", "sourcing-settle:" + requestId + ":client");
     const { error } = await db.rpc("ledger_post_batch", { p_transfers: lines });
     if (error) throw new HttpError(409, "Provider settlement is complete but the internal ledger mirror could not be posted.");
-    await db.from("sourcing_requests").update({ saving_minor: a.savingMinor }).eq("id", requestId);
     await db.from("wallet_reservations").update({ status: "settled", closed_at: new Date().toISOString() }).eq("sourcing_request_id", requestId);
     await db.from("sourcing_requests").update({ reserved_minor: 0, provider_refunded_at: clientMinor > 0 ? new Date().toISOString() : null }).eq("id", requestId);
     if (request.status === "SETTLEMENT_READY") {
@@ -473,7 +472,7 @@ async function createCheckout(db: Db, ep: Api, userId: string, requestId: string
   if (quote.expires_at && new Date(quote.expires_at).getTime() <= Date.now()) throw new HttpError(409, "This sourcing quote has expired. Request a revised quote.");
   const hasTransporter = Boolean(request.transporter_id);
   const plan = sourcingPlan(quote, hasTransporter);
-  if (plan.totalMinor !== Number(quote.total_minor) || plan.totalMinor > Number(request.max_budget_minor)) {
+  if (plan.totalMinor <= 0 || plan.totalMinor > Number(request.max_budget_minor ?? request.budget_minor ?? 0)) {
     throw new HttpError(409, "The quote total does not match its allocation or exceeds the approved budget ceiling.");
   }
   if (request.status === "PAYMENT_PENDING") {
@@ -510,10 +509,10 @@ async function createCheckout(db: Db, ep: Api, userId: string, requestId: string
     }
     payeeConfigs.push({ role: "platform", payeeId: null, partyId: platformPartyId, payoutId: platformPayoutId, amountMinor: platformAmount });
   }
-  const responseQuery = await db.from("sourcing_quote_responses").select("id,decision").eq("request_id", requestId).eq("quote_id", quoteId).eq("user_id", userId).maybeSingle();
+  const responseQuery = await db.from("sourcing_quote_responses").select("id,decision").eq("quote_id", quoteId).eq("responder_id", userId).maybeSingle();
   if (responseQuery.data?.decision === "rejected") throw new HttpError(409, "This quote was already rejected.");
   if (!responseQuery.data) {
-    const { error } = await db.from("sourcing_quote_responses").insert({ request_id: requestId, quote_id: quoteId, user_id: userId, decision: "accepted" });
+    const { error } = await db.from("sourcing_quote_responses").insert({ quote_id: quoteId, responder_id: userId, decision: "accepted" });
     if (error) throw new HttpError(409, "Could not record your quote approval.");
   } else if (responseQuery.data.decision !== "accepted") {
     await db.from("sourcing_quote_responses").update({ decision: "accepted" }).eq("id", responseQuery.data.id);
@@ -531,7 +530,7 @@ async function createCheckout(db: Db, ep: Api, userId: string, requestId: string
     const result = await createOrReuseSourcingCheckout(db, ep, {
       requestId, quoteId, payerId: userId, payerPartyId, payeeId: payee.payeeId,
       payeeRole: payee.role, payeePartyId: payee.partyId, payoutAccountId: payee.payoutId,
-      amountMinor: payee.amountMinor, currency: String(quote.currency ?? request.currency), productType: String(request.product_type),
+      amountMinor: payee.amountMinor, currency: String(request.currency), productType: String(request.product_type),
     });
     checkoutLinks.push({
       payeeRole: payee.role, amountMinor: payee.amountMinor, checkoutUrl: result.checkoutUrl ?? "",
