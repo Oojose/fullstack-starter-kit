@@ -7,6 +7,7 @@ import { ordersRepository, paymentsRepository } from "@/lib/repositories";
 import { pushToast } from "@/lib/toast-store";
 import { money } from "@/lib/format";
 import { contractSettlementClause, isInspectionActive, feeShares } from "@/lib/contract";
+import { deliveryFeeSharesFunded } from "@/shared/escrowpayMultiPayee";
 import { toMinor } from "@/lib/settlement";
 import type { Order } from "@/types/domain";
 
@@ -70,7 +71,15 @@ export function FeeShareControl({ order, role, userId }: { order: Order; role: "
     queryFn: () => paymentsRepository.listForOrder(order.id),
     enabled: feeMinor > 0,
   });
-  const ownPayment = payments.data?.find((p) => p.payeeRole === "delivery_agent" && p.payerId === userId);
+  const deliveryPayments = (payments.data ?? []).filter((p) => p.payeeRole === "delivery_agent");
+  const allSharesFunded = deliveryFeeSharesFunded({
+    feeMinor, payer, buyerId: order.buyerId, sellerId: order.sellerId,
+    payments: deliveryPayments.map((p) => ({
+      payerId: p.payerId ?? "", amount: p.amount, payeeRole: p.payeeRole,
+      providerLastStatus: p.providerStatus, status: p.status,
+    })),
+  });
+  const ownPayment = deliveryPayments.find((p) => p.payerId === userId);
   const ownFunded = Boolean(ownPayment && (
     ["funded", "partially_released", "released", "settled"].includes(String(ownPayment.providerStatus ?? "").toLowerCase())
     || ownPayment.status === "settled"
@@ -90,7 +99,7 @@ export function FeeShareControl({ order, role, userId }: { order: Order; role: "
       <p className="text-[13px] text-body">TES-funded delivery is not enabled. The buyer and seller must agree on who pays this fee before shipping.</p>
     </Card>
   );
-  if (order.feeSharePaidAt) return <p className="rounded-control bg-success-subtle px-3 py-2 text-[13px] text-body">All required delivery-fee shares are funded.</p>;
+  if (allSharesFunded) return <p className="rounded-control bg-success-subtle px-3 py-2 text-[13px] text-body">All required delivery-fee shares are provider-confirmed and held for settlement.</p>;
   if (ownFunded) return <p className="rounded-control bg-success-subtle px-3 py-2 text-[13px] text-body">Your delivery-fee share is provider-confirmed and held until delivery is accepted.</p>;
   const providerAttemptFailed = Boolean(ownPayment && (["expired", "cancelled", "failed", "refunded", "overpaid", "partially_refunded"].includes(String(ownPayment.providerStatus ?? "").toLowerCase()) || ownPayment.status === "failed" || ownPayment.status === "refunded"));
   if (providerAttemptFailed) return <Card className="space-y-2"><h2>Delivery-fee payment needs review</h2><p className="text-[13px] text-body">This provider transaction cannot be reused. Contact support for reconciliation before starting another payment. Do not make a manual transfer.</p></Card>;
