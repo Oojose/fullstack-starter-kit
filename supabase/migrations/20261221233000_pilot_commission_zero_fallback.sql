@@ -161,3 +161,13 @@ $function$;
 
 comment on column public.orders.platform_commission_pct is
   'Commission rate locked at order creation. The zero default is a pilot-safe fallback; the active Admin-published rate is authoritative.';
+
+-- Security-definer RPCs are callable only by authenticated users or trusted server code.
+revoke all on function public.my_service_charge() from public, anon;
+grant execute on function public.my_service_charge() to authenticated, service_role;
+
+revoke all on function public.claim_broadcast(uuid, numeric) from public, anon;
+grant execute on function public.claim_broadcast(uuid, numeric) to authenticated, service_role;
+
+revoke all on function public.admin_publish_commission(numeric, text) from public, anon;
+grant execute on function public.admin_publish_commission(numeric, text) to authenticated, service_role;
