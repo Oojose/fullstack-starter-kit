@@ -25,15 +25,15 @@ export function ProfileHubPage() {
   return (
     <div className="mx-auto w-full max-w-2xl space-y-5">
       <ScreenHeader eyebrow="YOUR ACCOUNT" title="Profile & settings" description="Manage your workspace, account preferences, trust and safety, and the tools you use every day." />
-      <Card className="flex items-center gap-3 border-primary/15 bg-gradient-to-r from-surface to-primary-subtle/40 p-4">
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary-subtle text-[18px] font-semibold text-primary" aria-hidden>{(name || ROLE_LABEL[role])[0]}</span>
+      <Card className="flex items-center gap-3 border-border/75 bg-surface p-4">
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-canvas text-[18px] font-semibold text-ink" aria-hidden>{(name || ROLE_LABEL[role])[0]}</span>
         <div className="min-w-0">
           {me.isLoading ? <Skeleton className="h-5 w-32" /> : <h1 className="truncate text-[17px]">{name || ROLE_LABEL[role]}</h1>}
           <p className="text-[13px] text-body">{ROLE_LABEL[role]}</p>
         </div>
       </Card>
       <Card className="p-1.5"><RoleSwitcher /></Card>
-      <Link to={`/${routeBase(role)}/welcome`} className="flex min-h-12 items-center gap-3 rounded-card border border-border bg-surface px-4 text-[14.5px] hover:bg-canvas">
+      <Link to={`/${routeBase(role)}/welcome`} className="flex min-h-12 items-center gap-3 rounded-2xl border border-border/75 bg-surface px-4 text-[14.5px] transition-colors hover:bg-canvas">
         <Sparkles className="h-5 w-5 text-primary" aria-hidden /><span className="flex-1">Account setup<span className="block text-[12.5px] text-body">Manage alerts, payout details and account security</span></span><ChevronRight className="h-4 w-4 text-body" aria-hidden />
       </Link>
       {groups.map((g) => (
