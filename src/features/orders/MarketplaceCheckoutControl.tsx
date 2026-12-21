@@ -60,7 +60,7 @@ export function MarketplaceCheckoutControl({ orderId }: { orderId: string }) {
       {paymentCount > 1 && !allFunded && (
         <p className="text-[12.5px] text-body" aria-live="polite">{fundedCount} of {paymentCount} payee payments confirmed. Complete every outstanding payment before the order can be funded.</p>
       )}
-      {links.length > 1 && (
+      {links.length > 0 && paymentCount > 1 && (
         <div className="space-y-2" aria-label="Separate payee checkout links">
           {links.map((link) => (
             <div key={link.payeeRole} className="flex items-center justify-between gap-3 rounded-control border border-border p-3">
