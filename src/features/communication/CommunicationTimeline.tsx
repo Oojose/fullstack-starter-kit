@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/Card";
 import { InAppNotice } from "@/components/ui/InAppNotice";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { ErrorState } from "@/components/ui/ErrorState";
 import { conversationsRepository, messagesRepository } from "@/lib/repositories";
 import { pushToast } from "@/lib/toast-store";
 import { useRealtimeMessages } from "@/lib/realtime/hooks";
@@ -33,11 +34,11 @@ export function CommunicationTimeline(props: Props) {
   const [draft, setDraft] = useState("");
   const scopeKey = "conversationId" in props ? ["conversation", props.conversationId] : props.orderId ? ["order", props.orderId] : ["deal", props.dealId];
 
-  const { data: conversation, isLoading: loadingConv } = useQuery({
+  const { data: conversation, isLoading: loadingConv, isError: conversationError, refetch: refetchConversation } = useQuery({
     queryKey: ["conversation-for", ...scopeKey],
     queryFn: () => ("conversationId" in props ? conversationsRepository.getById(props.conversationId) : props.orderId ? conversationsRepository.getForOrder(props.orderId) : conversationsRepository.getForDeal(props.dealId!)),
   });
-  const { data: messages, isLoading: loadingMsgs } = useQuery({
+  const { data: messages, isLoading: loadingMsgs, isError: messagesError, refetch: refetchMessages } = useQuery({
     queryKey: ["messages", conversation?.id], queryFn: () => messagesRepository.list(conversation!.id),
     enabled: Boolean(conversation),
   });
@@ -62,7 +63,9 @@ export function CommunicationTimeline(props: Props) {
   });
 
   if (loadingConv || loadingMsgs) return <Skeleton className="h-40" />;
+  if (conversationError) return <ErrorState message="The conversation could not be loaded. Your messages have not been changed." onRetry={() => void refetchConversation()} />;
   if (!conversation) return null; // no conversation yet for this order — nothing to show
+  if (messagesError) return <ErrorState message="Messages could not be loaded. Try again before sending another update." onRetry={() => void refetchMessages()} />;
 
   return (
     <Card className="space-y-3">
