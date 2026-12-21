@@ -295,17 +295,21 @@ export function SourcingDetailPage() {
     mutationFn: (quoteId: string) => sourcingRepository.approveQuote(requestId!, quoteId),
     onSuccess: (result) => {
       refresh();
-      pushToast("success", result.allFunded
+      if (result.needsReview) pushToast("error", "EscrowPay held less than the approved payee amount. Procurement is blocked pending reconciliation.");
+      else pushToast("success", result.allFunded
         ? "EscrowPay confirmed every payee transaction. Your Sourcer can begin."
         : "Quote approved. Complete each EscrowPay checkout below to fund the request.");
     },
-    onError: (e: Error) => pushToast("error", e.message),
+    onError: (e: Error) => { refresh(); pushToast("error", e.message); },
   });
   const reconcilePayments = useMutation({
     mutationFn: () => sourcingRepository.reconcilePayments(requestId!),
     onSuccess: (result) => {
       refresh();
-      pushToast("success", result.allFunded
+      if (result.settlement?.settled) pushToast("success", "EscrowPay provider settlement is complete.");
+      else if (result.settlement?.pending) pushToast("success", "Provider status refreshed. Settlement is still processing.");
+      else if (result.needsReview) pushToast("error", "The provider-held amount needs manual reconciliation before procurement can continue.");
+      else pushToast("success", result.allFunded
         ? "Every sourcing payee transaction is funded."
         : "Payment status refreshed. Some payee transactions are still outstanding.");
     },
@@ -347,6 +351,13 @@ export function SourcingDetailPage() {
         {r.instructions && <p className="border-t border-border pt-2 text-body">{r.instructions}</p>}
       </Card>
 
+      {(isClient || isMySourcing) && ["SETTLEMENT_READY", "PROCUREMENT_FAILED", "RESOLVED"].includes(r.status) && payments.length > 0 && (
+        <Card className="space-y-3">
+          <div className="flex items-center justify-between gap-2"><h2>Provider settlement</h2><StatusBadge tone="warning">Awaiting confirmation</StatusBadge></div>
+          <p className="text-[13px] text-body">EscrowPay is processing the recorded release or refund instructions. TES updates the internal settlement ledger only after the provider confirms the final amounts.</p>
+          <Button variant="secondary" loading={reconcilePayments.isPending} onClick={() => reconcilePayments.mutate()}>Refresh settlement status</Button>
+        </Card>
+      )}
       {isClient && r.status === "PAYMENT_PENDING" && (
         <Card className="space-y-3">
           <div className="flex items-center justify-between gap-2"><h2>Complete EscrowPay payments</h2><StatusBadge tone="warning">Payment pending</StatusBadge></div>
