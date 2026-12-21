@@ -1,5 +1,6 @@
 name: security
 on:
+  workflow_dispatch:
   push: { branches: [main] }
   pull_request:
   schedule: [{ cron: "17 5 * * 1" }]     # weekly, to catch newly published advisories
