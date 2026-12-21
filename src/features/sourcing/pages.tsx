@@ -47,6 +47,8 @@ export function SourcingListPage() {
   const isSourcer = role === "sourcer";
   const waiting = (data?.requests ?? []).filter((r) => data!.offeredToMe.includes(r.id));
   const rest = (data?.requests ?? []).filter((r) => !data!.offeredToMe.includes(r.id));
+  const activeCount = (data?.requests ?? []).filter((r) => !["SETTLED", "CLOSED", "CANCELLED", "REJECTED", "EXPIRED", "REFUNDED"].includes(r.status)).length;
+  const completedCount = (data?.requests ?? []).filter((r) => ["SETTLED", "CLOSED"].includes(r.status)).length;
   const row = (r: (typeof rest)[number]) => (
     <li key={r.id}><Link to={`/${routeBase(role)}/sourcing/${r.id}`} className="block"><Card className="flex items-center justify-between gap-3 hover:bg-canvas">
       <div className="min-w-0"><p className="truncate text-[13.5px] font-medium">{r.productType} · {r.quantity}{r.unit ? ` ${r.unit}` : ""}</p><p className="text-[12.5px] text-body">{r.marketName ?? "Any market"} · budget {money(major(r.budgetMinor), r.currency)}{isSourcer ? ` · for ${r.clientName}` : ""}</p></div>
@@ -58,6 +60,11 @@ export function SourcingListPage() {
       <ScreenHeader eyebrow="SOURCING WORKSPACE" title={isSourcer ? "Sourcing requests" : "Sourcing"} description={isSourcer ? "Review matched requests, respond with clear quotes and record each purchase milestone." : "Ask a trusted Sourcer to find goods in a market. Your budget is held while you wait, and you approve the final price before funds move to escrow."}>
         {!isSourcer && (waiting.length > 0 || rest.length > 0) && <Link to={`/${routeBase(role)}/sourcing/new`} className="inline-flex min-h-11 items-center rounded-control bg-primary px-4 text-[13px] font-semibold text-primary-foreground transition-colors hover:bg-primary-hover">Request a Sourcer</Link>}
       </ScreenHeader>
+      <section aria-label="Sourcing overview" className="grid gap-3 sm:grid-cols-3">
+        <Card className="h-full"><p className="text-[10.5px] font-semibold uppercase tracking-wide text-body">{isSourcer ? "Offered to you" : "Awaiting a Sourcer"}</p><p className="mt-2 text-[26px] font-semibold tracking-tight text-ink tabular-nums">{waiting.length}</p><p className="mt-1 text-[12px] text-body">Requests needing a response</p></Card>
+        <Card className="h-full"><p className="text-[10.5px] font-semibold uppercase tracking-wide text-body">In progress</p><p className="mt-2 text-[26px] font-semibold tracking-tight text-ink tabular-nums">{activeCount}</p><p className="mt-1 text-[12px] text-body">Open sourcing work</p></Card>
+        <Card className="h-full"><p className="text-[10.5px] font-semibold uppercase tracking-wide text-body">Completed</p><p className="mt-2 text-[26px] font-semibold tracking-tight text-ink tabular-nums">{completedCount}</p><p className="mt-1 text-[12px] text-body">Closed sourcing requests</p></Card>
+      </section>
       {waiting.length > 0 && <section aria-label="Waiting for your reply" className="space-y-2"><h2>Waiting for your reply</h2><ul className="space-y-2">{waiting.map(row)}</ul></section>}
       {rest.length === 0 && waiting.length === 0
         ? <EmptyState icon={ShoppingBasket} title={isSourcer ? "No requests yet" : "No sourcing requests yet"} description={isSourcer ? "Requests matched to you appear here and in your inbox." : "Ask a Sourcer to find and buy something in a market for you."} actionLabel={isSourcer ? undefined : "Request a Sourcer"} onAction={isSourcer ? undefined : () => navigate(`/${routeBase(role)}/sourcing/new`)} />
