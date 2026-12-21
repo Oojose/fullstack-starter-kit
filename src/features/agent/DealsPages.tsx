@@ -24,7 +24,7 @@ const NEXT_LABEL: Record<DealStatus, string | null> = {
 };
 
 export function AgentDealsPage() {
-  const { data, isLoading } = useQuery({ queryKey: ["deals"], queryFn: () => dealsRepository.listForAgent() });
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["deals"], queryFn: () => dealsRepository.listForAgent() });
   useRealtimeDeals();
 
   return (
@@ -33,8 +33,9 @@ export function AgentDealsPage() {
         <Link to="/transporter/deals/new"><Button>+ New deal</Button></Link>
       </ScreenHeader>
       {isLoading && <SkeletonRows />}
-      {data && data.length === 0 && <EmptyState icon={Handshake} title="No deals yet" description="Deals you broker between a buyer and a seller will show up here." />}
-      {data && data.length > 0 && (
+      {isError && <ErrorState message="Your deals could not load." onRetry={() => void refetch()} />}
+      {!isLoading && !isError && data && data.length === 0 && <EmptyState icon={Handshake} title="No deals yet" description="Deals you broker between a buyer and a seller will show up here." />}
+      {!isLoading && !isError && data && data.length > 0 && (
         <div className="space-y-2">
           {data.map((d) => (
             <Link key={d.id} to={`/transporter/deals/${d.id}`}>
@@ -58,7 +59,7 @@ export function AgentDealsPage() {
 export function AgentDealDetailPage() {
   const { dealId } = useParams();
   const qc = useQueryClient();
-  const { data, isLoading } = useQuery({ queryKey: ["deal", dealId], queryFn: () => dealsRepository.get(dealId!) });
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["deal", dealId], queryFn: () => dealsRepository.get(dealId!) });
 
   const advance = useMutation({
     mutationFn: (next: DealStatus) => dealsRepository.advance(dealId!, next).then(() => dealsRepository.get(dealId!) as Promise<Deal>),
@@ -71,7 +72,7 @@ export function AgentDealDetailPage() {
   });
 
   if (isLoading) return <Skeleton className="h-56" />;
-  if (!data) return <ErrorState message="Deal not found." />;
+  if (isError || !data) return <ErrorState message="This deal could not be opened. It may have been removed or you may not have access." onRetry={() => void refetch()} />;
 
   const commission = data.estValue * (data.commissionPct / 100);
   const idx = STAGE_ORDER.indexOf(data.status);

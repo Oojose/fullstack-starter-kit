@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
+import { ErrorState } from "@/components/ui/ErrorState";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { ordersRepository, transportersRepository } from "@/lib/repositories";
 import { Link } from "@/lib/router-compat";
 import { transporterBadge } from "@/features/transporters/helpers";
@@ -45,9 +47,10 @@ function KnownTransporterChooser({ order, onDone }: { order: Order; onDone: () =
   return (
     <fieldset className="space-y-2">
       <legend className="text-[13px] font-medium">Someone I know</legend>
-      {list.isLoading && <p className="text-[13px] text-body" role="status">Loading your list…</p>}
-      {list.data && list.data.length === 0 && <p className="text-[13px] text-body">Your list is empty. <Link to="/seller/transporters" className="text-primary hover:underline">Add a transporter</Link> by name and phone number; they don't need to be on TES.</p>}
-      {list.data?.map((t) => {
+      {list.isLoading && <div className="space-y-2" role="status" aria-label="Loading saved transporters"><Skeleton className="h-12" /><Skeleton className="h-12" /></div>}
+      {list.isError && <ErrorState message="Your saved transporters could not load." onRetry={() => void list.refetch()} />}
+      {!list.isLoading && !list.isError && list.data && list.data.length === 0 && <p className="text-[13px] text-body">Your list is empty. <Link to="/seller/transporters" className="text-primary hover:underline">Add a transporter</Link> by name and phone number; they don't need to be on TES.</p>}
+      {!list.isError && list.data?.map((t) => {
         const b = transporterBadge(t);
         return (
           <label key={t.agentId} className="flex min-h-12 cursor-pointer items-start gap-3 rounded-control border border-border px-3 py-2 hover:bg-canvas">
@@ -56,7 +59,7 @@ function KnownTransporterChooser({ order, onDone }: { order: Order; onDone: () =
           </label>
         );
       })}
-      {list.data && list.data.length > 0 && <div className="flex flex-wrap items-center gap-2"><Button loading={assign.isPending} disabled={!pick} onClick={() => assign.mutate()}>Use {chosen ? chosen.name.split(" ")[0] : "this transporter"}</Button><Link to="/seller/transporters" className="text-[13px] text-primary hover:underline">Manage my list</Link></div>}
+      {!list.isError && list.data && list.data.length > 0 && <div className="flex flex-wrap items-center gap-2"><Button loading={assign.isPending} disabled={!pick} onClick={() => assign.mutate()}>Use {chosen ? chosen.name.split(" ")[0] : "this transporter"}</Button><Link to="/seller/transporters" className="text-[13px] text-primary hover:underline">Manage my list</Link></div>}
     </fieldset>
   );
 }

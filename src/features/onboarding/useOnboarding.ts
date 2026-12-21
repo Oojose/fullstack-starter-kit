@@ -38,7 +38,7 @@ export function useOnboardingProgress(): { progress: Progress; update: (change: 
  * What is really set up for this account, read from the same places the rest of the app uses. `null` until every lookup has finished.
  * A lookup that fails counts as "not set up" (the person can skip the question); it never counts as done.
  */
-export function useOnboardingFacts(enabled = true): { facts: Facts | null; refetch: () => void } {
+export function useOnboardingFacts(enabled = true): { facts: Facts | null; isError: boolean; refetch: () => void } {
   const { roles } = useRole();
   const results = useQueries({
     queries: [
@@ -58,7 +58,7 @@ export function useOnboardingFacts(enabled = true): { facts: Facts | null; refet
     payoutAccounts: (payouts.data ?? []).length,
     twoStepEnrolled: mfa.data?.enrolled === true,
   } : null;
-  return { facts, refetch: () => { for (const r of results) void r.refetch(); } };
+  return { facts, isError: results.some((r) => r.isError), refetch: () => { for (const r of results) void r.refetch(); } };
 }
 
 /**

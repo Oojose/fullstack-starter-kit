@@ -4,6 +4,8 @@ import { PackageSearch } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { ErrorState } from "@/components/ui/ErrorState";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 import { Button } from "@/components/ui/Button";
 import { ordersRepository } from "@/lib/repositories";
 import { money } from "@/lib/format";
@@ -27,7 +29,7 @@ function DeclineRow({ requestId, onDone }: { requestId: string; onDone: () => vo
         placeholder="Reason for declining (required)"
         className="min-w-[200px] flex-1 rounded-control border border-border px-2.5 py-1.5 text-[13px]"
       />
-      <Button variant="destructive" loading={decline.isPending} onClick={() => decline.mutate()}>Confirm decline</Button>
+      <Button variant="destructive" loading={decline.isPending} disabled={decline.isPending || reason.trim().length < 5} onClick={() => decline.mutate()}>Confirm decline</Button>
       <Button variant="ghost" onClick={onDone}>Cancel</Button>
     </div>
   );
@@ -38,7 +40,7 @@ export function SellerRequestsPage({ embedded = false }: { embedded?: boolean } 
   const [declining, setDeclining] = useState<string | null>(null);
   const [termsConfirmed, setTermsConfirmed] = useState<Record<string, boolean>>({});
   const qc = useQueryClient();
-  const { data, isLoading } = useQuery({ queryKey: ["requests"], queryFn: () => ordersRepository.listRequests() });
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["requests"], queryFn: () => ordersRepository.listRequests() });
   useRealtimeOrders();
 
   const accept = useMutation({
@@ -54,9 +56,10 @@ export function SellerRequestsPage({ embedded = false }: { embedded?: boolean } 
   return (
     <div className="space-y-5">
       {!embedded && <ScreenHeader eyebrow="SELLER WORKSPACE" title="Buyer requests" description="Review new orders, check the agreed details and accept or decline each request." />}
-      {isLoading && <p className="text-[13.5px] text-body">Loading…</p>}
-      {data && data.length === 0 && <EmptyState icon={PackageSearch} title="No open requests" description="New buyer requests will appear here." />}
-      {data && data.length > 0 && (
+      {isLoading && <SkeletonRows />}
+      {isError && <ErrorState message="Buyer requests could not load. No order has been accepted or declined." onRetry={() => void refetch()} />}
+      {!isLoading && !isError && data && data.length === 0 && <EmptyState icon={PackageSearch} title="No open requests" description="New buyer requests will appear here." />}
+      {!isLoading && !isError && data && data.length > 0 && (
         <div className="space-y-2">
           {data.map((r) => (
             <Card key={r.id} className="space-y-2 transition-[border-color,box-shadow] hover:border-primary/30 hover:shadow-subtle">
@@ -75,7 +78,7 @@ export function SellerRequestsPage({ embedded = false }: { embedded?: boolean } 
                   </label>
                   <div className="flex gap-2">
                     <Button variant="secondary" onClick={() => setDeclining(r.id)}>Decline</Button>
-                    <Button loading={accept.isPending} disabled={!termsConfirmed[r.id]} onClick={() => accept.mutate(r.id)}>Accept order and terms</Button>
+                    <Button loading={accept.isPending && accept.variables === r.id} disabled={!termsConfirmed[r.id] || accept.isPending} onClick={() => accept.mutate(r.id)}>Accept order and terms</Button>
                   </div>
                 </>
               )}

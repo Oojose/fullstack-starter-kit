@@ -59,7 +59,8 @@ export function SourcerProfilePage() {
   });
 
   if (profileQ.isLoading || !form || cats.isLoading || markets.isLoading) return <Skeleton className="h-64" />;
-  if (profileQ.isError) return <ErrorState message="Your profile couldn't load." onRetry={() => profileQ.refetch()} />;
+  if (profileQ.isError) return <ErrorState message="Your profile could not load." onRetry={() => void profileQ.refetch()} />;
+  if (cats.isError || markets.isError) return <ErrorState message="Market and category options could not load. Your saved profile has not changed." onRetry={() => { void cats.refetch(); void markets.refetch(); }} />;
   const p = profileQ.data;
   const catList = cats.data ?? [], mkts = markets.data ?? [];
   const errs = validateSourcerProfile(form, catList.map((c) => c.id), mkts.map((m) => m.id));
