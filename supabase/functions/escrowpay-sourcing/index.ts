@@ -297,17 +297,17 @@ async function refreshProviderPayment(db: Db, ep: Api, payment: Record<string, u
   return await updatePaymentFromTransaction(db, payment, tx);
 }
 
-async function applyTargets(db: Db, ep: Api, payments: Record<string, unknown>[], reason: string) {
+async function applyTargets(db: Db, ep: Api, payments: Record<string, unknown>[], reason: string): Promise<{ blocked: boolean }> {
+  const needsRelease = payments.some((p) => Number(record(p.provider_metadata).settlement_release_minor ?? 0) > 0);
+  const needsRefund = payments.some((p) => Number(record(p.provider_metadata).settlement_refund_minor ?? 0) > 0);
+  if ((needsRelease && Deno.env.get("ESCROWPAY_RELEASE_DESTINATION_VERIFIED") !== "true")
+      || (needsRefund && Deno.env.get("ESCROWPAY_REFUND_SANDBOX_VERIFIED") !== "true")) {
+    return { blocked: true };
+  }
   for (const payment of payments) {
     const metadata = record(payment.provider_metadata);
     const targetRelease = Number(metadata.settlement_release_minor ?? 0);
     const targetRefund = Number(metadata.settlement_refund_minor ?? 0);
-    if (targetRelease > 0 && Deno.env.get("ESCROWPAY_RELEASE_DESTINATION_VERIFIED") !== "true") {
-      throw new HttpError(503, "Sourcing releases remain disabled until the EscrowPay release destination passes sandbox verification.");
-    }
-    if (targetRefund > 0 && Deno.env.get("ESCROWPAY_REFUND_SANDBOX_VERIFIED") !== "true") {
-      throw new HttpError(503, "Sourcing refunds remain disabled until the EscrowPay refund sandbox passes verification.");
-    }
     if (!payment.provider_transaction_id) throw new HttpError(409, "A sourcing payee has no provider transaction to settle.");
     const beneficiaryPartyId = await resolvePayeeParty(db, payment);
     let tx = unwrapData(await ep.transaction(String(payment.provider_transaction_id)));
@@ -341,6 +341,7 @@ async function applyTargets(db: Db, ep: Api, payments: Record<string, unknown>[]
     }
     await updatePaymentFromTransaction(db, payment, tx);
   }
+  return { blocked: false };
 }
 
 async function syncSourcingSettlement(db: Db, requestId: string) {
@@ -553,9 +554,9 @@ async function reconcileRequest(db: Db, ep: Api, requestId: string) {
   const funding = await syncSourcingFunding(db, requestId);
   const { data: refreshedRows } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
   const hasSettlement = (refreshedRows ?? []).some((p) => Boolean(record(p.provider_metadata).settlement_type));
-  if (hasSettlement) await applyTargets(db, ep, refreshedRows ?? [], "Retrying the previously recorded sourcing settlement.");
+  const applied = hasSettlement ? await applyTargets(db, ep, refreshedRows ?? [], "Retrying the previously recorded sourcing settlement.") : { blocked: false };
   const settlement = await syncSourcingSettlement(db, requestId);
-  return { ...funding, settlement };
+  return { ...funding, settlement, blocked: applied.blocked };
 }
 
 async function confirmReceipt(db: Db, ep: Api, userId: string, requestId: string) {
@@ -589,9 +590,9 @@ async function confirmReceipt(db: Db, ep: Api, userId: string, requestId: string
     return { id: p.id, release, refund: Math.max(0, Number(p.amount_minor) - release) };
   });
   await setSettlementTargets(db, requestId, "receipt", targets, { settlement_saving_minor: a.savingMinor });
-  await applyTargets(db, ep, payments, "Sourcing receipt confirmed by the client.");
+  const applied = await applyTargets(db, ep, payments, "Sourcing receipt confirmed by the client.");
   const result = await syncSourcingSettlement(db, requestId);
-  return { ...result, savingMinor: a.savingMinor };
+  return { ...result, savingMinor: a.savingMinor, blocked: applied.blocked };
 }
 
 async function openDispute(db: Db, userId: string, requestId: string, reason: string) {
@@ -620,8 +621,8 @@ async function refundAll(db: Db, ep: Api, userId: string, requestId: string) {
   const existingType = payments.map((p) => String(record(p.provider_metadata).settlement_type ?? "")).find(Boolean);
   if (existingType && existingType !== "procurement_failed") throw new HttpError(409, "A different sourcing settlement decision is already recorded.");
   await setSettlementTargets(db, requestId, "procurement_failed", payments.map((p) => ({ id: p.id, release: 0, refund: Number(p.amount_minor) })));
-  await applyTargets(db, ep, payments, "Procurement failed; return all held sourcing funds to the client.");
-  return await syncSourcingSettlement(db, requestId);
+  const applied = await applyTargets(db, ep, payments, "Procurement failed; return all held sourcing funds to the client.");
+  return { ...(await syncSourcingSettlement(db, requestId)), blocked: applied.blocked };
 }
 
 async function resolveDispute(db: Db, ep: Api, req: Request, adminId: string, requestId: string, sourcerPercent: number, note: string) {
@@ -661,9 +662,9 @@ async function resolveDispute(db: Db, ep: Api, req: Request, adminId: string, re
       after_state: { sourcerPercent, note: note.trim(), sourcerRelease, deliveryRelease, providerSettlementPending: true },
     });
   }
-  await applyTargets(db, ep, payments, "TES admin sourcing dispute resolution: " + note.trim().slice(0, 500));
+  const applied = await applyTargets(db, ep, payments, "TES admin sourcing dispute resolution: " + note.trim().slice(0, 500));
   const result = await syncSourcingSettlement(db, requestId);
-  return { ok: true, ...result };
+  return { ok: true, ...result, blocked: applied.blocked };
 }
 
 async function processProviderEvent(db: Db, ep: Api, transactionId: string) {
@@ -673,10 +674,12 @@ async function processProviderEvent(db: Db, ep: Api, transactionId: string) {
   const funding = await syncSourcingFunding(db, String(payment.request_id));
   const { data: rows } = await db.from("sourcing_provider_payments").select("*").eq("request_id", payment.request_id);
   if ((rows ?? []).some((p) => Boolean(record(p.provider_metadata).settlement_type))) {
-    await applyTargets(db, ep, rows ?? [], "Retrying the previously recorded sourcing settlement after a provider event.");
+    const applied = await applyTargets(db, ep, rows ?? [], "Retrying the previously recorded sourcing settlement after a provider event.");
+    const settlement = await syncSourcingSettlement(db, String(payment.request_id));
+    return { found: true, funding, settlement, status: updated.provider_last_status, blocked: applied.blocked };
   }
   const settlement = await syncSourcingSettlement(db, String(payment.request_id));
-  return { found: true, funding, settlement, status: updated.provider_last_status };
+  return { found: true, funding, settlement, status: updated.provider_last_status, blocked: false };
 }
 
 Deno.serve(async (req) => {
