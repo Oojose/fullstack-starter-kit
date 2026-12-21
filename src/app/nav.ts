@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import {
-  LifeBuoy, Scale, BadgeCheck, Home, ShoppingCart, Store, Wallet, BarChart3, Inbox, Settings,
+  LifeBuoy, Scale, BadgeCheck, Home, ShoppingCart, Store, CreditCard, BarChart3, Inbox, Settings,
   Handshake, Package, ShoppingBasket, UserCog, Radio, Truck, UserRound,
 } from "lucide-react";
 import type { Role } from "@/types/domain";
@@ -27,7 +27,7 @@ const tail = (b: string): NavItem[] => [
 
 /**
  * Each role gets its own interface and primary actions. Redesign (30 Oct): one entry per job, no duplicates —
- *  Payments + Wallet + Financing -> Wallet (tabs); seller Requests + Orders + Shipments -> Orders (tabs);
+ *  Wallet + Financing -> Payments (provider transactions and receipts); seller Requests + Orders + Shipments -> Orders (tabs);
  *  transporter Buyers (same screen as Deals) and Notifications (same screen as Settings > Notifications) removed;
  *  Financing removed (it was an empty "not available yet" page). Old URLs redirect (see routes.tsx).
  */
@@ -37,7 +37,7 @@ export const NAV_BY_ROLE: Record<Role, NavItem[]> = {
     { label: "Orders", href: "/buyer/orders", icon: ShoppingCart, group: "work" },
     { label: "Find a seller", href: "/buyer/sellers", icon: Store, group: "work" },
     { label: "Sourcing", href: "/buyer/sourcing", icon: ShoppingBasket, group: "work" },
-    { label: "Account history", href: "/buyer/wallet", icon: Wallet, group: "money" },
+    { label: "Payments", href: "/buyer/payments", icon: CreditCard, group: "money" },
     { label: "Analytics", href: "/buyer/analytics", icon: BarChart3, group: "money" },
     { label: "Inbox", href: "/buyer/inbox", icon: Inbox, group: "talk" },
     ...trust("buyer"), ...tail("buyer"),
@@ -47,7 +47,7 @@ export const NAV_BY_ROLE: Record<Role, NavItem[]> = {
     { label: "Orders", href: "/seller/orders", icon: ShoppingCart, group: "work" },
     { label: "Sourcing", href: "/seller/sourcing", icon: ShoppingBasket, group: "work" },
     { label: "Transporters", href: "/seller/transporters", icon: Truck, group: "work" },
-    { label: "Account history", href: "/seller/wallet", icon: Wallet, group: "money" },
+    { label: "Payments", href: "/seller/payments", icon: CreditCard, group: "money" },
     { label: "Analytics", href: "/seller/analytics", icon: BarChart3, group: "money" },
     { label: "Inbox", href: "/seller/inbox", icon: Inbox, group: "talk" },
     ...trust("seller"), ...tail("seller"),
@@ -58,7 +58,7 @@ export const NAV_BY_ROLE: Record<Role, NavItem[]> = {
     { label: "Deals", href: "/transporter/deals", icon: Handshake, group: "work" },
     { label: "Find a seller", href: "/transporter/sellers", icon: Store, group: "work" },
     { label: "Sourcing", href: "/transporter/sourcing", icon: ShoppingBasket, group: "work" },
-    { label: "Account history", href: "/transporter/wallet", icon: Wallet, group: "money" },
+    { label: "Payments", href: "/transporter/payments", icon: CreditCard, group: "money" },
     { label: "Analytics", href: "/transporter/analytics", icon: BarChart3, group: "money" },
     { label: "Inbox", href: "/transporter/inbox", icon: Inbox, group: "talk" },
     ...trust("transporter"), ...tail("transporter"),
@@ -68,7 +68,7 @@ export const NAV_BY_ROLE: Record<Role, NavItem[]> = {
     { label: "Nearby requests", href: "/sourcer/nearby", icon: Radio, group: "work" },
     { label: "Transporters", href: "/sourcer/transporters", icon: Truck, group: "work" },
     { label: "Profile", href: "/sourcer/profile", icon: UserCog, group: "work" },
-    { label: "Account history", href: "/sourcer/wallet", icon: Wallet, group: "money" },
+    { label: "Payments", href: "/sourcer/payments", icon: CreditCard, group: "money" },
     { label: "Analytics", href: "/sourcer/analytics", icon: BarChart3, group: "money" },
     { label: "Inbox", href: "/sourcer/inbox", icon: Inbox, group: "talk" },
     ...trust("sourcer"), ...tail("sourcer"),
