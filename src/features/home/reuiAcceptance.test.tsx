@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 
 const mocks = vi.hoisted(() => ({
   role: "buyer" as string,
@@ -19,7 +20,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/router-compat", () => ({
-  Link: ({ to, children, ...props }: { to: string; children: React.ReactNode; [key: string]: unknown }) => <a href={to} {...props}>{children}</a>,
+  Link: ({ to, children, ...props }: { to: string; children: ReactNode; [key: string]: unknown }) => <a href={to} {...props}>{children}</a>,
   useNavigate: () => mocks.navigate,
   useParams: () => ({}),
   useSearchParams: () => [new URLSearchParams(), vi.fn()],
@@ -72,7 +73,7 @@ import { AgentHomePage } from "@/features/agent/HomePage";
 import { SourcingListPage } from "@/features/sourcing/pages";
 import { PaymentsHomePage } from "@/features/payments/pages";
 
-function renderPage(ui: React.ReactNode) {
+function renderPage(ui: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
 }
