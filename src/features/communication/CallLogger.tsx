@@ -60,7 +60,7 @@ export function CallLogger({ counterpartyId, counterpartyPhone, counterpartyTele
         <Button loading={joinCall.isPending} disabled={!inAppCallingReady} onClick={() => joinCall.mutate()}>Join call</Button>
         <Button variant="secondary" loading={endCall.isPending} onClick={() => endCall.mutate()}>End call</Button>
       </div>}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 border-t border-border/70 pt-3">
         <Button variant="secondary" disabled={provider.isLoading || !inAppCallingReady} loading={startCall.isPending} onClick={() => startCall.mutate("audio")}><Phone className="h-4 w-4" />Voice call in TES</Button>
         <Button variant="secondary" disabled={provider.isLoading || !inAppCallingReady} loading={startCall.isPending} onClick={() => startCall.mutate("video")}><Video className="h-4 w-4" />Video call in TES</Button>
         {counterpartyPhone && (
