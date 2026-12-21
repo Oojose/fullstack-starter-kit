@@ -312,6 +312,7 @@ export function SourcingDetailPage() {
   const clientMayProposeFirst = isClient && canQuote && r.bargainingMode === "client" && quotes.length === 0;
   const clientMayApprove = isClient && ["QUOTE_READY", "CLIENT_APPROVAL_REQUIRED"].includes(r.status) && latest && !latest.accepted;
   const schema = getCategorySchema(r.category, schemasQ.data ?? DEFAULT_CATEGORY_SCHEMAS);
+  const schemaReady = !schemasQ.isLoading && !schemasQ.isError && Boolean(schemasQ.data?.length);
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-5">
@@ -320,7 +321,9 @@ export function SourcingDetailPage() {
         <StatusBadge tone={toneFor(r.status)}>{SOURCING_LABEL[r.status]}</StatusBadge>
       </ScreenHeader>
 
-      {schemasQ.isError && <ErrorState message="Category-specific field labels could not load. The saved request details remain available; quote actions should wait until the schema can be checked." onRetry={() => void schemasQ.refetch()} />}
+      {schemasQ.isLoading && <p role="status" className="text-[12.5px] text-body">Checking the current category requirements…</p>}
+      {schemasQ.isError && <ErrorState message="Category-specific field labels could not load. The saved request details remain available; quote actions are paused until the schema can be checked." onRetry={() => void schemasQ.refetch()} />}
+      {!schemasQ.isLoading && !schemasQ.isError && !schemasQ.data?.length && <ErrorState message="No active category definitions are available. Quote actions are paused." onRetry={() => void schemasQ.refetch()} />}
       <Card className="space-y-2 text-[13.5px]">
         <div className="flex justify-between"><span className="text-body">Quantity</span><span>{r.quantity}{r.unit ? ` ${r.unit}` : ""}</span></div>
         <div className="flex justify-between"><span className="text-body">Market</span><span>{r.marketName ?? "Any"}{r.marketAutoResolved ? " (nearest to your location)" : ""}</span></div>
@@ -367,8 +370,8 @@ export function SourcingDetailPage() {
         </section>
       )}
 
-      {sourcerMayQuote && <QuoteForm requestId={r.id} label={latest ? "Send a revised quote" : "Send your quote"} />}
-      {(clientMayCounter || clientMayProposeFirst) && <QuoteForm requestId={r.id} label={quotes.length ? "Counter with your own price" : "Propose a price"} />}
+      {sourcerMayQuote && schemaReady && <QuoteForm requestId={r.id} label={latest ? "Send a revised quote" : "Send your quote"} />}
+      {(clientMayCounter || clientMayProposeFirst) && schemaReady && <QuoteForm requestId={r.id} label={quotes.length ? "Counter with your own price" : "Propose a price"} />}
       {isMySourcing && <SourcerSteps r={r} />}
       {isClient && r.status === "DELIVERED_PENDING_RECEIPT" && <ReceiptPanel requestId={r.id} savingMinor={r.savingMinor} currency={r.currency} />}
       {isMySourcing && r.status === "DELIVERED_PENDING_RECEIPT" && <p role="status" className="rounded-control bg-canvas px-3 py-2 text-[13px] text-body">Delivered — waiting for the client to confirm they received it. You're paid when they do.</p>}
