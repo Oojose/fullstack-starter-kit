@@ -97,6 +97,7 @@ async function updatePaymentFromTransaction(db: Db, payment: Record<string, unkn
     provider_released_minor: released,
     provider_refunded_minor: refunded,
     provider_settlement_status: isFullySettled ? "settled" : "pending",
+    settled_at: isFullySettled ? (payment.settled_at ?? new Date().toISOString()) : payment.settled_at ?? null,
     refund_status: isFullyRefunded ? "succeeded" : refunded > 0 ? "partial" : "not_requested",
     status: underfunded ? "funding_review" : isFullyRefunded ? "refunded" : isFullySettled ? "settled" : FUNDED.includes(status) ? "funded" : TERMINAL_FAILURE.includes(status) ? "failed" : "processing",
     provider_metadata: updateMeta,
