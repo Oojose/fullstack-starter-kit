@@ -45,7 +45,7 @@ export const sourcingRepository = {
       db.from("sourcing_quotes").select("*").eq("request_id", id).order("version"),
       db.from("sourcing_events").select("*").eq("request_id", id).order("created_at"),
       db.from("sourcing_offers").select("*").eq("request_id", id).eq("sourcer_id", auth.user?.id ?? "").maybeSingle(),
-      db.from("sourcing_provider_payments").select("id,payee_role,amount_minor,currency,status,provider_last_status,provider_checkout_url,provider_funded_minor,provider_released_minor,provider_refunded_minor").eq("request_id", id).order("created_at"),
+      db.rpc("get_sourcing_provider_payment_status", { p_request_id: id }),
     ]);
     // deno-lint-ignore no-explicit-any
     const quotes = (q ?? []).map((x: any): SourcingQuoteRec => ({ id: x.id, requestId: x.request_id, version: x.version, proposedBy: x.proposed_by, proposerRole: x.proposer_role, goodsCostMinor: Number(x.goods_cost_minor), sourcerFeeMinor: Number(x.sourcer_fee_minor), deliveryFeeMinor: Number(x.delivery_fee_minor), platformFeeMinor: Number(x.platform_fee_minor), totalMinor: Number(x.goods_cost_minor) + Number(x.sourcer_fee_minor) + Number(x.delivery_fee_minor) + Number(x.platform_fee_minor) + Number(x.charges_minor ?? 0), note: x.note ?? null, createdAt: x.created_at, accepted: false }));
