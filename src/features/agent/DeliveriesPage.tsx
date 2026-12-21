@@ -5,6 +5,7 @@ import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { ErrorState } from "@/components/ui/ErrorState";
 import { Link } from "@/lib/router-compat";
 import { deliveryRepository, ordersRepository } from "@/lib/repositories";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -15,9 +16,9 @@ import { money } from "@/lib/format";
  *  queue: jobs TES has matched to this transporter by city + vehicle + availability. */
 export function AgentDeliveriesPage() {
   const qc = useQueryClient();
-  const { data, isLoading } = useQuery({ queryKey: ["delivery-offers"], queryFn: () => deliveryRepository.listOffers() });
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["delivery-offers"], queryFn: () => deliveryRepository.listOffers() });
 
-  const { data: mine } = useQuery({ queryKey: ["orders", "agent"], queryFn: () => ordersRepository.listForAgent() });
+  const { data: mine, isLoading: mineLoading, isError: mineError, refetch: refetchMine } = useQuery({ queryKey: ["orders", "agent"], queryFn: () => ordersRepository.listForAgent() });
   const active = (mine ?? []).filter((o) => ["IN_FULFILLMENT", "SHIPPED", "DELIVERED_PENDING_REVIEW"].includes(o.status));
 
   const accept = useMutation({
@@ -47,11 +48,13 @@ export function AgentDeliveriesPage() {
           ))}
         </section>
       )}
-      {isLoading && <div className="space-y-2">{[0, 1].map((i) => <Skeleton key={i} className="h-20" />)}</div>}
-      {data && data.length === 0 && (
+      {(isLoading || mineLoading) && <div className="space-y-2" role="status" aria-label="Loading delivery work">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-24" />)}</div>}
+      {isError && <ErrorState message="New delivery offers could not load. Your existing assignments have not changed." onRetry={() => void refetch()} />}
+      {mineError && <ErrorState message="Your active deliveries could not load." onRetry={() => void refetchMine()} />}
+      {!isLoading && !isError && data && data.length === 0 && (
         <EmptyState icon={Package} title="No delivery offers right now" description="Jobs matching your vehicle type and service city will appear here. Make sure you're set to available in Settings." />
       )}
-      {data && data.length > 0 && (
+      {!isLoading && !isError && data && data.length > 0 && (
         <div className="space-y-2">
           {data.map((o) => (
             <Card key={o.orderId} className="space-y-3 transition-[border-color,box-shadow] hover:border-primary/30 hover:shadow-subtle">
@@ -60,7 +63,7 @@ export function AgentDeliveriesPage() {
                 {o.deliveryFee != null && <p className="font-medium text-success">{money(o.deliveryFee, "NGN")}</p>}
               </div>
               <p className="mb-1 text-[13px] text-body">{o.pickupCity ?? "Pickup city unknown"} → {o.deliveryCity ?? "Delivery city unknown"}</p>
-              {o.expiresAt && <p className="mb-1 text-[12.5px] text-warning">Respond by {new Date(o.expiresAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} — then it passes to the next transporter.</p>}
+              {o.expiresAt && <p className="mb-1 text-[12.5px] text-warning">Respond by {new Date(o.expiresAt).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} — then it passes to the next transporter.</p>}
               {o.distanceKm != null && (
                 <p className="mb-3 flex items-center gap-1 text-[12.5px] text-body">
                   <Clock className="h-3.5 w-3.5" />
@@ -68,8 +71,8 @@ export function AgentDeliveriesPage() {
                 </p>
               )}
               <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                <Button variant="secondary" loading={decline.isPending} onClick={() => decline.mutate(o.orderId)}>Decline</Button>
-                <Button loading={accept.isPending} onClick={() => accept.mutate(o.orderId)}>Accept delivery</Button>
+                <Button variant="secondary" loading={decline.isPending && decline.variables === o.orderId} disabled={(decline.isPending && decline.variables === o.orderId) || (accept.isPending && accept.variables === o.orderId)} onClick={() => decline.mutate(o.orderId)}>Decline</Button>
+                <Button loading={accept.isPending && accept.variables === o.orderId} disabled={(accept.isPending && accept.variables === o.orderId) || (decline.isPending && decline.variables === o.orderId)} onClick={() => accept.mutate(o.orderId)}>Accept delivery</Button>
               </div>
             </Card>
           ))}
