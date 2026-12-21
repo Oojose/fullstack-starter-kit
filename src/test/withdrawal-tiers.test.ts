@@ -75,18 +75,18 @@ describe("read-only withdrawal tier endpoint", () => {
   });
 });
 
-describe("the screen and the withdrawal share one calculation", () => {
-  it("keeps server-side tier calculations while removing customer withdrawal controls", () => {
+describe("withdrawal tier endpoint after wallet screen retirement", () => {
+  it("keeps the server-side tier calculation read-only and removes customer withdrawal controls", () => {
     const helper = readFileSync("supabase/functions/_shared/withdrawalLevel.ts", "utf8");
     expect(helper).toContain("export async function loadWithdrawalLevel");
     expect(readFileSync("supabase/functions/my-withdrawal-level/index.ts", "utf8")).toContain("loadWithdrawalLevel(");
     const retired = readFileSync("supabase/functions/request-withdrawal/index.ts", "utf8");
     expect(retired).toContain("LEGACY_WITHDRAWAL_RETIRED");
     expect(retired).not.toContain("loadWithdrawalLevel(");
-    const wallet = readFileSync("src/features/wallet/pages.tsx", "utf8");
-    expect(wallet).toContain("Previous NGN balance (read-only)");
-    expect(wallet).not.toContain("<WithdrawalLevelCard />");
-    expect(wallet).not.toContain("<WithdrawForm");
+    const payments = readFileSync("src/features/payments/pages.tsx", "utf8");
+    expect(payments).not.toContain("WithdrawalLevelCard");
+    expect(payments).not.toContain("WithdrawForm");
+    expect(readFileSync("src/app/routes.tsx", "utf8")).not.toContain("<WalletPage");
   });
   it("an unreadable fact means the strictest level", () => {
     const helper = readFileSync("supabase/functions/_shared/withdrawalLevel.ts", "utf8");
