@@ -32,14 +32,15 @@ function sectionsFor(role: Role): string[] {
   return base;
 }
 
-function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
+function Toggle({ on, onChange, label, disabled = false }: { on: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
   return (
     <button
       role="switch"
       aria-checked={on}
       aria-label={label}
       onClick={() => onChange(!on)}
-      className={clsx("relative h-6 w-11 shrink-0 rounded-full transition-colors duration-local", on ? "bg-primary" : "bg-border")}
+      disabled={disabled}
+      className={clsx("relative h-6 w-11 shrink-0 rounded-full transition-colors duration-local disabled:cursor-wait disabled:opacity-50", on ? "bg-primary" : "bg-border")}
     >
       <span className={clsx("absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-subtle transition-transform duration-local", on ? "translate-x-5" : "translate-x-0.5")} />
     </button>
@@ -172,7 +173,7 @@ function CapabilitiesSection() {
   const row = (c: "deal_broker" | "delivery", title: string, text: string) => (
     <div className="flex items-center justify-between gap-3 rounded-xl border border-border/75 bg-canvas/45 p-3.5">
       <div><p className="text-[13.5px] font-medium">{title}</p><p className="text-[12.5px] text-body">{text}</p></div>
-      <Toggle on={has(c)} onChange={() => flip(c)} label={title} />
+      <Toggle on={has(c)} onChange={() => flip(c)} label={title} disabled={save.isPending} />
     </div>
   );
   return (
@@ -210,7 +211,8 @@ function DeliverySection() {
         <p className="mb-1.5 text-[13px] font-medium">Vehicle</p>
         <div className="flex flex-wrap gap-2">
           {VEHICLE_OPTIONS.map((v) => (
-            <button key={v.id} type="button" onClick={() => update.mutate({ vehicleType: v.id })}
+            <button key={v.id} type="button" disabled={update.isPending}
+              onClick={() => update.mutate({ vehicleType: v.id })}
               className={clsx("rounded-control border px-3 py-1.5 text-[13px] font-medium", data.vehicleType === v.id ? "border-primary/40 bg-primary-subtle text-primary" : "border-border text-body hover:bg-canvas")}>
               {v.label}
             </button>
@@ -222,7 +224,7 @@ function DeliverySection() {
         <label className="mb-1 block text-[13px] font-medium" htmlFor="service-city">Service city</label>
         <div className="flex gap-2">
           <input id="service-city" value={city} onChange={(e) => setServiceCity(e.target.value)} placeholder="e.g. Lagos" className="flex-1 rounded-control border border-border px-3 py-2 text-[13.5px]" />
-          <Button variant="secondary" onClick={() => update.mutate({ serviceCity: city })} disabled={!city.trim()}>Save</Button>
+          <Button variant="secondary" loading={update.isPending} onClick={() => update.mutate({ serviceCity: city })} disabled={!city.trim() || update.isPending}>Save</Button>
         </div>
         <p className="mt-1 text-[12px] text-body">You're matched to jobs picking up from this city — set it to wherever you're actually based.</p>
       </div>
@@ -232,7 +234,7 @@ function DeliverySection() {
           <p className="text-[13.5px] font-medium">Available for deliveries</p>
           <p className="text-[12px] text-body">Turn this off when you're offline — you won't be offered new jobs.</p>
         </div>
-        <Toggle on={data.isAvailable} onChange={(v) => update.mutate({ isAvailable: v })} label="Available for deliveries" />
+        <Toggle on={data.isAvailable} onChange={(v) => update.mutate({ isAvailable: v })} label="Available for deliveries" disabled={update.isPending} />
       </div>
     </Card>
   );
