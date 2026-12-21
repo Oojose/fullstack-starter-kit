@@ -55,25 +55,34 @@ Deno.serve(async (req: Request) => {
         ? payment.provider_metadata as Record<string, unknown> : {};
       return typeof metadata.payee_role === "string" ? metadata.payee_role : "seller";
     };
-    const irreversibleSellerRelease = sellerPercent === 0 && payments.some((payment) =>
-      payeeRole(payment) !== "delivery_agent" && (
+    const deliveryCompleted = Boolean(order.delivered_at || order.receipt_confirmed_at);
+    const shouldRefundPayment = (payment: (typeof payments)[number]) => {
+      const role = payeeRole(payment);
+      return sellerPercent === 0
+        ? role !== "delivery_agent" || !deliveryCompleted
+        : role === "delivery_agent" && !deliveryCompleted;
+    };
+    const irreversibleReleaseConflict = payments.some((payment) =>
+      shouldRefundPayment(payment) && (
         payment.status === "settled" || payment.provider_settlement_status === "settled"
         || Number(payment.provider_released_amount ?? 0) > 0
         || ["released", "partially_released"].includes(String(payment.provider_last_status ?? "").toLowerCase())
       )
     );
-    const priorRefundConflict = sellerPercent === 100 && payments.some((payment) =>
-      payment.status === "refunded" || payment.refund_status === "succeeded"
-      || Number(payment.provider_refunded_amount ?? 0) > 0
-      || ["refunded", "partially_refunded"].includes(String(payment.provider_last_status ?? "").toLowerCase())
+    const priorRefundConflict = payments.some((payment) =>
+      !shouldRefundPayment(payment) && (
+        payment.status === "refunded" || payment.refund_status === "succeeded"
+        || Number(payment.provider_refunded_amount ?? 0) > 0
+        || ["refunded", "partially_refunded"].includes(String(payment.provider_last_status ?? "").toLowerCase())
+      )
     );
-    if (irreversibleSellerRelease || priorRefundConflict) {
+    if (irreversibleReleaseConflict || priorRefundConflict) {
       return json({ error: "A payee payment has already crossed an irreversible release or refund boundary. The dispute requires manual provider reconciliation; no additional funds operation was attempted." }, 409);
     }
 
     if (sellerPercent === 0) {
       for (const payment of payments) {
-        if (payeeRole(payment) === "delivery_agent" || payment.status === "refunded" || payment.refund_status === "succeeded") continue;
+        if (!shouldRefundPayment(payment) || payment.status === "refunded" || payment.refund_status === "succeeded") continue;
         const { data: existing } = await db.from("marketplace_refund_requests").select("id")
           .eq("order_id", orderId).eq("payment_id", payment.id).in("status", ["approved_for_provider_refund", "provider_pending", "refunded"])
           .limit(1).maybeSingle();
@@ -96,11 +105,7 @@ Deno.serve(async (req: Request) => {
     for (const payment of payments) {
       if (payment.status === "settled" || payment.status === "refunded" ||
           payment.provider_settlement_status === "settled" || payment.refund_status === "succeeded") continue;
-      const role = payeeRole(payment);
-      // A completed transporter delivery remains payable even when the buyer wins a goods-quality dispute.
-      const action = sellerPercent === 0
-        ? role === "delivery_agent" ? "admin_release" : "refund"
-        : "admin_release";
+      const action = shouldRefundPayment(payment) ? "refund" : "admin_release";
       const response = await fetch(url + "/functions/v1/escrowpay-marketplace", {
         method: "POST", headers: { Authorization: authorization, apikey: anon, "Content-Type": "application/json" },
         body: JSON.stringify({ action, orderId, paymentId: payment.id }),
