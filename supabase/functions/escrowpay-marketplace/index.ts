@@ -341,7 +341,7 @@ Deno.serve(async (req) => {
       }
       const { data: participant } = await db.from("marketplace_provider_participants").select("party_id,verification_status")
         .eq("user_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle();
-      if (!participant || participant.verification_status !== "verified") throw new HttpError(409, "Complete EscrowPay participant verification first.");
+      if (!participant || participant.verification_status !== "verified" || !participant.party_id) throw new HttpError(409, "Complete EscrowPay participant verification first.");
       const accountFingerprint = (await digest(account_number)).slice(0, 24);
       const created = await ep.request<Record<string, unknown>>("/payout-accounts", {
         method: "POST", idempotencyKey: await stableUuid(`payout:${userId}:${bank_code}:${accountFingerprint}`),
@@ -415,13 +415,13 @@ Deno.serve(async (req) => {
       const [{ data: participants }, { data: payouts }] = await Promise.all([
         db.from("marketplace_provider_participants").select("user_id,party_id,verification_status")
           .in("user_id", participantIds).eq("provider_name", "escrowpay").eq("provider_environment", "test"),
-        db.from("marketplace_provider_payout_accounts").select("user_id,payout_account_id,payout_eligible,verification_status,account_name_match")
+        db.from("marketplace_provider_payout_accounts").select("user_id,payout_account_id,provider_party_id,payout_eligible,verification_status,account_name_match")
           .in("user_id", userPayeeIds).eq("provider_name", "escrowpay").eq("provider_environment", "test").eq("is_default", true),
       ]);
       const participantByUser = new Map((participants ?? []).map((row) => [row.user_id, row]));
       const payoutByUser = new Map((payouts ?? []).map((row) => [row.user_id, row]));
       const buyer = participantByUser.get(userId);
-      if (!buyer || buyer.verification_status !== "verified") throw new HttpError(409, "The buyer must complete EscrowPay identity verification before checkout.");
+      if (!buyer || buyer.verification_status !== "verified" || !buyer.party_id) throw new HttpError(409, "The buyer must complete EscrowPay identity verification before checkout.");
 
       let platformPartyId: string | null = null;
       let platformPayoutId: string | null = null;
@@ -454,7 +454,7 @@ Deno.serve(async (req) => {
           const participant = planned.payeeId ? participantByUser.get(planned.payeeId) : null;
           const payout = planned.payeeId ? payoutByUser.get(planned.payeeId) : null;
           if (!participant || participant.verification_status !== "verified") throw new HttpError(409, `${planned.payeeRole.replace("_", " ")} must complete EscrowPay identity verification before checkout.`);
-          if (!payout || payout.verification_status !== "verified" || !payout.payout_eligible || payout.account_name_match !== true) {
+          if (!payout || payout.provider_party_id !== participant.party_id || payout.verification_status !== "verified" || !payout.payout_eligible || payout.account_name_match !== true) {
             throw new HttpError(409, `${planned.payeeRole.replace("_", " ")} must have a verified, eligible payout account with a provider-confirmed account-name match.`);
           }
           payeePartyId = participant.party_id; payoutAccountId = payout.payout_account_id;
@@ -514,12 +514,12 @@ Deno.serve(async (req) => {
           .eq("user_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle(),
         db.from("marketplace_provider_participants").select("party_id,verification_status")
           .eq("user_id", order.agent_id).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle(),
-        db.from("marketplace_provider_payout_accounts").select("payout_account_id,payout_eligible,verification_status,account_name_match")
+        db.from("marketplace_provider_payout_accounts").select("payout_account_id,provider_party_id,payout_eligible,verification_status,account_name_match")
           .eq("user_id", order.agent_id).eq("provider_name", "escrowpay").eq("provider_environment", "test").eq("is_default", true).maybeSingle(),
       ]);
-      if (!payer || payer.verification_status !== "verified") throw new HttpError(409, "Complete EscrowPay identity verification before paying the delivery fee.");
-      if (!transporter || transporter.verification_status !== "verified" || !transporterPayout ||
-          transporterPayout.verification_status !== "verified" || !transporterPayout.payout_eligible || transporterPayout.account_name_match !== true) {
+      if (!payer || payer.verification_status !== "verified" || !payer.party_id) throw new HttpError(409, "Complete EscrowPay identity verification before paying the delivery fee.");
+      if (!transporter || transporter.verification_status !== "verified" || !transporter.party_id || !transporterPayout ||
+          transporterPayout.provider_party_id !== transporter.party_id || transporterPayout.verification_status !== "verified" || !transporterPayout.payout_eligible || transporterPayout.account_name_match !== true) {
         throw new HttpError(409, "The assigned transporter must be on TES and have a verified EscrowPay payout destination before the delivery fee can be funded.");
       }
       const result = await createOrReuseCheckout({
