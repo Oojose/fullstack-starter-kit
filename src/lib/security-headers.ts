@@ -7,7 +7,7 @@ export const CSP = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com data:",
   "img-src 'self' data: blob: https://lsiijedcrbutnelurynw.supabase.co",
-  "connect-src 'self' https://lsiijedcrbutnelurynw.supabase.co wss://lsiijedcrbutnelurynw.supabase.co",
+  "connect-src 'self' https://lsiijedcrbutnelurynw.supabase.co wss://lsiijedcrbutnelurynw.supabase.co https://o4512639973785600.ingest.de.sentry.io",
   "worker-src 'self' blob:",
   "manifest-src 'self'",
   "media-src 'self' blob: data:",
