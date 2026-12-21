@@ -6,7 +6,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ordersRepository, paymentsRepository } from "@/lib/repositories";
 import { pushToast } from "@/lib/toast-store";
 import { money } from "@/lib/format";
-import { contractSettlementClause, isInspectionActive, feeShareStatus, feeShares } from "@/lib/contract";
+import { contractSettlementClause, isInspectionActive, feeShares } from "@/lib/contract";
 import { toMinor } from "@/lib/settlement";
 import type { Order } from "@/types/domain";
 
