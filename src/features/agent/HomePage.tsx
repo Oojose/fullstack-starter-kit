@@ -3,7 +3,6 @@ import { Link } from "@/lib/router-compat";
 import { Card } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { SkeletonCards } from "@/components/ui/Skeleton";
-import { ErrorState } from "@/components/ui/ErrorState";
 import { dealsRepository, deliveryRepository, ordersRepository } from "@/lib/repositories";
 import { money } from "@/lib/format";
 import { AttentionList, QuickActions, Stat, WorkspaceIntro } from "@/features/home/HomeParts";
