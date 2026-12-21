@@ -78,7 +78,6 @@ Deno.serve(async (req: Request) => {
     }
 
     const providerResults: Array<{ paymentId: string; action: string; status: number; result: unknown }> = [];
-    let pending = false;
     for (const payment of payments) {
       if (payment.status === "settled" || payment.status === "refunded" ||
           payment.provider_settlement_status === "settled" || payment.refund_status === "succeeded") continue;
@@ -93,7 +92,6 @@ Deno.serve(async (req: Request) => {
       });
       const result = await response.json().catch(() => ({}));
       providerResults.push({ paymentId: payment.id, action, status: response.status, result });
-      if (!response.ok) pending = true;
     }
 
     const { data: reconciledPayments } = await db.from("payments")
