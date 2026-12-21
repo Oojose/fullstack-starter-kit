@@ -587,7 +587,7 @@ Deno.serve(async (req) => {
       const fundedMinor = Number(tx.funded_minor ?? 0);
       const releasedMinor = Number(tx.released_minor ?? tx.released_amount_minor ?? 0);
       const refundedMinor = Number(tx.refunded_minor ?? tx.refunded_amount_minor ?? 0);
-      const alreadyReleased = releaseOperation && fundedMinor > 0 && releasedMinor >= fundedMinor - refundedMinor;
+      const alreadyReleased = releaseOperation && fundedMinor > 0 && releasedMinor > 0 && releasedMinor >= fundedMinor - refundedMinor;
       const alreadyRefunded = !releaseOperation && fundedMinor > 0 && releasedMinor === 0 && refundedMinor >= fundedMinor;
       const allowedStatuses = releaseOperation ? ["funded", "partially_released"] : ["funded", "partially_refunded"];
       if (!alreadyReleased && !alreadyRefunded && !allowedStatuses.includes(txStatus)) {
