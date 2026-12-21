@@ -5,7 +5,8 @@ const onboarding = readFixture("../features/onboarding/OnboardingPage.tsx");
 
 describe("onboarding provider and account-security copy", () => {
   it("attributes payout destination verification to the payment provider", () => {
-    expect(onboarding).toContain("The payment provider verifies the destination before a payout can be made.");
+    expect(onboarding).toContain("Payout setup is not enabled on this deployment yet.");
+    expect(onboarding).not.toContain("Add a bank account");
     expect(onboarding).not.toContain("TES checks it before your first withdrawal.");
   });
 

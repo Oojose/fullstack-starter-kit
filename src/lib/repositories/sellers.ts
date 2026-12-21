@@ -4,6 +4,12 @@ import type { Seller } from "@/types/domain";
 
 export interface PickupLocation { city: string; latitude: number | null; longitude: number | null }
 
+async function ensureSellerProfile() {
+  if (!supabase) throw notConfiguredError("Supabase");
+  const { error } = await supabase.rpc("ensure_seller_profile");
+  if (error) throw new RepositoryError(error.message, "business");
+}
+
 export const sellersRepository = {
   /** Where this seller's deliveries start. Drives distance, fee, ETA and which agents are offered jobs. */
   async getPickup(): Promise<PickupLocation | null> {
@@ -22,6 +28,8 @@ export const sellersRepository = {
     if (!supabase) throw notConfiguredError("Supabase");
     const { data: auth } = await supabase.auth.getUser();
     if (!auth.user) throw new RepositoryError("Sign in to change your pickup location.", "auth");
+    // Create the caller's own seller row on first explicit setup; the RPC checks their seller role.
+    await ensureSellerProfile();
     // RLS (seller_profiles_update_own) limits this to the caller's own row.
     const { error } = await supabase.from("seller_profiles").update({ pickup_city: loc.city.trim(), pickup_latitude: loc.latitude ?? null, pickup_longitude: loc.longitude ?? null }).eq("user_id", auth.user.id);
     if (error) throw new RepositoryError(error.message, "network");
@@ -40,6 +48,7 @@ export const sellersRepository = {
   async saveCatalog(input: { categories: string[]; offerings: string[] }): Promise<void> {
     if (input.categories.length === 0) throw new RepositoryError("Choose at least one category.", "validation");
     if (!supabase) throw notConfiguredError("Supabase");
+    await ensureSellerProfile();
     const { error } = await supabase.rpc("save_seller_catalog", { p_categories: input.categories, p_offerings: input.offerings });
     if (error) throw new RepositoryError(error.message, "business");
   },

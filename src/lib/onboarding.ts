@@ -10,7 +10,6 @@ export const STEP_ORDER: readonly StepId[] = ["roles", "alerts", "payout", "twos
 export const ALL_ROLES: readonly Role[] = ["buyer", "seller", "agent", "sourcer"];
 
 /** Roles that receive money, so a bank account matters to them. */
-const EARNS: ReadonlySet<Role> = new Set<Role>(["seller", "agent", "sourcer"]);
 
 export interface Facts {
   roles: Role[];
@@ -45,11 +44,11 @@ export const serializeProgress = (p: Progress) => JSON.stringify(p);
 export const progressKey = (userId: string) => `tes:onboarding:${userId}`;
 
 /** A question can be asked at all for this person (and whether it is useful depends on `facts`). */
-export function isRelevant(step: StepId, role: Role, facts: Facts): boolean {
+export function isRelevant(step: StepId, _role: Role, facts: Facts): boolean {
   switch (step) {
     case "roles": return ALL_ROLES.some((r) => !facts.roles.includes(r));
     case "alerts": return alertChoices(facts).length > 0;
-    case "payout": return EARNS.has(role);
+    case "payout": return false; // Bank payout setup is disabled until the provider payout workflow is approved.
     case "twostep": return true;
   }
 }
@@ -89,7 +88,7 @@ export function summaryRows(role: Role, facts: Facts, progress: Progress): Summa
     switch (s) {
       case "roles": rows.push({ step: s, label: "Ways you use TES", value: facts.roles.map((r) => ROLE_NAME[r]).join(", "), done: true }); break;
       case "alerts": rows.push({ step: s, label: "Alerts", value: done ? alertSummary(facts) : progress.answered.includes("alerts") ? "Waiting for you to finish connecting" : "Not set up", done }); break;
-      case "payout": rows.push({ step: s, label: "Bank account for payouts", value: done ? "Added (TES verifies it before you can withdraw)" : "Not added yet", done }); break;
+      case "payout": rows.push({ step: s, label: "Bank account for payouts", value: "Payout setup is not enabled in this deployment", done }); break;
       case "twostep": rows.push({ step: s, label: "Two-step sign-in", value: done ? "On" : "Not set up", done }); break;
     }
   }
