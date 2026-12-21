@@ -28,7 +28,7 @@ export function TransporterPayoutPanel({
     <Card className="space-y-2">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-body" aria-hidden="true" /><h3 className="text-[13.5px] font-medium">Transporter payment</h3></div>
-        <StatusBadge tone={released ? "success" : held ? "info" : "warning"}>{released ? "Released" : held ? "Held in EscrowPay" : "Awaiting funding"}</StatusBadge>
+        <StatusBadge tone={!isOnApp ? "warning" : released ? "success" : held ? "info" : "warning"}>{!isOnApp ? "Off-platform" : released ? "Released" : held ? "Held in EscrowPay" : "Awaiting funding"}</StatusBadge>
       </div>
       {query.isLoading ? (
         <p className="text-[12.5px] text-body">Checking provider payment status…</p>
