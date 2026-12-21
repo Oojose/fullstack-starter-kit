@@ -161,7 +161,7 @@ export function NewSourcingPage() {
         {!schemasQ.isLoading && !schemasQ.isError && !schemasQ.data?.length && <ErrorState message="No active category definitions are available yet. Please try again later." onRetry={() => void schemasQ.refetch()} />}
         <div className="grid gap-3 border-t border-border pt-3 sm:grid-cols-2">
           <div><label htmlFor="budget" className="mb-1 block text-[13px] font-medium">Most you'll spend ({CCY})</label><input id="budget" type="number" min={0} className={inputCls} value={budget} onChange={(e) => setBudget(e.target.value)} />{err("budget")}
-            {wallet.isLoading ? <p role="status" className="mt-0.5 text-[12px] text-body">Checking available funds…</p> : wallet.isError ? <p role="alert" className="mt-0.5 text-[12px] text-danger">Your available balance could not be checked. Retry before submitting.</p> : <p className="mt-0.5 text-[12px] text-body">Available in your wallet: <b>{money(major(available), CCY)}</b>. This amount is held while you wait and released if nothing is bought.</p>}</div>
+            {wallet.isLoading ? <p role="status" className="mt-0.5 text-[12px] text-body">Checking available funds…</p> : wallet.isError ? <p role="alert" className="mt-0.5 text-[12px] text-danger">Your available balance could not be checked. Retry before submitting.</p> : <p className="mt-0.5 text-[12px] text-body">Available TES balance: <b>{money(major(available), CCY)}</b>. This amount is held while you wait and released if nothing is bought.</p>}</div>
           <div><label htmlFor="by" className="mb-1 block text-[13px] font-medium">Needed by (optional)</label><input id="by" type="date" className={inputCls} value={requiredBy} onChange={(e) => setRequiredBy(e.target.value)} /></div>
           <div className="sm:col-span-2" role="radiogroup" aria-label="Who negotiates the price">
             <p className="mb-1 text-[13px] font-medium">Who negotiates the price?</p>
@@ -336,7 +336,7 @@ export function SourcingDetailPage() {
 
       {(isClient || isMySourcing) && r.quotedGoodsMinor > 0 && <MoneyBreakdown breakdown={sourcingBreakdown(r)} stage={sourcingStage(r.status)} currency={r.currency} />}
       {(isClient || isMySourcing) && <SourcingTransporterPanel requestId={r.id} />}
-      {isClient && r.reservedMinor > 0 && <p className="rounded-control bg-canvas px-3 py-2 text-[13px] text-body">{money(major(r.reservedMinor), r.currency)} of your wallet is held for this request. It isn't spent until you approve a quote, and it's released if nothing is bought.</p>}
+      {isClient && r.reservedMinor > 0 && <p className="rounded-control bg-canvas px-3 py-2 text-[13px] text-body">{money(major(r.reservedMinor), r.currency)} of your available TES balance is reserved for this request. It isn't spent until you approve a quote, and it's released if nothing is bought.</p>}
 
       {myOffer?.status === "offered" && r.status === "SOURCER_OFFERED" && (
         <Card className="space-y-3">
