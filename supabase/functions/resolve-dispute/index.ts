@@ -80,22 +80,22 @@ Deno.serve(async (req: Request) => {
       return json({ error: "A payee payment has already crossed an irreversible release or refund boundary. The dispute requires manual provider reconciliation; no additional funds operation was attempted." }, 409);
     }
 
-    if (sellerPercent === 0) {
-      for (const payment of payments) {
-        if (!shouldRefundPayment(payment) || payment.status === "refunded" || payment.refund_status === "succeeded") continue;
-        const { data: existing } = await db.from("marketplace_refund_requests").select("id")
-          .eq("order_id", orderId).eq("payment_id", payment.id).in("status", ["approved_for_provider_refund", "provider_pending", "refunded"])
-          .limit(1).maybeSingle();
-        if (!existing) {
-          const { error } = await db.from("marketplace_refund_requests").insert({
-            order_id: orderId, payment_id: payment.id, requested_by: order.buyer_id,
-            reason: note.trim().slice(0,2000), evidence: [], status: "approved_for_provider_refund",
-            reviewed_by: adminId, review_note: note.trim().slice(0,2000),
-            requested_at: new Date().toISOString(), updated_at: new Date().toISOString(),
-          });
-          if (error) return json({ error: "Could not record the approved refund decision for every payee payment" }, 409);
-        }
+    for (const payment of payments) {
+      if (!shouldRefundPayment(payment) || payment.status === "refunded" || payment.refund_status === "succeeded") continue;
+      const { data: existing } = await db.from("marketplace_refund_requests").select("id")
+        .eq("order_id", orderId).eq("payment_id", payment.id).in("status", ["approved_for_provider_refund", "provider_pending", "refunded"])
+        .limit(1).maybeSingle();
+      if (!existing) {
+        const { error } = await db.from("marketplace_refund_requests").insert({
+          order_id: orderId, payment_id: payment.id, requested_by: order.buyer_id,
+          reason: note.trim().slice(0,2000), evidence: [], status: "approved_for_provider_refund",
+          reviewed_by: adminId, review_note: note.trim().slice(0,2000),
+          requested_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+        });
+        if (error) return json({ error: "Could not record the approved refund decision for every payee payment" }, 409);
       }
+    }
+    if (sellerPercent === 0) {
       await db.from("orders").update({ marketplace_resolution_status: "approved_for_provider_refund" }).eq("id", orderId).eq("status", "DISPUTED");
     } else {
       await db.from("orders").update({ marketplace_resolution_status: "closed_no_refund" }).eq("id", orderId).eq("status", "DISPUTED");
