@@ -576,6 +576,21 @@ async function confirmReceipt(db: Db, ep: Api, userId: string, requestId: string
   return await syncSourcingSettlement(db, requestId);
 }
 
+async function openDispute(db: Db, userId: string, requestId: string, reason: string) {
+  const { data: request } = await db.from("sourcing_requests").select("*").eq("id", requestId).maybeSingle();
+  if (!request || request.client_id !== userId) throw new HttpError(403, "Only the client can open a sourcing dispute.");
+  if (request.status !== "DELIVERED_PENDING_RECEIPT") throw new HttpError(409, "This sourcing request is not awaiting receipt confirmation.");
+  if (!reason.trim()) throw new HttpError(400, "Tell us what went wrong.");
+  await transitionSourcing(db, request, "DISPUTED", userId, reason.trim());
+  if (request.sourcer_id) {
+    await db.from("notifications").insert({
+      user_id: request.sourcer_id, event_type: "dispute_opened", title: "Dispute opened",
+      body: String(request.product_type) + ": " + reason.trim().slice(0, 500) + ". Provider-held funds remain in escrow.",
+    });
+  }
+  return { ok: true, status: "DISPUTED" };
+}
+
 async function refundAll(db: Db, ep: Api, userId: string, requestId: string) {
   const { data: request } = await db.from("sourcing_requests").select("*").eq("id", requestId).maybeSingle();
   if (!request || request.sourcer_id !== userId || request.status !== "PROCUREMENT_FAILED") {
@@ -680,6 +695,10 @@ Deno.serve(async (req) => {
     if (action === "confirm_receipt") {
       if (typeof body.requestId !== "string") throw new HttpError(400, "requestId is required.");
       return jsonResponse(await confirmReceipt(db, ep, userId, body.requestId));
+    }
+    if (action === "open_dispute") {
+      if (typeof body.requestId !== "string" || typeof body.reason !== "string") throw new HttpError(400, "requestId and reason are required.");
+      return jsonResponse(await openDispute(db, userId, body.requestId, body.reason));
     }
     if (action === "refund_all") {
       if (typeof body.requestId !== "string") throw new HttpError(400, "requestId is required.");
