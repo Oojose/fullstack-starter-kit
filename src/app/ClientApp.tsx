@@ -1,3 +1,4 @@
+import "@/instrument.client";
 import { AppErrorBoundary } from "@/app/ErrorBoundary";
 import { AppRoutes } from "@/app/routes";
 import { RoleProvider } from "@/app/RoleContext";

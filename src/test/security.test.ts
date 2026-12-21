@@ -19,8 +19,8 @@ describe("security headers", () => {
     expect(CSP).not.toContain("lovable.dev");
   });
   it("the policy closes the dangerous doors", () => {
-    for (const d of ["object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-src 'none'", "script-src 'self' 'unsafe-inline'", "connect-src 'self' https://lsiijedcrbutnelurynw.supabase.co wss://lsiijedcrbutnelurynw.supabase.co", "upgrade-insecure-requests"]) expect(CSP).toContain(d);
-    expect(CSP).toContain("connect-src 'self' https://lsiijedcrbutnelurynw.supabase.co wss://lsiijedcrbutnelurynw.supabase.co");
+    for (const d of ["object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-src 'none'", "script-src 'self' 'unsafe-inline'", "connect-src 'self' https://lsiijedcrbutnelurynw.supabase.co wss://lsiijedcrbutnelurynw.supabase.co https://o4512639973785600.ingest.de.sentry.io", "upgrade-insecure-requests"]) expect(CSP).toContain(d);
+    expect(CSP).toContain("connect-src 'self' https://lsiijedcrbutnelurynw.supabase.co wss://lsiijedcrbutnelurynw.supabase.co https://o4512639973785600.ingest.de.sentry.io");
     expect(CSP.includes("script-src 'self' 'unsafe-inline'")).toBe(true);
     expect(/script-src[^;]*\*/.test(CSP.split(";").find((x) => x.includes("script-src"))!)).toBe(false);   // no wildcard script sources
   });
