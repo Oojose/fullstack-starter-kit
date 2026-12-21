@@ -4,8 +4,7 @@ import { useRealtimeInvalidate } from "./useRealtimeInvalidate";
 /** Priority realtime surfaces per §24: notifications, messages, order status, seller requests, deals. */
 export function useRealtimeOrders() {
   const { userId } = useRole();
-  useRealtimeInvalidate({ table: "orders", filter: userId ? `buyer_id=eq.${userId}` : undefined, queryKey: ["orders"] });
-  useRealtimeInvalidate({ table: "orders", filter: userId ? `buyer_id=eq.${userId}` : undefined, queryKey: ["buyer-home"] });
+  useRealtimeInvalidate({ table: "orders", filter: userId ? `buyer_id=eq.${userId}` : undefined, queryKey: ["orders"], additionalQueryKeys: [["buyer-home"]] });
   useRealtimeInvalidate({ table: "orders", filter: userId ? `seller_id=eq.${userId}` : undefined, queryKey: ["requests"] });
 }
 export function useRealtimeNotifications() {
