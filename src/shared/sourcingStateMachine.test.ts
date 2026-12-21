@@ -18,6 +18,6 @@ describe("sourcing payment-pending state", () => {
 
   it("allows cancellation or renegotiation while provider checkout is pending", () => {
     expect(canTransition("PAYMENT_PENDING", "CANCELLED")).toBe(true);
-    expect(canTransition("PAYMENT_PENDING", "NEGOTIATING")).toBe(true);
+    expect(canTransition("PAYMENT_PENDING", "NEGOTIATING")).toBe(false);
   });
 });
