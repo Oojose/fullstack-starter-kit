@@ -106,6 +106,7 @@ export function OrdersListPage({ embedded = false }: { embedded?: boolean } = {}
         <EmptyState icon={ShoppingCart} title="No orders match" description="Try a different search or filter." actionLabel="Clear filters" onAction={() => { setQuery(""); setBucket("all"); }} />
       )}
       {rows.length > 0 && (
+        <>
         <div className="space-y-2 md:hidden" aria-label="Orders">
           {rows.map((o) => {
             const step = nextStep(o, viewer);
@@ -149,6 +150,7 @@ export function OrdersListPage({ embedded = false }: { embedded?: boolean } = {}
           </table>
           {(hasNextPage || isFetchingNextPage) && <div ref={sentinelRef} className="py-3 text-center text-[12.5px] text-body" role="status">{isFetchingNextPage ? "Loading more…" : ""}</div>}
         </div>
+        </>
       )}
     </div>
   );
