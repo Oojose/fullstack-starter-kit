@@ -238,7 +238,7 @@ export function OrderDetailPage() {
   const { role, userId } = useRole();
   const qc = useQueryClient();
   const [disputing, setDisputing] = useState(false);
-  const { data, isLoading } = useQuery({ queryKey: ["order", orderId], queryFn: () => ordersRepository.get(orderId!) });
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["order", orderId], queryFn: () => ordersRepository.get(orderId!) });
   const hasTransporter = Boolean(data?.agentId || data?.selectedDeliveryAgentId);
   const payoutInfo = useQuery({ queryKey: ["order-payout", orderId], queryFn: () => transportersRepository.payoutInfo(orderId!), enabled: (role === "buyer" || role === "seller") && hasTransporter });
   const offAppTransporter = Boolean(payoutInfo.data?.canEnterPayout);   // generated account: they can't enter the buyer's code, so the seller records the delivery
@@ -255,7 +255,7 @@ export function OrderDetailPage() {
   });
 
   if (isLoading) return <Skeleton className="h-64" />;
-  if (!data) return <ErrorState message={`Order ${orderId} was not found. It may have been cancelled or the link is out of date.`} />;
+  if (isError || !data) return <ErrorState message="This order could not be opened. It may be unavailable or you may not have permission to view it." onRetry={() => void refetch()} />;
   if (!role) return null;
 
   const buyerCanAct = role === "buyer" && data.status === "DELIVERED_PENDING_REVIEW";
@@ -306,6 +306,7 @@ export function OrderDetailPage() {
 
       {role === "buyer" && data.status === "FUNDED" && data.deliverySelectionMode === "buyer_seller_agree" && data.selectedDeliveryAgentId && !data.deliveryAgentAgreedByBuyer && <AgreeAgentPanel order={data} />}
       {role === "seller" && data.status === "FUNDED" && !data.agentId && <ChooseAgentPanel order={data} />}
+      {isParty && hasTransporter && payoutInfo.isError && <ErrorState message="Transporter payment details could not be checked. No payout will be attempted." onRetry={() => void payoutInfo.refetch()} />}
       {isParty && hasTransporter && !["REJECTED", "CANCELLED", "REFUNDED"].includes(data.status) && <TransporterPayoutPanel orderId={data.id} />}
       {isParty && <FeeShareControl order={data} role={role as "buyer" | "seller"} />}
       {role === "buyer" && data.status === "SHIPPED" && !offAppTransporter && <HandoverCodeCard order={data} />}
