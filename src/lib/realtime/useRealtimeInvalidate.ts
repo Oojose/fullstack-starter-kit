@@ -9,17 +9,17 @@ import { supabase } from "@/lib/supabase";
  * problem the spec calls out, since TanStack Query dedupes refetches itself.
  * No-ops when Supabase isn't configured.
  */
-export function useRealtimeInvalidate(opts: { table: string; filter?: string; queryKey: unknown[] }) {
+export function useRealtimeInvalidate(opts: { table: string; filter?: string; queryKey: unknown[]; additionalQueryKeys?: unknown[][] }) {
   const qc = useQueryClient();
   useEffect(() => {
     if (!supabase) return;
     const channel = supabase
       .channel(`rt:${opts.table}:${opts.filter ?? "all"}`)
       .on("postgres_changes", { event: "*", schema: "public", table: opts.table, filter: opts.filter }, () => {
-        qc.invalidateQueries({ queryKey: opts.queryKey });
+        for (const queryKey of [opts.queryKey, ...(opts.additionalQueryKeys ?? [])]) qc.invalidateQueries({ queryKey });
       })
       .subscribe();
     return () => { supabase!.removeChannel(channel); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [opts.table, opts.filter, JSON.stringify(opts.queryKey)]);
+  }, [opts.table, opts.filter, JSON.stringify([opts.queryKey, opts.additionalQueryKeys])]);
 }
