@@ -3,16 +3,21 @@ import { Card } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ShieldCheck } from "lucide-react";
 import { paymentsRepository } from "@/lib/repositories";
+import { feeShares } from "@/lib/contract";
+import { deliveryFeeSharesFunded } from "@/shared/escrowpayMultiPayee";
+import type { FeePayer } from "@/types/domain";
 
 export function TransporterPayoutPanel({
-  orderId, role, userId, isOnApp, deliveryFee, feeSharePaidAt,
+  orderId, role, userId, isOnApp, deliveryFee, buyerId, sellerId, feePayer,
 }: {
   orderId: string;
   role: "buyer" | "seller" | "agent";
   userId: string;
   isOnApp: boolean;
   deliveryFee: number;
-  feeSharePaidAt?: string | null;
+  buyerId: string;
+  sellerId: string;
+  feePayer: FeePayer;
 }) {
   const query = useQuery({
     queryKey: ["payments", orderId],
@@ -20,19 +25,39 @@ export function TransporterPayoutPanel({
     enabled: deliveryFee > 0,
   });
   const rows = (query.data ?? []).filter((payment) => payment.payeeRole === "delivery_agent");
-  const mine = rows.filter((payment) => payment.payeeId === userId || payment.payerId === userId);
-  const providerStatuses = mine.map((payment) => String(payment.providerStatus ?? "").toLowerCase());
-  const held = providerStatuses.includes("funded") || Boolean(feeSharePaidAt);
-  const partiallyReleased = providerStatuses.includes("partially_released");
-  const released = mine.some((payment) => payment.status === "settled" || payment.providerSettlementStatus === "settled") || providerStatuses.includes("released");
-  const refunded = mine.some((payment) => payment.status === "refunded") || providerStatuses.includes("refunded");
-  const noFeeDue = !Number.isFinite(deliveryFee) || deliveryFee <= 0;
+  const feeMinor = Math.round(deliveryFee * 100);
+  const shares = feeShares(feeMinor, feePayer);
+  const expected = [
+    ...(shares.buyerMinor > 0 ? [{ payerId: buyerId, amountMinor: shares.buyerMinor }] : []),
+    ...(shares.sellerMinor > 0 ? [{ payerId: sellerId, amountMinor: shares.sellerMinor }] : []),
+  ];
+  const allSharesFunded = !shares.platformMinor && deliveryFeeSharesFunded({
+    feeMinor, payer: feePayer, buyerId, sellerId,
+    payments: rows.map((payment) => ({
+      payerId: payment.payerId ?? "", amount: payment.amount, payeeRole: payment.payeeRole,
+      providerLastStatus: payment.providerStatus, status: payment.status,
+    })),
+  });
+  const allSharesReleased = expected.length > 0 && expected.every((share) => rows.some((payment) =>
+    payment.payerId === share.payerId && Math.round(payment.amount * 100) === share.amountMinor
+      && (payment.status === "settled" || payment.providerSettlementStatus === "settled" || payment.providerStatus === "released")
+  ));
+  const refunded = rows.some((payment) => payment.status === "refunded" || payment.providerStatus === "refunded");
+  const partiallyReleased = rows.some((payment) => payment.providerStatus === "partially_released")
+    || (rows.some((payment) => payment.providerStatus === "released" || payment.status === "settled") && !allSharesReleased);
+  const anyFunded = rows.some((payment) => ["funded", "partially_released", "released", "settled"].includes(String(payment.providerStatus ?? "").toLowerCase()) || payment.status === "settled");
+  const partiallyFunded = anyFunded && !allSharesFunded;
+  const held = allSharesFunded && !allSharesReleased;
+  const noFeeDue = feeMinor === 0;
+  const platformAbsorbed = shares.platformMinor > 0;
 
   return (
     <Card className="space-y-2">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-body" aria-hidden="true" /><h3 className="text-[13.5px] font-medium">Transporter payment</h3></div>
-        <StatusBadge tone={noFeeDue || released ? "success" : refunded || !isOnApp ? "warning" : held || partiallyReleased ? "info" : "warning"}>{noFeeDue ? "No fee due" : !isOnApp ? "Off-platform" : refunded ? "Refunded" : released ? "Released" : partiallyReleased ? "Partially released" : held ? "Held in EscrowPay" : "Awaiting funding"}</StatusBadge>
+        <StatusBadge tone={noFeeDue || allSharesReleased ? "success" : !isOnApp || platformAbsorbed || refunded ? "warning" : held || partiallyReleased ? "info" : "warning"}>
+          {noFeeDue ? "No fee due" : !isOnApp ? "Off-platform" : platformAbsorbed ? "Unavailable" : refunded ? "Refunded" : allSharesReleased ? "Released" : partiallyReleased ? "Partially released" : held ? "Held in EscrowPay" : partiallyFunded ? "Partially funded" : "Awaiting funding"}
+        </StatusBadge>
       </div>
       {query.isLoading ? (
         <p className="text-[12.5px] text-body">Checking provider payment status…</p>
@@ -42,20 +67,22 @@ export function TransporterPayoutPanel({
         <p className="text-[12.5px] text-body">No delivery fee is due for this order. No transporter payment is required.</p>
       ) : !isOnApp ? (
         <p className="text-[12.5px] text-body">This transporter is not on TES. TES cannot verify or send a payment to an off-platform transporter. Do not make an off-platform transfer through TES.</p>
+      ) : platformAbsorbed ? (
+        <p className="text-[12.5px] text-body">Platform-funded delivery is not enabled. The buyer and seller must agree on a supported payer before shipping.</p>
       ) : refunded ? (
-        <p className="text-[12.5px] text-body">The provider reports this delivery-fee transaction as refunded. The order cannot proceed until the dispute or refund state is reconciled.</p>
-      ) : released ? (
-        <p className="text-[12.5px] text-body">EscrowPay confirms that the delivery-fee transaction has been released.</p>
+        <p className="text-[12.5px] text-body">EscrowPay reports a delivery-fee refund. Do not ship until the order's payment and dispute state is reconciled.</p>
+      ) : allSharesReleased ? (
+        <p className="text-[12.5px] text-body">EscrowPay confirms that every delivery-fee share has been released.</p>
       ) : partiallyReleased ? (
         <p className="text-[12.5px] text-body">Part of the delivery-fee transaction has been released; any remaining amount stays subject to the order's receipt and dispute rules.</p>
+      ) : held ? (
+        <p className="text-[12.5px] text-body">All agreed delivery-fee shares are provider-confirmed and held until the order is accepted or a dispute is resolved.</p>
+      ) : partiallyFunded ? (
+        <p className="text-[12.5px] text-body">One or more delivery-fee shares are funded. The remaining payer must complete their EscrowPay checkout before shipping.</p>
       ) : role === "agent" ? (
-        held
-          ? <p className="text-[12.5px] text-body">Your delivery-fee transaction is held by EscrowPay. Release is controlled by the order's receipt and dispute rules.</p>
-          : <p className="text-[12.5px] text-body">No funded delivery-fee transaction is recorded yet. The agreed payer must complete the in-app EscrowPay checkout before delivery can proceed.</p>
+        <p className="text-[12.5px] text-body">No funded delivery-fee transaction is recorded yet. The agreed payer must complete the in-app EscrowPay checkout before delivery can proceed.</p>
       ) : (
-        held
-          ? <p className="text-[12.5px] text-body">The agreed delivery-fee shares are provider-confirmed and held until the order is accepted or a dispute is resolved.</p>
-          : <p className="text-[12.5px] text-body">The delivery-fee transaction must be funded in-app before the goods can ship. No off-platform payout will be initiated.</p>
+        <p className="text-[12.5px] text-body">The agreed delivery-fee shares must be funded in-app before the goods can ship. No off-platform payout will be initiated.</p>
       )}
     </Card>
   );
