@@ -30,8 +30,7 @@ alter table public.wallet_reservations
   validate constraint wallet_reservations_reservation_source_check;
 
 create unique index if not exists wallet_reservations_one_per_sourcing_request_uidx
-  on public.wallet_reservations (sourcing_request_id)
-  where sourcing_request_id is not null;
+  on public.wallet_reservations (sourcing_request_id);
 
 create table if not exists public.sourcing_provider_payments (
   id uuid primary key default gen_random_uuid(),
@@ -140,7 +139,7 @@ declare
 begin
   if v_uid is null then raise exception 'Not authenticated.' using errcode = '42501'; end if;
   select * into v_r from public.sourcing_requests where id = p_request for update;
-  if not found or v_uid not in (v_r.client_id, v_r.sourcer_id) then
+  if not found or (v_uid <> v_r.client_id and v_uid is distinct from v_r.sourcer_id) then
     raise exception 'Request not found.' using errcode = '42501';
   end if;
   if v_r.status not in ('SOURCER_OFFERED', 'SOURCER_ACCEPTED', 'VERIFYING', 'NEGOTIATING', 'QUOTE_READY', 'CLIENT_APPROVAL_REQUIRED') then
