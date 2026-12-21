@@ -27,9 +27,13 @@ Deno.serve(async (req: Request) => {
     if (!order) return json({ error: "Order not found" }, 404);
     if (order.buyer_id !== userId) return json({ error: "Only the buyer can confirm receipt" }, 403);
     if (order.status !== "DELIVERED_PENDING_REVIEW") return json({ error: "This order is not awaiting receipt confirmation" }, 409);
-    const { data: payment } = await db.from("payments").select("id").eq("order_id", orderId)
-      .eq("provider_name", "escrowpay").eq("payment_model", "escrowpay_marketplace").maybeSingle();
-    if (!payment) return json({ error: "Legacy wallet/Paystack settlement is retired. This order requires manual support review." }, 409);
+    const { data: payments, error: paymentError } = await db.from("payments").select("id,status,provider_last_status,provider_settlement_status")
+      .eq("order_id", orderId).eq("provider_name", "escrowpay").eq("payment_model", "escrowpay_marketplace").order("created_at", { ascending: true });
+    if (paymentError || !payments?.length) return json({ error: "EscrowPay payee payments are not recorded. This order requires support review." }, 409);
+    const fundedStates = ["funded", "partially_released", "partially_refunded", "released", "settled"];
+    if (payments.some((payment) => !fundedStates.includes(String(payment.provider_last_status ?? "").toLowerCase()) && payment.status !== "settled")) {
+      return json({ error: "Every required payee payment must be provider-funded before receipt can be confirmed." }, 409);
+    }
     if (order.agent_id) {
       const { data: evidence } = await db.from("delivery_evidence").select("id").eq("order_id", orderId).maybeSingle();
       if (!evidence) return json({ error: "The transporter has not recorded handover evidence" }, 409);
@@ -68,16 +72,24 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    const response = await fetch(url + "/functions/v1/escrowpay-marketplace", {
-      method: "POST",
-      headers: { Authorization: authorization, apikey: anon, "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "release", orderId, early: true }),
-    });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      return json({ ok: true, receiptConfirmed: true, releasePending: true, code: result.code ?? "provider_release_pending", message: "Receipt is saved. EscrowPay release remains locked until its payout destination is sandbox-verified." }, 202);
+    const providerResults: unknown[] = [];
+    let releasePending = false;
+    let pendingCode = "provider_release_pending";
+    for (const payment of payments) {
+      if (payment.status === "settled" || payment.provider_settlement_status === "settled") continue;
+      const response = await fetch(url + "/functions/v1/escrowpay-marketplace", {
+        method: "POST",
+        headers: { Authorization: authorization, apikey: anon, "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "release", orderId, paymentId: payment.id, early: true }),
+      });
+      const result = await response.json().catch(() => ({}));
+      providerResults.push({ paymentId: payment.id, status: response.status, result });
+      if (!response.ok) { releasePending = true; pendingCode = result.code ?? pendingCode; }
     }
-    return json({ ok: true, receiptConfirmed: true, provider: result });
+    if (releasePending) {
+      return json({ ok: true, receiptConfirmed: true, releasePending: true, code: pendingCode, providerResults, message: "Receipt is saved. One or more payee releases remain pending provider confirmation; retry or reconcile before taking further action." }, 202);
+    }
+    return json({ ok: true, receiptConfirmed: true, providerResults });
   } catch {
     return json({ error: "Receipt confirmation could not be completed" }, 500);
   }
