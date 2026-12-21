@@ -437,13 +437,6 @@ async function setSettlementTargets(db: Db, requestId: string, type: string, tar
   }
 }
 
-async function runProviderTargets(db: Db, ep: Api, requestId: string, reason: string) {
-  const { data: payments } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
-  if (!payments?.length) throw new HttpError(409, "No EscrowPay payee transactions exist for this sourcing request.");
-  await applyTargets(db, ep, payments, reason);
-  return await syncSourcingSettlement(db, requestId);
-}
-
 async function createCheckout(db: Db, ep: Api, userId: string, requestId: string, quoteId: string) {
   const { data: request } = await db.from("sourcing_requests").select("*").eq("id", requestId).maybeSingle();
   if (!request || request.client_id !== userId) throw new HttpError(403, "Only the client can approve and fund this sourcing quote.");
@@ -668,8 +661,17 @@ Deno.serve(async (req) => {
     const body = await req.json();
     const action = String(body.action ?? "");
     const db = serviceClient();
-    const ep = createEscrowPayClient(apiKey());
-    if (!apiKey()) throw new HttpError(503, "EscrowPay test API credentials are not configured.");
+
+    if (action === "open_dispute") {
+      const userId = await getCallerId(req);
+      await enforceRateLimit(db, userId, "escrowpay_sourcing", 20, 60);
+      if (typeof body.requestId !== "string" || typeof body.reason !== "string") throw new HttpError(400, "requestId and reason are required.");
+      return jsonResponse(await openDispute(db, userId, body.requestId, body.reason));
+    }
+
+    const secret = apiKey();
+    if (!secret) throw new HttpError(503, "EscrowPay test API credentials are not configured.");
+    const ep = createEscrowPayClient(secret);
 
     if (action === "process_provider_event") {
       await requireServiceRole(req);
@@ -677,14 +679,18 @@ Deno.serve(async (req) => {
       return jsonResponse(await processProviderEvent(db, ep, body.transactionId));
     }
     if (action === "reconcile_request") {
-      const service = await requireServiceRole(req).then(() => true).catch(() => false);
-      const userId = service ? null : await getCallerId(req);
+      if (typeof body.requestId !== "string") throw new HttpError(400, "requestId is required.");
+      let service = false;
+      try { await requireServiceRole(req); service = true; } catch { service = false; }
       if (!service) {
+        const userId = await getCallerId(req);
+        await enforceRateLimit(db, userId, "escrowpay_sourcing_reconcile", 20, 60);
         const { data: request } = await db.from("sourcing_requests").select("client_id,sourcer_id,transporter_id").eq("id", body.requestId).maybeSingle();
-        if (!request || ![request.client_id, request.sourcer_id, request.transporter_id].includes(userId)) throw new HttpError(403, "Only sourcing participants can reconcile these payments.");
+        if (!request || ![request.client_id, request.sourcer_id, request.transporter_id].includes(userId)) {
+          throw new HttpError(403, "Only sourcing participants can reconcile these payments.");
+        }
       }
-      const result = await reconcileRequest(db, ep, String(body.requestId));
-      return jsonResponse(result);
+      return jsonResponse(await reconcileRequest(db, ep, body.requestId));
     }
 
     const userId = await getCallerId(req);
@@ -696,10 +702,6 @@ Deno.serve(async (req) => {
     if (action === "confirm_receipt") {
       if (typeof body.requestId !== "string") throw new HttpError(400, "requestId is required.");
       return jsonResponse(await confirmReceipt(db, ep, userId, body.requestId));
-    }
-    if (action === "open_dispute") {
-      if (typeof body.requestId !== "string" || typeof body.reason !== "string") throw new HttpError(400, "requestId and reason are required.");
-      return jsonResponse(await openDispute(db, userId, body.requestId, body.reason));
     }
     if (action === "refund_all") {
       if (typeof body.requestId !== "string") throw new HttpError(400, "requestId is required.");
