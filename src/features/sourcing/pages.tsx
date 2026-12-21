@@ -355,8 +355,8 @@ export function SourcingDetailPage() {
             <div className="space-y-2">
               {payments.map((payment) => {
                 const status = String(payment.providerStatus ?? "").toLowerCase();
-                const funded = ["funded", "partially_released", "released", "settled"].includes(status) || payment.status === "funded" || payment.status === "settled";
-                const failed = ["expired", "cancelled", "failed", "overpaid", "refunded", "partially_refunded"].includes(status) || payment.status === "failed" || payment.status === "refunded";
+                const funded = payment.fundedMinor >= payment.amountMinor && (["funded", "partially_released", "released", "settled"].includes(status) || payment.status === "funded" || payment.status === "settled");
+                const failed = ["expired", "cancelled", "failed", "overpaid", "refunded", "partially_refunded"].includes(status) || payment.status === "failed" || payment.status === "refunded" || payment.status === "funding_review";
                 const label = payment.payeeRole === "delivery_agent" ? "Transporter" : payment.payeeRole === "platform" ? "TES platform" : "Sourcer";
                 return (
                   <div key={payment.id} className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border p-3">
