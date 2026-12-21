@@ -6,7 +6,7 @@ import { validateCategoryAttributes, getCategorySchema } from "../_shared/catego
 import { transitionSourcing, startSourcerMatching } from "../_shared/sourcingEngine.ts";
 import { resolveRequestMarket } from "../_shared/sourcerMatching.ts";
 
-/** Buyer, seller or agent requests a Sourcer. Requires enough AVAILABLE funds (reserved money elsewhere doesn't count); reserves the budget. */
+/** Buyer, seller or agent requests a Sourcer. The budget is a ceiling; funds are collected only after quote approval through EscrowPay. */
 Deno.serve(idempotent("create-sourcing-request", async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   try {
@@ -24,9 +24,6 @@ Deno.serve(idempotent("create-sourcing-request", async (req) => {
     const budgetMinor = Math.round(Number(b.maxBudget ?? b.budget) * 100);
     if (!Number.isSafeInteger(budgetMinor) || budgetMinor <= 0) throw new HttpError(400, "Enter a budget so a Sourcer knows what you are prepared to spend.");
 
-    const { data: bal } = await db.from("wallet_balances").select("available_minor").eq("user_id", clientId).eq("currency", b.currency).maybeSingle();
-    if (Number(bal?.available_minor ?? 0) < budgetMinor) throw new HttpError(402, "You need enough available funds in your TES wallet to request a Sourcer. Top up first (money already reserved elsewhere doesn't count).");
-
     // §34: an explicit market wins; otherwise a geocoded location is matched to the nearest known market (within 30 km).
     const loc = b.location && Number.isFinite(b.location.lat) && Number.isFinite(b.location.lng) && Math.abs(b.location.lat) <= 90 && Math.abs(b.location.lng) <= 180 ? { lat: Number(b.location.lat), lng: Number(b.location.lng), text: String(b.location.text ?? "").slice(0, 200) } : null;
     let marketId: string | null = b.marketId ?? null, autoResolved = false;
@@ -41,18 +38,14 @@ Deno.serve(idempotent("create-sourcing-request", async (req) => {
       attributes: b.attributes ?? {}, custom_attributes: b.customAttributes ?? [], market_id: marketId, preferred_market_text: b.preferredMarket ?? null,
       country: b.country, state: b.state ?? null, lga: b.lga ?? null, city: b.city ?? null, budget_minor: Math.round(Number(b.budget ?? b.maxBudget) * 100), max_budget_minor: budgetMinor, currency: b.currency,
       required_by: b.requiredBy ?? null, delivery_destination: b.deliveryDestination ?? {}, verification_requirements: b.verificationRequirements ?? [], bargaining_mode: b.bargainingMode ?? "sourcer",
-      instructions: b.instructions ?? null, notes: b.notes ?? null, preferred_sourcer_id: b.preferredSourcerId ?? null, communication_preference: b.communicationPreference ?? "in_app", reserved_minor: budgetMinor,
+      instructions: b.instructions ?? null, notes: b.notes ?? null, preferred_sourcer_id: b.preferredSourcerId ?? null, communication_preference: b.communicationPreference ?? "in_app", reserved_minor: 0,
     }).select().single();
     if (error || !r) throw new HttpError(500, "Could not create the request.");
     await db.from("sourcing_items").insert({ request_id: r.id, description: b.description ?? b.productType, quantity: b.quantity, unit: b.unit ?? null, attributes: b.attributes ?? {} });
-    const { error: resErr } = await db.rpc("ledger_post_transfer", { p_from: `user_available:${clientId}`, p_to: `user_reserved:${clientId}`, p_amount: budgetMinor, p_currency: b.currency, p_type: "wallet_reservation", p_key: `reserve:${r.id}`, p_sourcing: r.id });
-    if (resErr) { await db.from("sourcing_requests").delete().eq("id", r.id); throw new HttpError(402, "Your available balance changed — top up and try again."); }
-    await db.from("wallet_reservations").insert({ user_id: clientId, amount_minor: budgetMinor, currency: b.currency, purpose: "sourcing_request", sourcing_request_id: r.id });
-
     await transitionSourcing(db, r, "SUBMITTED", clientId);
     await transitionSourcing(db, r, "MATCHING", null);
     const queued = await startSourcerMatching(db, r);
-    if (queued === 0) { await transitionSourcing(db, r, "REJECTED", null, "No eligible Sourcer serves this market and category yet."); await db.rpc("ledger_post_transfer", { p_from: `user_reserved:${clientId}`, p_to: `user_available:${clientId}`, p_amount: budgetMinor, p_currency: b.currency, p_type: "reservation_release", p_key: `release:${r.id}`, p_sourcing: r.id }); }
+    if (queued === 0) await transitionSourcing(db, r, "REJECTED", null, "No eligible Sourcer serves this market and category yet.");
     else await transitionSourcing(db, r, "SOURCER_OFFERED", null);
     return jsonResponse({ ok: true, requestId: r.id, status: r.status, sourcersMatched: queued });
   } catch (e) { return errorResponse(e); }
