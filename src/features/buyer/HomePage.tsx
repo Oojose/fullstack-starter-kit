@@ -15,17 +15,16 @@ import { useRealtimeOrders } from "@/lib/realtime/hooks";
 export function BuyerHomePage() {
   const navigate = useNavigate();
   useRealtimeOrders();
-  const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ["buyer-home"],
-    queryFn: async () => ({ orders: await ordersRepository.listForBuyer(), inbox: await notificationsRepository.list() }),
-  });
+  const ordersQuery = useQuery({ queryKey: ["buyer-home", "orders"], queryFn: () => ordersRepository.listForBuyer() });
+  const inboxQuery = useQuery({ queryKey: ["notifications"], queryFn: () => notificationsRepository.list() });
 
-  if (isLoading) return <SkeletonCards />;
-  if (isError || !data) return <ErrorState message="Home couldn't load. Your orders and inbox are unaffected." onRetry={() => refetch()} />;
+  if (ordersQuery.isLoading) return <SkeletonCards />;
+  if (ordersQuery.isError || !ordersQuery.data) return <ErrorState message="Your orders couldn't load. Your order records have not been changed." onRetry={() => void ordersQuery.refetch()} />;
 
-  const open = data.orders.filter(isOpen);
+  const orders = ordersQuery.data;
+  const open = orders.filter(isOpen);
   const mine = open.filter((o) => needsMyAction(o, "buyer"));
-  const unread = data.inbox.filter((n) => !n.readAt).length;
+  const unread = inboxQuery.isError ? 0 : (inboxQuery.data ?? []).filter((n) => !n.readAt).length;
   const currencies = new Set(open.map((o) => o.currency));
   const ccy = open[0]?.currency ?? "NGN";
 
@@ -38,10 +37,10 @@ export function BuyerHomePage() {
       <section aria-label="At a glance" className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
         <Stat label="Open orders" value={open.length} help="Not yet completed or closed" />
         <Stat label="Value of open orders" value={currencies.size > 1 ? "Mixed currencies" : money(open.reduce((t, o) => t + o.total, 0), ccy)} help="What you have committed on open orders" />
-        <Stat label="Waiting on you" value={mine.length} tone={mine.length > 0 ? "warning" : undefined} help={unread > 0 ? `${unread} unread in your inbox` : "Your inbox is clear"} />
+        <Stat label="Waiting on you" value={mine.length} tone={mine.length > 0 ? "warning" : undefined} help={inboxQuery.isError ? "Inbox count unavailable. Retry from the notification notice." : unread > 0 ? `${unread} unread in your inbox` : "Your inbox is clear"} />
       </section>
       {unread > 0 && <p className="text-[13px]"><Link to="/buyer/inbox" className="font-medium text-primary hover:underline">Open your inbox ({unread} unread) →</Link></p>}
-      {data.orders.length === 0 && <EmptyState icon={ShoppingCart} title="No orders yet" description="Tell TES what you need and sellers near you will respond." actionLabel="New order" onAction={() => navigate("/buyer/orders/new")} />}
+      {orders.length === 0 && <EmptyState icon={ShoppingCart} title="No orders yet" description="Tell TES what you need and sellers near you will respond." actionLabel="New order" onAction={() => navigate("/buyer/orders/new")} />}
     </div>
   );
 }
