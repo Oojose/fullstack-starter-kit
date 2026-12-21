@@ -153,7 +153,7 @@ Deno.serve(async (req: Request) => {
         provider_refunded_at: fullyRefunded ? (tx.refunded_at ?? new Date().toISOString()) : null,
         provider_settlement_status: hold ? "pending" : fullyReleased ? "settled" : "pending",
         refund_status: fullyRefunded ? "succeeded" : refunded > 0 ? "processing" : "not_requested",
-        provider_metadata: { ...(payment.provider_metadata && typeof payment.provider_metadata === "object" ? payment.provider_metadata : {}), last_reconciled_at: new Date().toISOString(), compliance_hold: hold, held_minor: held },
+        provider_metadata: { ...(payment.provider_metadata && typeof payment.provider_metadata === "object" ? payment.provider_metadata as Record<string, unknown> : {}), last_reconciled_at: new Date().toISOString(), compliance_hold: hold, held_minor: held },
         ...(fullyReleased ? { status: "settled", settled_at: new Date().toISOString() } : fullyRefunded ? { status: "refunded" } : funded > 0 ? { status: "processing" } : {}),
       }).eq("id", payment.id);
       const { data: pendingOperations } = await db.from("marketplace_provider_operations")
