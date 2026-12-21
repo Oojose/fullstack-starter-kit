@@ -1,6 +1,7 @@
 import { getCallerId, HttpError, serviceClient } from "../_shared/client.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
 import { requireMfa } from "../_shared/mfaGuard.ts";
+import { aggregateProviderOrderState } from "../_shared/escrowpayMultiPayee.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -44,35 +45,85 @@ Deno.serve(async (req: Request) => {
     const { data: order } = await db.from("orders").select("*").eq("id", orderId).maybeSingle();
     if (!order) return json({ error: "Order not found" }, 404);
     if (order.status !== "DISPUTED") return json({ error: "There is no open dispute for this order" }, 409);
-    const { data: payment } = await db.from("payments").select("id,payment_model,provider_name").eq("order_id", orderId).maybeSingle();
-    if (payment?.payment_model === "paystack_marketplace_split" || payment?.provider_name === "paystack") {
-      return json({ error: "Paystack is retired. Historical Paystack disputes require manual provider reconciliation and cannot be settled through TES ledger." }, 409);
-    }
-    if (payment?.payment_model !== "escrowpay_marketplace" || payment?.provider_name !== "escrowpay") {
-      return json({ error: "Legacy internal-wallet dispute settlement is retired. This case requires manual support and ledger review." }, 409);
-    }
+    const { data: payments, error: paymentsError } = await db.from("payments")
+      .select("id,payment_model,provider_name,provider_metadata,status,provider_last_status,provider_settlement_status,refund_status")
+      .eq("order_id", orderId).eq("provider_name", "escrowpay").eq("payment_model", "escrowpay_marketplace")
+      .order("created_at", { ascending: true });
+    if (paymentsError || !payments?.length) return json({ error: "EscrowPay payee payments are not recorded. This case requires manual support review." }, 409);
+    const payeeRole = (payment: (typeof payments)[number]) => {
+      const metadata = payment.provider_metadata && typeof payment.provider_metadata === "object"
+        ? payment.provider_metadata as Record<string, unknown> : {};
+      return typeof metadata.payee_role === "string" ? metadata.payee_role : "seller";
+    };
+
     if (sellerPercent === 0) {
-      const { data: existing } = await db.from("marketplace_refund_requests").select("id").eq("order_id", orderId).eq("payment_id", payment.id).eq("status", "approved_for_provider_refund").limit(1).maybeSingle();
-      if (!existing) {
-        const { error } = await db.from("marketplace_refund_requests").insert({
-          order_id: orderId, payment_id: payment.id, requested_by: order.buyer_id, reason: note.trim().slice(0,2000),
-          evidence: [], status: "approved_for_provider_refund", reviewed_by: adminId, review_note: note.trim().slice(0,2000),
-          requested_at: new Date().toISOString(), updated_at: new Date().toISOString(),
-        });
-        if (error) return json({ error: "Could not record the approved refund decision" }, 409);
+      for (const payment of payments) {
+        if (payeeRole(payment) === "delivery_agent") continue;
+        const { data: existing } = await db.from("marketplace_refund_requests").select("id")
+          .eq("order_id", orderId).eq("payment_id", payment.id).eq("status", "approved_for_provider_refund")
+          .limit(1).maybeSingle();
+        if (!existing) {
+          const { error } = await db.from("marketplace_refund_requests").insert({
+            order_id: orderId, payment_id: payment.id, requested_by: order.buyer_id,
+            reason: note.trim().slice(0,2000), evidence: [], status: "approved_for_provider_refund",
+            reviewed_by: adminId, review_note: note.trim().slice(0,2000),
+            requested_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+          });
+          if (error) return json({ error: "Could not record the approved refund decision for every payee payment" }, 409);
+        }
       }
       await db.from("orders").update({ marketplace_resolution_status: "approved_for_provider_refund" }).eq("id", orderId).eq("status", "DISPUTED");
     } else {
       await db.from("orders").update({ marketplace_resolution_status: "closed_no_refund" }).eq("id", orderId).eq("status", "DISPUTED");
     }
-    const response = await fetch(url + "/functions/v1/escrowpay-marketplace", {
-      method: "POST", headers: { Authorization: authorization, apikey: anon, "Content-Type": "application/json" },
-      body: JSON.stringify({ action: sellerPercent === 0 ? "refund" : "admin_release", orderId }),
+
+    const providerResults: Array<{ paymentId: string; action: string; status: number; result: unknown }> = [];
+    let pending = false;
+    for (const payment of payments) {
+      if (payment.status === "settled" || payment.status === "refunded" ||
+          payment.provider_settlement_status === "settled" || payment.refund_status === "succeeded") continue;
+      const role = payeeRole(payment);
+      // A completed transporter delivery remains payable even when the buyer wins a goods-quality dispute.
+      const action = sellerPercent === 0
+        ? role === "delivery_agent" ? "admin_release" : "refund"
+        : "admin_release";
+      const response = await fetch(url + "/functions/v1/escrowpay-marketplace", {
+        method: "POST", headers: { Authorization: authorization, apikey: anon, "Content-Type": "application/json" },
+        body: JSON.stringify({ action, orderId, paymentId: payment.id }),
+      });
+      const result = await response.json().catch(() => ({}));
+      providerResults.push({ paymentId: payment.id, action, status: response.status, result });
+      if (!response.ok) pending = true;
+    }
+
+    const { data: reconciledPayments } = await db.from("payments")
+      .select("status,provider_last_status,provider_settlement_status,refund_status")
+      .eq("order_id", orderId).eq("provider_name", "escrowpay").eq("payment_model", "escrowpay_marketplace");
+    const providerState = aggregateProviderOrderState((reconciledPayments ?? []).map((payment) => ({
+      status: payment.status, providerLastStatus: payment.provider_last_status,
+      providerSettlementStatus: payment.provider_settlement_status, refundStatus: payment.refund_status,
+    })));
+    const terminal = providerState === "settled" || providerState === "refunded" || providerState === "mixed_terminal";
+    if (terminal) {
+      const finalStatus = sellerPercent === 0 ? "REFUNDED" : "SETTLED";
+      await db.from("orders").update({
+        status: finalStatus,
+        ...(sellerPercent === 0 ? { marketplace_resolution_status: "provider_refunded" } : { marketplace_resolution_status: "closed_no_refund" }),
+        ...(sellerPercent === 100 ? { settled_at: new Date().toISOString(), settlement_reason: "dispute_resolved" } : {}),
+      }).eq("id", orderId).eq("status", "DISPUTED");
+    }
+
+    await db.from("audit_log").insert({
+      actor_user_id: adminId, action: "ESCROWPAY_DISPUTE_RESOLUTION_REQUESTED",
+      entity_type: "order", entity_id: orderId,
+      after_state: { sellerPercent, note: note.trim().slice(0,2000), providerState, providerResults },
     });
-    const result = await response.json().catch(() => ({}));
-    await db.from("audit_log").insert({ actor_user_id: adminId, action: "ESCROWPAY_DISPUTE_RESOLUTION_REQUESTED", entity_type: "order", entity_id: orderId, after_state: { sellerPercent, note: note.trim().slice(0,2000), provider_response: { status: response.status, code: result.code ?? null } } });
-    if (!response.ok) return json({ ok: false, decisionRecorded: true, providerOperationPending: true, code: result.code ?? "provider_operation_pending", error: result.error ?? "Provider operation is not yet verified or confirmed" }, 202);
-    return json({ ok: true, finalStatus: sellerPercent === 0 ? "REFUNDED" : "SETTLED", provider: result });
+    if (pending || !terminal) return json({
+      ok: false, decisionRecorded: true, providerOperationPending: true,
+      code: "provider_operation_pending", providerState, providerResults,
+      error: "One or more payee operations remain pending provider confirmation. Reconcile before taking further action.",
+    }, 202);
+    return json({ ok: true, finalStatus: sellerPercent === 0 ? "REFUNDED" : "SETTLED", providerState, providerResults });
   } catch (error) {
     if (error instanceof HttpError) {
       return json({ error: error.message, code: error.code }, error.status);
