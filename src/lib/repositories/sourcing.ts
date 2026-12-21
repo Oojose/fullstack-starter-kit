@@ -7,7 +7,15 @@ import type { SeenBy } from "@/lib/seenBy";
 import { evidenceFileProblem, kindForMime, type EvidenceItem, type EvidenceKind, type VerificationOutcome, type ClientAck } from "@/lib/collaboration";
 
 export type { SourcingRequestRec, SourcingQuoteRec, SourcingEventRec, SourcingOfferRec, CreateSourcingInput, SourcingVerificationRec, SourcingMessageRec, ExternalSellerRec, EvidenceItem };
-export interface SourcingDetail { request: SourcingRequestRec; quotes: SourcingQuoteRec[]; events: SourcingEventRec[]; myOffer: SourcingOfferRec | null; verifications: SourcingVerificationRec[] }
+export interface SourcingProviderPaymentRec {
+  id: string; payeeRole: "sourcer" | "delivery_agent" | "platform"; amountMinor: number; currency: string;
+  status: string; providerStatus: string | null; checkoutUrl: string | null;
+  fundedMinor: number; releasedMinor: number; refundedMinor: number;
+}
+export interface SourcingDetail {
+  request: SourcingRequestRec; quotes: SourcingQuoteRec[]; events: SourcingEventRec[];
+  myOffer: SourcingOfferRec | null; verifications: SourcingVerificationRec[]; payments: SourcingProviderPaymentRec[];
+}
 
 function client() { if (!supabase) throw notConfiguredError("Supabase"); return supabase; }
 // deno-lint-ignore no-explicit-any
@@ -33,10 +41,11 @@ export const sourcingRepository = {
     const { data: r, error } = await db.from("sourcing_requests").select("*").eq("id", id).maybeSingle();
     if (error) throw new RepositoryError(error.message, "network");
     if (!r) return null;
-    const [{ data: q }, { data: e }, { data: o }] = await Promise.all([
+    const [{ data: q }, { data: e }, { data: o }, { data: p }] = await Promise.all([
       db.from("sourcing_quotes").select("*").eq("request_id", id).order("version"),
       db.from("sourcing_events").select("*").eq("request_id", id).order("created_at"),
       db.from("sourcing_offers").select("*").eq("request_id", id).eq("sourcer_id", auth.user?.id ?? "").maybeSingle(),
+      db.from("sourcing_provider_payments").select("id,payee_role,amount_minor,currency,status,provider_last_status,provider_checkout_url,provider_funded_minor,provider_released_minor,provider_refunded_minor").eq("request_id", id).order("created_at"),
     ]);
     // deno-lint-ignore no-explicit-any
     const quotes = (q ?? []).map((x: any): SourcingQuoteRec => ({ id: x.id, requestId: x.request_id, version: x.version, proposedBy: x.proposed_by, proposerRole: x.proposer_role, goodsCostMinor: Number(x.goods_cost_minor), sourcerFeeMinor: Number(x.sourcer_fee_minor), deliveryFeeMinor: Number(x.delivery_fee_minor), platformFeeMinor: Number(x.platform_fee_minor), totalMinor: Number(x.goods_cost_minor) + Number(x.sourcer_fee_minor) + Number(x.delivery_fee_minor) + Number(x.platform_fee_minor) + Number(x.charges_minor ?? 0), note: x.note ?? null, createdAt: x.created_at, accepted: false }));
@@ -47,7 +56,13 @@ export const sourcingRepository = {
     const { data: vs } = await db.from("sourcing_verifications").select("*").eq("request_id", id).order("created_at");
     // deno-lint-ignore no-explicit-any
     const verifications = (vs ?? []).map((x: any): SourcingVerificationRec => ({ id: x.id, requestId: x.request_id, sourcerId: x.sourcer_id, targetItem: x.target_item, evidence: x.evidence ?? [], notes: x.notes ?? "", outcome: x.outcome, clientAck: x.client_ack, clientNote: x.client_note ?? null, createdAt: x.created_at, acknowledgedAt: x.acknowledged_at }));
-    return { request: mapRequest(r), quotes, events, myOffer, verifications };
+    const payments = (p ?? []).map((x: any): SourcingProviderPaymentRec => ({
+      id: x.id, payeeRole: x.payee_role, amountMinor: Number(x.amount_minor), currency: x.currency,
+      status: x.status, providerStatus: x.provider_last_status ?? null, checkoutUrl: x.provider_checkout_url ?? null,
+      fundedMinor: Number(x.provider_funded_minor ?? 0), releasedMinor: Number(x.provider_released_minor ?? 0),
+      refundedMinor: Number(x.provider_refunded_minor ?? 0),
+    }));
+    return { request: mapRequest(r), quotes, events, myOffer, verifications, payments };
   },
 
   /** `idempotencyKey`: one per click of "Send request" (useIdempotencyKey), so a retry cannot hold the budget twice. */
@@ -60,8 +75,11 @@ export const sourcingRepository = {
   async submitQuote(q: { requestId: string; goodsCostMinor: number; sourcerFeeMinor: number; deliveryFeeMinor: number; note?: string }): Promise<void> {
     await invoke("submit-sourcing-quote", { ...q, platformFeeMinor: 0, chargesMinor: 0 });
   },
-  async approveQuote(requestId: string, quoteId: string): Promise<void> {
-    await invoke("approve-sourcing-quote", { requestId, quoteId });
+  async approveQuote(requestId: string, quoteId: string): Promise<{ checkoutLinks: Array<{ payeeRole: string; amountMinor: number; checkoutUrl: string; status: string }>; paymentCount: number; fundedCount: number; allFunded: boolean }> {
+    return invoke("approve-sourcing-quote", { requestId, quoteId });
+  },
+  async reconcilePayments(requestId: string): Promise<{ paymentCount: number; fundedCount: number; allFunded: boolean }> {
+    return invoke("escrowpay-sourcing", { action: "reconcile_request", requestId });
   },
 
   /** Sourcer-only steps after funding. They can never confirm receipt or settle. */
