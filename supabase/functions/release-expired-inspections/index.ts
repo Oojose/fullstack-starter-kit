@@ -297,6 +297,22 @@ Deno.serve(async (req: Request) => {
     }
   }
 
+  // Reconcile sourcing payee transactions independently from marketplace order payments.
+  const { data: staleSourcingPayments, error: staleSourcingError } = await db.from("sourcing_provider_payments")
+    .select("request_id").not("provider_transaction_id", "is", null)
+    .lt("updated_at", reconciliationCutoff).order("updated_at", { ascending: true }).limit(100);
+  if (staleSourcingError) stats.failures.push("Sourcing provider reconciliation query failed.");
+  const staleSourcingRequests = [...new Set((staleSourcingPayments ?? []).map((row: Record<string, unknown>) => String(row.request_id)))];
+  stats.sourcingPaymentsChecked = staleSourcingPayments?.length ?? 0;
+  for (const requestId of staleSourcingRequests) {
+    try {
+      await callSourcingEscrow(url, service, { action: "reconcile_request", requestId });
+      stats.sourcingPaymentsReconciled++;
+    } catch {
+      stats.failures.push("A sourcing provider payment remains pending reconciliation.");
+    }
+  }
+
   // Resolve stale operation journals from provider-confirmed cumulative balances. Unknown outcomes stay locked.
   const { data: staleOperations, error: staleOperationsError } = await db.from("marketplace_provider_operations")
     .select("id,order_id,payment_id,operation,idempotency_key,status,amount_minor,response_summary")
