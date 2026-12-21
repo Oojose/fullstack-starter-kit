@@ -9,7 +9,7 @@ describe("persona dashboard resilience", () => {
     expect(buyer).not.toContain("Promise.all");
     expect(buyer).toContain("inboxQuery.isError");
     const realtime = readFileSync("src/lib/realtime/hooks.ts", "utf8");
-    expect(realtime).toContain('queryKey: ["buyer-home"]');
+    expect(realtime).toContain('additionalQueryKeys: [["buyer-home"]]');
   });
 
   it("surfaces seller nearby-feed errors without blocking order work", () => {
