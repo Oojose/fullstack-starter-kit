@@ -21,7 +21,7 @@ interface Bubble { id: number; who: "tes" | "you"; text: string }
 const ASK: Record<StepId, string> = {
   roles: "Do you also want to use TES in another way? One account can be a buyer, seller, transporter and sourcer, and you switch between them from the menu.",
   alerts: "How should we tell you when something needs you, like a new order or a payment? Quick replies matter most when the first to respond wins.",
-  payout: "Where should approved payouts go? Add the bank account you want to receive them in. The payment provider verifies the destination before a payout can be made.",
+  payout: "Payout setup is not enabled on this deployment yet. TES will not ask you to add bank details until the provider payout flow is ready.",
   twostep: "Want to add two-step sign-in? A code from your authenticator app helps protect your account and sensitive actions if your password is exposed.",
 };
 const CHANNEL_NAME: Record<Exclude<AlertChoice, "push">, string> = { whatsapp: "WhatsApp", telegram: "Telegram" };
@@ -84,10 +84,7 @@ export function OnboardingPage() {
         <Chip disabled={busy} onClick={() => skip("alerts")}>Not now</Chip>
       </Chips>;
     } else if (current === "payout") {
-      controls = <Chips>
-        <Chip primary onClick={() => { say("you", "Add a bank account"); navigate(`/${base}/wallet`); }}>Add a bank account</Chip>
-        <Chip onClick={() => skip("payout", "Later")}>Later</Chip>
-      </Chips>;
+      controls = <p role="status" className="rounded-control border border-border bg-canvas px-3 py-2 text-[12.5px] text-body">Payout setup is not enabled on this deployment. You do not need to add bank details here.</p>;
     } else {
       controls = <Chips>
         <Chip primary onClick={() => { say("you", "Set it up"); navigate(`/${base}/settings/security`); }}>Set it up</Chip>
