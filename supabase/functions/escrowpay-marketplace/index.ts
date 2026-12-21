@@ -491,7 +491,6 @@ Deno.serve(async (req) => {
       const feeMinor = Math.round(Number(order.delivery_fee ?? 0) * 100);
       if (!Number.isSafeInteger(feeMinor) || feeMinor < 0) throw new HttpError(409, "The delivery fee is invalid.");
       if (feeMinor === 0) return jsonResponse({ notRequired: true, amountMinor: 0 });
-      if (order.fee_share_paid_at) return jsonResponse({ alreadyFunded: true, amountMinor: 0 });
       if (!order.agent_id) throw new HttpError(409, "The selected transporter must accept the assignment before the delivery fee can be funded.");
       if (order.delivery_selection_mode === "buyer_seller_agree" && !(order.delivery_agent_agreed_by_buyer && order.delivery_agent_agreed_by_seller)) {
         throw new HttpError(409, "Both buyer and seller must agree to the selected transporter before funding the delivery fee.");
@@ -505,6 +504,27 @@ Deno.serve(async (req) => {
         });
       } catch (error) {
         throw new HttpError(409, error instanceof Error ? error.message : "Delivery-fee allocation is invalid.");
+      }
+      const { data: existingFeeRows, error: existingFeeError } = await db.from("payments")
+        .select("payer_id,amount,status,provider_last_status,provider_metadata")
+        .eq("order_id", orderId).eq("provider_name", "escrowpay").eq("payment_model", "escrowpay_marketplace");
+      if (existingFeeError) throw new HttpError(500, "Could not verify existing delivery-fee transactions.");
+      const deliveryRows = (existingFeeRows ?? []).filter((row) =>
+        row.provider_metadata && typeof row.provider_metadata === "object"
+          && (row.provider_metadata as Record<string, unknown>).payee_role === "delivery_agent"
+      );
+      const providerFeeFunded = deliveryFeeSharesFunded({
+        feeMinor, payer: (order.fee_payer ?? "seller_pays") as FeePayer,
+        buyerId: order.buyer_id, sellerId: order.seller_id,
+        payments: deliveryRows.map((row) => ({
+          payerId: row.payer_id, amount: Number(row.amount),
+          payeeRole: String((row.provider_metadata as Record<string, unknown>).payee_role ?? ""),
+          providerLastStatus: row.provider_last_status, status: row.status,
+        })),
+      });
+      if (providerFeeFunded) {
+        await syncDeliveryFeePaidAt(db, order as unknown as Record<string, unknown>);
+        return jsonResponse({ alreadyFunded: true, amountMinor: feeMinor });
       }
       const planned = plan.payments.find((p) => p.payerId === userId);
       if (!planned) return jsonResponse({ notRequired: true, amountMinor: 0 });
