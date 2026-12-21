@@ -352,11 +352,11 @@ export function SourcingDetailPage() {
         {r.instructions && <p className="border-t border-border pt-2 text-body">{r.instructions}</p>}
       </Card>
 
-      {(isClient || isMySourcing || isAssignedTransporter) && ["SETTLEMENT_READY", "PROCUREMENT_FAILED", "RESOLVED"].includes(r.status) && payments.length > 0 && (
+      {(isClient || isMySourcing || isAssignedTransporter) && ["SETTLEMENT_READY", "PROCUREMENT_FAILED", "DISPUTED", "RESOLVED"].includes(r.status) && payments.length > 0 && (
         <Card className="space-y-3">
           <div className="flex items-center justify-between gap-2"><h2>Provider settlement</h2><StatusBadge tone="warning">Awaiting confirmation</StatusBadge></div>
-          <p className="text-[13px] text-body">EscrowPay settlement instructions are recorded. Release and refund execution remains gated on sandbox verification; TES updates the internal ledger only after provider confirmation.</p>
-          <Button variant="secondary" loading={reconcilePayments.isPending} onClick={() => reconcilePayments.mutate()}>Refresh settlement status</Button>
+          <p className="text-[13px] text-body">{r.status === "DISPUTED" ? "A dispute is open. Provider funds remain held until an admin records a decision; refresh to check the latest provider funding state." : "EscrowPay settlement instructions are recorded. Release and refund execution remains gated on sandbox verification; TES updates the internal ledger only after provider confirmation."}</p>
+          <Button variant="secondary" loading={reconcilePayments.isPending} onClick={() => reconcilePayments.mutate()}>{r.status === "DISPUTED" ? "Refresh provider status" : "Refresh settlement status"}</Button>
         </Card>
       )}
       {isClient && r.status === "PAYMENT_PENDING" && (
