@@ -544,6 +544,8 @@ Deno.serve(async (req) => {
       const { data: order } = await db.from("orders").select("*").eq("id", payment.order_id).single();
       if (!order || (order.buyer_id !== userId && order.seller_id !== userId)) throw new HttpError(403, "Only order participants can view reconciliation.");
       const tx = unwrapData(await ep.transaction(transactionId));
+      const transactionOrderId = String(tx.metadata?.tes_order_id ?? String(tx.external_reference ?? "").split(":")[0]);
+      if (transactionOrderId !== payment.order_id) throw new HttpError(409, "Provider transaction reference does not match the saved payee payment.", "reference_mismatch");
       const status = String(tx.status ?? "").toLowerCase();
       const fundedMinor = Number(tx.funded_minor ?? 0);
       const { error } = await db.from("payments").update({
@@ -615,8 +617,9 @@ Deno.serve(async (req) => {
           }
         } else {
           if (!systemRelease && order.buyer_id !== userId) throw new HttpError(403, "Only the buyer can authorize an early or scheduled release.");
-          if (!alreadyReleased && (order.status !== "DELIVERED_PENDING_REVIEW" || !order.receipt_confirmed_at || order.marketplace_resolution_status === "open")) {
-            throw new HttpError(409, "Release requires confirmed delivery, a valid inspection state and no open dispute.");
+          if (!alreadyReleased && (order.status !== "DELIVERED_PENDING_REVIEW" ||
+              (!systemRelease && !order.receipt_confirmed_at) || order.marketplace_resolution_status === "open")) {
+            throw new HttpError(409, "Release requires a valid delivery-review state and no open dispute.");
           }
         }
         if (alreadyReleased) {
