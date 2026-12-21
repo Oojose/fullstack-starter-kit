@@ -5,6 +5,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { paymentsRepository } from "@/lib/repositories";
 import { money } from "@/lib/format";
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import type { PaymentRail } from "@/types/domain";
 
 const RAIL_ICON: Record<PaymentRail, typeof Landmark> = { bank_transfer: Landmark, card: CreditCard, mobile_money: Smartphone, escrow_ton: Link2 };
@@ -23,11 +24,11 @@ export function PaymentsHomePage({ embedded = false }: { embedded?: boolean } = 
 
   return (
     <div className="space-y-4">
-      {!embedded && <h1>Payments</h1>}
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Card><p className="text-meta uppercase text-body">Pending payments</p><p className="text-[26px] font-semibold">{money(pendingTotal, currency)}</p><p className="text-[12px] text-body">Awaiting an update from the payment provider</p></Card>
-        <Card><p className="text-meta uppercase text-body">Completed this month</p><p className="text-[26px] font-semibold">{money(completedThisMonth, currency)}</p></Card>
-        <Card><p className="text-meta uppercase text-body">Transactions</p><p className="text-[26px] font-semibold">{(data ?? []).length}</p></Card>
+      {!embedded && <ScreenHeader eyebrow="PAYMENTS" title="Payments" description="Follow provider-confirmed transactions, funding progress and receipts in one place." />}
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <Card className="h-full"><p className="text-meta uppercase text-body">Pending payments</p><p className="text-[26px] font-semibold">{money(pendingTotal, currency)}</p><p className="text-[12px] text-body">Awaiting an update from the payment provider</p></Card>
+        <Card className="h-full"><p className="text-meta uppercase text-body">Completed this month</p><p className="text-[26px] font-semibold">{money(completedThisMonth, currency)}</p></Card>
+        <Card className="h-full"><p className="text-meta uppercase text-body">Transactions</p><p className="text-[26px] font-semibold">{(data ?? []).length}</p></Card>
       </div>
       {otherCurrencies && <p className="text-[12.5px] text-body">Totals above are in {currency}; you also have payments in another currency, listed below.</p>}
 
