@@ -10,8 +10,8 @@ describe("which questions are asked", () => {
   it("a new buyer is asked about other roles, alerts and two-step, but not about a bank account", () => {
     expect(outstandingSteps("buyer", facts(), EMPTY_PROGRESS)).toEqual(["roles", "alerts", "twostep"]);
   });
-  it("a seller is also asked for a bank account", () => {
-    expect(outstandingSteps("seller", facts({ roles: ["seller"] }), EMPTY_PROGRESS)).toEqual(["roles", "alerts", "payout", "twostep"]);
+  it("does not ask sellers to add a bank account while provider payouts are disabled", () => {
+    expect(outstandingSteps("seller", facts({ roles: ["seller"] }), EMPTY_PROGRESS)).toEqual(["roles", "alerts", "twostep"]);
   });
   it("what is already set up is not asked again (read from real data)", () => {
     const f = facts({ roles: ["seller"], push: "on", payoutAccounts: 1, twoStepEnrolled: true });
@@ -52,18 +52,22 @@ describe("alert choices", () => {
 });
 
 describe("summary", () => {
-  it("is honest about what is not done", () => {
+  it("does not show unavailable payout setup as an unfinished task", () => {
     const rows = summaryRows("seller", facts({ roles: ["seller"] }), EMPTY_PROGRESS);
-    const payout = rows.find((r) => r.step === "payout");
-    expect(payout?.done).toBe(false);
-    expect(payout?.value).toBe("Not added yet");
+    expect(rows.some((r) => r.step === "payout")).toBe(false);
     expect(rows.find((r) => r.step === "roles")?.value).toBe("Seller");
+  });
+  it("labels any existing payout destination without implying withdrawals are enabled", () => {
+    const payout = summaryRows("seller", facts({ roles: ["seller"], payoutAccounts: 1 }), EMPTY_PROGRESS).find((r) => r.step === "payout");
+    expect(payout?.value).toBe("Payout setup is not enabled in this deployment");
   });
   it("lists a transporter as Transporter, never 'agent'", () => {
     expect(summaryRows("agent", facts({ roles: ["agent", "buyer"] }), EMPTY_PROGRESS).find((r) => r.step === "roles")?.value).toBe("Transporter, Buyer");
   });
-  it("a buyer has no bank-account row", () => {
-    expect(summaryRows("buyer", facts(), EMPTY_PROGRESS).some((r) => r.step === "payout")).toBe(false);
+  it("does not expose payout setup as a task for any persona while the feature is disabled", () => {
+    for (const role of ["buyer", "seller", "agent", "sourcer"] as const) {
+      expect(outstandingSteps(role, facts({ roles: [role] }), EMPTY_PROGRESS)).not.toContain("payout");
+    }
   });
 });
 
