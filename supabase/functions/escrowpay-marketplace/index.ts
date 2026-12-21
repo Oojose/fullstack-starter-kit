@@ -125,17 +125,23 @@ Deno.serve(async (req) => {
       const providerVerified = ["verified", "approved", "active"].includes(identityStatus);
       const verifiedNameMatch = providerVerified && identityNameMatches(profile.display_name, providerName);
       const verified = providerVerified && verifiedNameMatch;
-      const { error } = await db.from("marketplace_provider_participants").upsert({
-        user_id: userId, provider_name: "escrowpay", provider_environment: "test", party_id: partyId,
-        subject_type: type === "business_registration" ? "business" : "individual",
-        verification_status: verified ? "verified" : identityStatus === "rejected" || (providerVerified && !verifiedNameMatch) ? "rejected" : "pending",
-        verified_name_match: verifiedNameMatch, verified_at: verified ? new Date().toISOString() : null,
-        last_checked_at: new Date().toISOString(),
-        safe_metadata: { masked_identifier: identity.masked_identifier ?? null, verification_reason: providerVerified && !verifiedNameMatch ? "profile_name_mismatch" : identity.verification_reason ?? null },
-        updated_at: new Date().toISOString(),
-      }, { onConflict: "provider_name,provider_environment,user_id" });
+      const checkedAt = new Date().toISOString();
+      const verificationStatus = verified ? "verified" : identityStatus === "rejected" || (providerVerified && !verifiedNameMatch) ? "rejected" : "pending";
+      const { data: recorded, error } = await db.rpc("record_escrowpay_participant_verification", {
+        p_user_id: userId,
+        p_expected_profile_name: profile.display_name,
+        p_party_id: partyId,
+        p_subject_type: type === "business_registration" ? "business" : "individual",
+        p_verification_status: verificationStatus,
+        p_verified_name_match: verifiedNameMatch,
+        p_verified_at: verified ? checkedAt : null,
+        p_last_checked_at: checkedAt,
+        p_safe_metadata: { masked_identifier: identity.masked_identifier ?? null, verification_reason: providerVerified && !verifiedNameMatch ? "profile_name_mismatch" : identity.verification_reason ?? null },
+      });
+      if (error?.code === "40001") throw new HttpError(409, "Your profile name changed while identity verification was processing. Review your name and start verification again.");
       if (error) throw new HttpError(500, "Could not save the provider verification outcome.");
-      return jsonResponse({ verified, partyId, status: providerVerified && !verifiedNameMatch ? "name_mismatch" : identityStatus });
+      const identityLocked = recorded === true;
+      return jsonResponse({ verified: identityLocked, partyId, status: providerVerified && !verifiedNameMatch ? "name_mismatch" : identityStatus });
     }
 
     if (action === "register_payout_account") {
