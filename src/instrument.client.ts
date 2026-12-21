@@ -1,8 +1,13 @@
 import * as Sentry from "@sentry/react";
 
-const dsn = import.meta.env.VITE_SENTRY_DSN;
+let initialized = false;
 
-if (dsn) {
+export function initSentry(): void {
+  if (initialized) return;
+  const dsn = import.meta.env.VITE_SENTRY_DSN;
+  if (!dsn) return;
+  initialized = true;
+
   Sentry.init({
     dsn,
     environment: import.meta.env.MODE,
