@@ -95,18 +95,15 @@ export function NewSourcingPage() {
   const [bargaining, setBargaining] = useDraftState<"sourcer" | "client" | "both">("sourcing.bargaining", "sourcer", remember);
   const [instructions, setInstructions] = useDraftState("sourcing.instructions", "", remember);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const wallet = useQuery({ queryKey: ["wallet", CCY], queryFn: () => walletRepository.get(CCY) });
   const schema = getCategorySchema(category || "general", schemas);
   const fields = visibleFields(schema, attrs);
   const budgetMinor = Math.round(Number(budget) * 100);
-  const available = wallet.data?.balances.availableMinor ?? 0;
   const schemasReady = !schemasQ.isLoading && !schemasQ.isError && Boolean(schemasQ.data?.length);
-  const short = budgetMinor > 0 && available < budgetMinor;
 
   const key = useIdempotencyKey();
   const create = useMutation({
     mutationFn: () => sourcingRepository.create({ category: schema.id, productType, quantity, unit: unit || undefined, attributes: attrs, marketId: marketId || null, location: place?.latitude != null && place.longitude != null ? { text: place.label, lat: place.latitude, lng: place.longitude } : null, currency: CCY, maxBudget: Number(budget), requiredBy: requiredBy || null, bargainingMode: bargaining, instructions, preferredSourcerId: params.get("sourcer") || undefined }, key.current()),
-    onSuccess: (r) => { if (!role) return; key.renew(); clearDraft(); qc.invalidateQueries({ queryKey: ["sourcing"] }); qc.invalidateQueries({ queryKey: ["wallet"] }); pushToast("success", r.sourcersMatched ? "Request sent to a Sourcer. Your budget is held until you approve a quote." : "Request created."); navigate(`/${routeBase(role)}/sourcing/${r.requestId}`); },
+    onSuccess: (r) => { if (!role) return; key.renew(); clearDraft(); qc.invalidateQueries({ queryKey: ["sourcing"] }); pushToast("success", r.sourcersMatched ? "Request sent to a Sourcer. No funds are taken until you approve a quote and complete EscrowPay checkout." : "Request created. No funds have been taken."); navigate(`/${routeBase(role)}/sourcing/${r.requestId}`); },
     onError: (e: Error) => pushToast("error", e.message),
   });
   const submit = () => {
@@ -161,7 +158,7 @@ export function NewSourcingPage() {
         {!schemasQ.isLoading && !schemasQ.isError && !schemasQ.data?.length && <ErrorState message="No active category definitions are available yet. Please try again later." onRetry={() => void schemasQ.refetch()} />}
         <div className="grid gap-3 border-t border-border pt-3 sm:grid-cols-2">
           <div><label htmlFor="budget" className="mb-1 block text-[13px] font-medium">Most you'll spend ({CCY})</label><input id="budget" type="number" min={0} className={inputCls} value={budget} onChange={(e) => setBudget(e.target.value)} />{err("budget")}
-            {wallet.isLoading ? <p role="status" className="mt-0.5 text-[12px] text-body">Checking available funds…</p> : wallet.isError ? <p role="alert" className="mt-0.5 text-[12px] text-danger">Your available balance could not be checked. Retry before submitting.</p> : <p className="mt-0.5 text-[12px] text-body">Available TES balance: <b>{money(major(available), CCY)}</b>. This amount is held while you wait and released if nothing is bought.</p>}</div>
+            <p className="mt-0.5 text-[12px] text-body">This is a budget ceiling, not a charge or wallet reservation. After you approve a quote, EscrowPay collects separate payee transactions. Procurement begins only after all required payments are confirmed.</p></div>
           <div><label htmlFor="by" className="mb-1 block text-[13px] font-medium">Needed by (optional)</label><input id="by" type="date" className={inputCls} value={requiredBy} onChange={(e) => setRequiredBy(e.target.value)} /></div>
           <div className="sm:col-span-2" role="radiogroup" aria-label="Who negotiates the price">
             <p className="mb-1 text-[13px] font-medium">Who negotiates the price?</p>
@@ -170,10 +167,7 @@ export function NewSourcingPage() {
           <div className="sm:col-span-2"><label htmlFor="ins" className="mb-1 block text-[13px] font-medium">Instructions (optional)</label><textarea id="ins" rows={2} className="w-full rounded-control border border-border px-3 py-2 text-[13.5px]" value={instructions} onChange={(e) => setInstructions(e.target.value)} /></div>
         </div>
 
-        {short && (
-          <p role="alert" className="rounded-control bg-warning-subtle px-3 py-2 text-[13px]">Your available funds don't cover this budget. {"Add money"} on your <Link to={`/${routeBase(role)}/wallet`} className="font-medium text-primary hover:underline">Wallet</Link> first.</p>
-        )}
-        <Button loading={create.isPending} disabled={short || wallet.isLoading || wallet.isError || !schemasReady} onClick={submit}>Send request</Button>
+        <Button loading={create.isPending} disabled={!schemasReady} onClick={submit}>Send request</Button>
       </Card>
     </div>
   );
