@@ -30,7 +30,7 @@ Deno.serve(async (req: Request) => {
     const { data: payments, error: paymentError } = await db.from("payments").select("id,status,provider_last_status,provider_settlement_status")
       .eq("order_id", orderId).eq("provider_name", "escrowpay").eq("payment_model", "escrowpay_marketplace").order("created_at", { ascending: true });
     if (paymentError || !payments?.length) return json({ error: "EscrowPay payee payments are not recorded. This order requires support review." }, 409);
-    const fundedStates = ["funded", "partially_released", "partially_refunded", "released", "settled"];
+    const fundedStates = ["funded", "partially_released", "released", "settled"];
     if (payments.some((payment) => !fundedStates.includes(String(payment.provider_last_status ?? "").toLowerCase()) && payment.status !== "settled")) {
       return json({ error: "Every required payee payment must be provider-funded before receipt can be confirmed." }, 409);
     }
