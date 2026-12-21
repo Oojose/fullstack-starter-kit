@@ -214,7 +214,7 @@ function PurchaseForm({ requestId, quotedMinor, currency }: { requestId: string;
   const amountValid = f.amount !== "" && Number.isFinite(amountMinor) && amountMinor >= 0;
   const done = () => { qc.invalidateQueries({ queryKey: ["sourcing"] }); };
   const save = useMutation({ mutationFn: () => sourcingRepository.progress(requestId, "record_purchase", { sellerName: f.seller, amountMinor, paymentMethod: f.method, receiptNumber: f.receipt, notes: f.notes, evidence: ev, sellerPhone: f.phone, sellerLocation: f.location }), onSuccess: () => { done(); qc.invalidateQueries({ queryKey: ["external-sellers"] }); pushToast("success", "Purchase recorded."); }, onError: (e: Error) => pushToast("error", e.message) });
-  const fail = useMutation({ mutationFn: () => sourcingRepository.progress(requestId, "procurement_failed", { reason }), onSuccess: () => { done(); pushToast("success", "The client was refunded in full."); }, onError: (e: Error) => pushToast("error", e.message) });
+  const fail = useMutation({ mutationFn: () => sourcingRepository.progress(requestId, "procurement_failed", { reason }), onSuccess: (r) => { done(); pushToast("success", r.pending ? "EscrowPay refund processing has started. The client is credited after provider confirmation." : "The client was refunded in full."); }, onError: (e: Error) => pushToast("error", e.message) });
   return (
     <Card className="space-y-3">
       <h2>Record your purchase</h2>
@@ -254,7 +254,7 @@ function ReceiptPanel({ requestId, savingMinor, currency }: { requestId: string;
   const qc = useQueryClient();
   const [reporting, setReporting] = useState(false);
   const [reason, setReason] = useState("");
-  const confirm = useMutation({ mutationFn: () => sourcingRepository.confirmReceipt(requestId), onSuccess: (r) => { qc.invalidateQueries({ queryKey: ["sourcing"] }); qc.invalidateQueries({ queryKey: ["wallet"] }); pushToast("success", r.savingMinor > 0 ? `Receipt confirmed. ${money(major(r.savingMinor), currency)} came back to your wallet.` : "Receipt confirmed. Your Sourcer has been paid."); }, onError: (e: Error) => pushToast("error", e.message) });
+  const confirm = useMutation({ mutationFn: () => sourcingRepository.confirmReceipt(requestId), onSuccess: (r) => { qc.invalidateQueries({ queryKey: ["sourcing"] }); qc.invalidateQueries({ queryKey: ["wallet"] }); pushToast("success", r.pending ? "Receipt confirmed. EscrowPay is processing the payee releases and any unused-budget refund." : r.savingMinor > 0 ? `Receipt confirmed. ${money(major(r.savingMinor), currency)} was returned to your TES balance.` : "Receipt confirmed. Your Sourcer has been paid."); }, onError: (e: Error) => pushToast("error", e.message) });
   const dispute = useMutation({ mutationFn: () => sourcingRepository.confirmReceipt(requestId, { dispute: true, reason }), onSuccess: () => { qc.invalidateQueries({ queryKey: ["sourcing"] }); pushToast("success", "Dispute opened. The funds are held."); }, onError: (e: Error) => pushToast("error", e.message) });
   return (
     <Card className="space-y-3">
