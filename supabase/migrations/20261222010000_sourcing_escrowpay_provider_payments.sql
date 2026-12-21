@@ -126,3 +126,39 @@ comment on table public.sourcing_provider_payments is
   'Per-payee EscrowPay test transactions for sourcing. Provider records are authoritative; wallet_reservations and financial_ledger remain internal accounting mirrors.';
 comment on column public.wallet_reservations.reservation_source is
   'wallet for legacy internal reservations; escrowpay for provider-funded sourcing reservations mirrored in the internal ledger.';
+
+-- Lock the delivery payee once provider checkout starts so the funded allocation cannot drift.
+create or replace function public.set_sourcing_transporter(p_request uuid, p_agent uuid)
+returns void
+language plpgsql
+security definer
+set search_path to 'public', 'pg_temp'
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_r public.sourcing_requests%rowtype;
+begin
+  if v_uid is null then raise exception 'Not authenticated.' using errcode = '42501'; end if;
+  select * into v_r from public.sourcing_requests where id = p_request for update;
+  if not found or v_uid not in (v_r.client_id, v_r.sourcer_id) then
+    raise exception 'Request not found.' using errcode = '42501';
+  end if;
+  if v_r.status not in ('SOURCER_OFFERED', 'SOURCER_ACCEPTED', 'VERIFYING', 'NEGOTIATING', 'QUOTE_READY', 'CLIENT_APPROVAL_REQUIRED') then
+    raise exception 'Transporter assignment is locked once payment checkout begins.';
+  end if;
+  if p_agent is not null and not exists (
+    select 1 from public.known_transporters where owner_id = v_uid and agent_id = p_agent
+  ) then
+    raise exception 'Add this transporter to your list first.';
+  end if;
+  update public.sourcing_requests set transporter_id = p_agent where id = p_request;
+  insert into public.audit_log (actor_user_id, action, entity_type, entity_id, after_state)
+  values (v_uid, 'SOURCING_TRANSPORTER_SET', 'sourcing_request', p_request, jsonb_build_object('transporter', p_agent));
+end
+$function$;
+
+revoke all on function public.set_sourcing_transporter(uuid, uuid) from public, anon;
+grant execute on function public.set_sourcing_transporter(uuid, uuid) to authenticated, service_role;
+
+revoke all on function public.sourcing_transporter(uuid) from public, anon;
+grant execute on function public.sourcing_transporter(uuid) to authenticated, service_role;
