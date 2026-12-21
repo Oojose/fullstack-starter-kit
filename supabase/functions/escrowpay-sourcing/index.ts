@@ -467,6 +467,7 @@ async function createCheckout(db: Db, ep: Api, userId: string, requestId: string
   }
   const { data: quote } = await db.from("sourcing_quotes").select("*").eq("id", quoteId).eq("request_id", requestId).maybeSingle();
   if (!quote) throw new HttpError(404, "The selected sourcing quote was not found.");
+  if (quote.proposer_role !== "sourcer" || quote.proposed_by !== request.sourcer_id) throw new HttpError(403, "Only the assigned Sourcer's latest quote can be approved.");
   const { data: latest } = await db.from("sourcing_quotes").select("id,version").eq("request_id", requestId).order("version", { ascending: false }).limit(1).maybeSingle();
   if (!latest || latest.id !== quoteId) throw new HttpError(409, "Only the latest sourcing quote can be approved.");
   if (quote.expires_at && new Date(quote.expires_at).getTime() <= Date.now()) throw new HttpError(409, "This sourcing quote has expired. Request a revised quote.");
