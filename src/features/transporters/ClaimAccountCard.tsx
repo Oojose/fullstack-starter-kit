@@ -10,8 +10,8 @@ export function ClaimAccountCard() {
         <div className="flex items-center gap-2"><ShieldCheck className="h-5 w-5 text-body" aria-hidden="true" /><h2>Transporter payout account</h2></div>
         <StatusBadge tone="neutral">Not enabled</StatusBadge>
       </div>
-      <p className="text-[13px] text-body">Transporter earnings remain in your TES wallet. Bank-account linking and off-platform managed payouts are not available on this deployment yet.</p>
-      <p className="rounded-control border border-border bg-canvas p-3 text-[12.5px] text-body">You can still review wallet activity and use the currently enabled withdrawal flow. TES will not collect or store bank details here while this feature is disabled.</p>
+      <p className="text-[13px] text-body">Transporter payouts are not enabled on this deployment. No bank details are collected or stored here.</p>
+      <p className="rounded-control border border-border bg-canvas p-3 text-[12.5px] text-body">A separate EscrowPay delivery transaction and a verified payout destination are required before a transporter payout can be initiated. No payout is initiated from this screen.</p>
     </Card>
   );
 }
