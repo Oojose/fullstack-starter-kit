@@ -35,7 +35,7 @@ export function BuyerHomePage() {
       <QuickActions actions={[{ label: "New order", href: "/buyer/orders/new", primary: true }, { label: "Propose a deal", href: "/buyer/deals/new" }, { label: "Request a Sourcer", href: "/buyer/sourcing/new" }]} />
       <PendingDealsCard />
       <AttentionList title="Needs you" empty="Nothing needs you right now." rows={mine.map((o) => ({ id: o.id, title: o.itemSummary, subtitle: o.sellerName, step: nextStep(o, "buyer"), href: `/buyer/orders/${o.id}` }))} />
-      <section aria-label="At a glance" className="grid gap-3 sm:grid-cols-3">
+      <section aria-label="At a glance" className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
         <Stat label="Open orders" value={open.length} help="Not yet completed or closed" />
         <Stat label="Value of open orders" value={currencies.size > 1 ? "Mixed currencies" : money(open.reduce((t, o) => t + o.total, 0), ccy)} help="What you have committed on open orders" />
         <Stat label="Waiting on you" value={mine.length} tone={mine.length > 0 ? "warning" : undefined} help={unread > 0 ? `${unread} unread in your inbox` : "Your inbox is clear"} />
