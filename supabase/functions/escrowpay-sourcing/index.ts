@@ -379,7 +379,7 @@ async function syncSourcingSettlement(db: Db, requestId: string) {
     if (clientMinor > 0) add("user_available:" + request.client_id, clientMinor, "refund", "sourcing-settle:" + requestId + ":client");
     const { error } = await db.rpc("ledger_post_batch", { p_transfers: lines });
     if (error) throw new HttpError(409, "Provider settlement is complete but the internal ledger mirror could not be posted.");
-    await db.from("wallet_reservations").update({ status: "settled", closed_at: new Date().toISOString() }).eq("sourcing_request_id", requestId);
+    await db.from("wallet_reservations").update({ status: "consumed", closed_at: new Date().toISOString() }).eq("sourcing_request_id", requestId);
     await db.from("sourcing_requests").update({ reserved_minor: 0, provider_refunded_at: clientMinor > 0 ? new Date().toISOString() : null }).eq("id", requestId);
     if (request.status === "SETTLEMENT_READY") {
       await transitionSourcing(db, request, "SETTLED", null);
@@ -407,7 +407,7 @@ async function syncSourcingSettlement(db: Db, requestId: string) {
     if (clientMinor > 0) add("user_available:" + request.client_id, clientMinor, "refund", "sourcing-dispute:" + requestId + ":client");
     const { error } = await db.rpc("ledger_post_batch", { p_transfers: lines });
     if (error) throw new HttpError(409, "Provider dispute settlement is complete but the internal ledger mirror could not be posted.");
-    await db.from("wallet_reservations").update({ status: settlementType === "procurement_failed" || sourcerMinor + deliveryAgentMinor === 0 ? "released" : "settled", closed_at: new Date().toISOString() }).eq("sourcing_request_id", requestId);
+    await db.from("wallet_reservations").update({ status: settlementType === "procurement_failed" || sourcerMinor + deliveryAgentMinor === 0 ? "released" : "consumed", closed_at: new Date().toISOString() }).eq("sourcing_request_id", requestId);
     await db.from("sourcing_requests").update({ reserved_minor: 0, provider_refunded_at: clientMinor > 0 ? new Date().toISOString() : null }).eq("id", requestId);
     if (settlementType === "procurement_failed") {
       if (request.status === "PROCUREMENT_FAILED") await transitionSourcing(db, request, "REFUNDED", null);
