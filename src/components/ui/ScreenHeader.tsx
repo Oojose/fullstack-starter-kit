@@ -1,13 +1,13 @@
 import type { ReactNode } from "react";
 
-/** Consistent page introduction: clear hierarchy, concise context and one obvious action area. */
+/** Shared page introduction: consistent hierarchy, readable measure and a clear action area. */
 export function ScreenHeader({ eyebrow, title, description, children }: { eyebrow: string; title: ReactNode; description: string; children?: ReactNode }) {
   return (
-    <header className="flex flex-col justify-between gap-4 border-b border-border/80 pb-5 sm:flex-row sm:items-end sm:pb-6">
-      <div className="min-w-0">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-primary">{eyebrow}</p>
-        <h1 className="mt-2 !text-[27px] !font-semibold !leading-[1.12] !tracking-[-0.04em] sm:!text-[32px]">{title}</h1>
-        <p className="mt-2 max-w-2xl text-[14px] leading-relaxed text-body">{description}</p>
+    <header className="flex flex-col justify-between gap-5 border-b border-border/75 pb-6 sm:flex-row sm:items-end sm:gap-8 sm:pb-7">
+      <div className="min-w-0 max-w-3xl">
+        <p className="text-[10.5px] font-semibold uppercase tracking-[0.15em] text-primary">{eyebrow}</p>
+        <h1 className="mt-2 !text-[28px] !font-semibold !leading-[1.1] !tracking-[-0.045em] sm:!text-[34px]">{title}</h1>
+        <p className="mt-2.5 max-w-2xl text-[13.5px] leading-[1.7] text-body sm:text-[14px]">{description}</p>
       </div>
       {children && <div className="flex shrink-0 flex-wrap items-center gap-2">{children}</div>}
     </header>
