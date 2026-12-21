@@ -3,6 +3,8 @@ import { Truck } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { ErrorState } from "@/components/ui/ErrorState";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Button } from "@/components/ui/Button";
 import { ordersRepository } from "@/lib/repositories";
@@ -13,7 +15,7 @@ const NEXT_LABEL: Record<string, string> = { IN_FULFILLMENT: "Mark shipped", SHI
 /** Shipment updates and delivery evidence. */
 export function SellerShipmentsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const qc = useQueryClient();
-  const { data, isLoading } = useQuery({ queryKey: ["orders"], queryFn: () => ordersRepository.listForSeller() });
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["orders"], queryFn: () => ordersRepository.listForSeller() });
 
   const advance = useMutation({
     // The order's current status decides which command to call, matching the button label.
@@ -26,13 +28,15 @@ export function SellerShipmentsPage({ embedded = false }: { embedded?: boolean }
     onError: (e: Error) => pushToast("error", e.message),
   });
 
-  if (isLoading || !data) return null;
-  const shipping = data.filter((o) => ["SHIPPED", "IN_FULFILLMENT", "AT_RISK"].includes(o.status));
+  const shipping = (data ?? []).filter((o) => ["SHIPPED", "IN_FULFILLMENT", "AT_RISK"].includes(o.status));
+  
 
   return (
     <div className="space-y-5">
       {!embedded && <ScreenHeader eyebrow="SELLER WORKSPACE" title="Shipments" description="Track dispatched orders and record the next delivery milestone when it is ready." />}
-      {shipping.length === 0 ? (
+      {isLoading && <SkeletonRows />}
+      {isError && <ErrorState message="Your shipment queue could not load." onRetry={() => void refetch()} />}
+      {!isLoading && !isError && data && shipping.length === 0 ? (
         <EmptyState icon={Truck} title="Nothing in transit" description="Orders you dispatch will show their shipment status here." />
       ) : (
         <div className="space-y-2">
@@ -42,7 +46,7 @@ export function SellerShipmentsPage({ embedded = false }: { embedded?: boolean }
               <div className="flex items-center gap-2">
                 <StatusBadge tone={o.riskState === "at_risk" ? "warning" : "active"}>{o.status.replaceAll("_", " ").toLowerCase()}</StatusBadge>
                 {NEXT_LABEL[o.status] && (
-                  <Button variant="secondary" loading={advance.isPending} onClick={() => advance.mutate({ id: o.id, status: o.status })}>{NEXT_LABEL[o.status]}</Button>
+                  <Button variant="secondary" loading={advance.isPending && advance.variables?.id === o.id} disabled={advance.isPending} onClick={() => advance.mutate({ id: o.id, status: o.status })}>{NEXT_LABEL[o.status]}</Button>
                 )}
               </div>
             </Card>
