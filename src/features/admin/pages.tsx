@@ -101,7 +101,7 @@ function SourcingResolveForm({ d, onDone }: { d: { id: string; productType: stri
 }
 
 export function AdminDisputesPage() {
-  const { data: srcDisputes } = useQuery({ queryKey: ["admin-sourcing-disputes"], queryFn: () => adminRepository.listSourcingDisputes() });
+  const { data: srcDisputes, isError: srcDisputesError, refetch: refetchSrcDisputes } = useQuery({ queryKey: ["admin-sourcing-disputes"], queryFn: () => adminRepository.listSourcingDisputes() });
   const [srcOpen, setSrcOpen] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["admin-disputes"], queryFn: () => adminRepository.listDisputes() });
@@ -111,7 +111,8 @@ export function AdminDisputesPage() {
   return (
     <div className="space-y-5">
       <ScreenHeader eyebrow="ADMIN WORKSPACE" title="Dispute resolution" description="Review case evidence and recorded handovers. Any outcome is confirmed and audited before money is moved." />
-      {!data?.length && !srcDisputes?.length && <EmptyState icon={Gavel} title="No open disputes" description="When a buyer reports a problem inside the inspection window, it shows up here." />}
+      {srcDisputesError && <ErrorState message="Sourcing disputes could not load. The order-dispute queue is still available below." onRetry={() => void refetchSrcDisputes()} />}
+      {!data?.length && !srcDisputes?.length && !srcDisputesError && <EmptyState icon={Gavel} title="No open disputes" description="When a buyer reports a problem inside the inspection window, it shows up here." />}
       {(srcDisputes ?? []).length > 0 && (
         <section aria-label="Sourcing disputes" className="space-y-2"><h2>Sourcing disputes</h2>
           {srcDisputes!.map((d) => srcOpen === d.id ? <SourcingResolveForm key={d.id} d={d} onDone={() => setSrcOpen(null)} /> : (
@@ -235,8 +236,8 @@ export function AdminDispatchPage() {
   const [w, setW] = useState<DispatchWeights | null>(null);
   useEffect(() => { if (data) setW(data); }, [data]);
   const ranked = useMemo(() => (w && weightsValid(w) ? rankCandidates(SAMPLE, w) : []), [w]);
+  if (isError) return <ErrorState message="Dispatch weights couldn't load." onRetry={() => void refetch()} />;
   if (isLoading || !w) return <Skeleton className="h-64" />;
-  if (isError) return <ErrorState message="Dispatch weights couldn't load." onRetry={() => refetch()} />;
   const valid = weightsValid(w);
   return (
     <div className="space-y-5">
