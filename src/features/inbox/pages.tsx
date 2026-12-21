@@ -55,7 +55,7 @@ export function InboxPage() {
   const groups = ["Today", "Yesterday", "This week", "Earlier"].map((g) => ({ g, items: shown.filter((n) => dayLabel(n.createdAt) === g) })).filter((x) => x.items.length > 0);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <ScreenHeader eyebrow="YOUR UPDATES" title={<>Inbox{unread.length > 0 && <span className="ml-2 align-middle text-[12px] font-semibold text-primary" aria-live="polite">{unread.length} unread</span>}</>} description="Approvals, order changes and important account updates—all connected to the work they belong to.">
         <Button variant="secondary" aria-pressed={unreadOnly} onClick={() => setUnreadOnly((v) => !v)}>{unreadOnly ? "Show all" : "Unread only"}</Button>
         <Button variant="secondary" disabled={unread.length === 0} loading={markAll.isPending} onClick={() => markAll.mutate(unread.map((n) => n.id))}>
@@ -70,9 +70,9 @@ export function InboxPage() {
           <ul className="space-y-2">
             {visibleConversations.map((conversation) => (
               <li key={conversation.id}>
-                <button type="button" onClick={() => openConversation(conversation.id)} className="block w-full rounded-card text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+                <button type="button" onClick={() => openConversation(conversation.id)} className="block w-full rounded-2xl text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
                   <Card className={"flex items-start gap-3 transition-colors hover:bg-canvas " + (conversation.unread ? "border-primary/40" : "")}>
-                    <span className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-primary-subtle text-primary"><MessageCircle className="h-4 w-4" aria-hidden /></span>
+                    <span className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-canvas text-ink"><MessageCircle className="h-4 w-4" aria-hidden /></span>
                     <div className="min-w-0 flex-1">
                       <p className="text-[13.5px] font-semibold">{conversation.subject ?? (conversation.orderId ? "Order conversation" : conversation.dealId ? "Deal conversation" : "Conversation")}</p>
                       <p className="mt-0.5 truncate text-[13px] text-body">{conversation.lastMessageBody ? (conversation.lastMessageSenderId === userId ? "You: " : "") + conversation.lastMessageBody : "No messages yet. Start the conversation."}</p>
