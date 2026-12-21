@@ -222,8 +222,11 @@ async function syncSourcingFunding(db: Db, requestId: string) {
   const expected = plan.payees.map((payee) => rows.find((row) => row.payee_role === payee.role && Number(row.amount_minor) === payee.amountMinor));
   const underfunded = expected.some((row) => row && FUNDED.includes(String(row.provider_last_status ?? "")) && Number(row.provider_funded_minor ?? 0) < Number(row.amount_minor));
   if (underfunded) {
-    await db.from("sourcing_provider_payments").update({ status: "funding_review", updated_at: new Date().toISOString() })
-      .eq("request_id", requestId).eq("quote_id", quoteId);
+    for (const row of expected) {
+      if (row && FUNDED.includes(String(row.provider_last_status ?? "")) && Number(row.provider_funded_minor ?? 0) < Number(row.amount_minor)) {
+        await db.from("sourcing_provider_payments").update({ status: "funding_review", updated_at: new Date().toISOString() }).eq("id", row.id);
+      }
+    }
     return { allFunded: false, fundedCount: expected.filter(Boolean).length, paymentCount: plan.payees.length, needsReview: true };
   }
   const allFunded = expected.length === plan.payees.length && expected.every((row) =>
