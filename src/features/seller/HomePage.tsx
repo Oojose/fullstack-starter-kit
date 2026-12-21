@@ -66,7 +66,7 @@ export function SellerHomePage() {
 
       {others.length > 0 && <AttentionList title="Also needs you" empty="" rows={others.map((o) => ({ id: o.id, title: o.itemSummary, subtitle: o.buyerName, step: nextStep(o, "seller"), href: `/seller/orders/${o.id}` }))} />}
 
-      <section aria-label="At a glance" className="grid gap-3 sm:grid-cols-3">
+      <section aria-label="At a glance" className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
         <Stat label="Open orders" value={open.length} help="Not yet completed or closed" />
         <Stat label="Value of open orders" value={currencies.size > 1 ? "Mixed currencies" : money(open.reduce((t, o) => t + o.total, 0), open[0]?.currency ?? "NGN")} help="Before fees; paid to your wallet when each order settles" />
         <Stat label="Waiting on others" value={waiting.length} help="Buyer, delivery or review" />
