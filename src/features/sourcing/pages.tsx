@@ -329,7 +329,7 @@ export function SourcingDetailPage() {
       </Card>
 
       {(isClient || isMySourcing) && r.quotedGoodsMinor > 0 && <MoneyBreakdown breakdown={sourcingBreakdown(r)} stage={sourcingStage(r.status)} currency={r.currency} />}
-      {(isClient || isMySourcing) && <SourcingTransporterPanel requestId={r.id} />}
+      {(isClient || isMySourcing) && <SourcingTransporterPanel requestId={r.id} status={r.status} />}
       {isClient && r.reservedMinor > 0 && <p className="rounded-control bg-canvas px-3 py-2 text-[13px] text-body">{money(major(r.reservedMinor), r.currency)} of your available TES balance is reserved for this request. It isn't spent until you approve a quote, and it's released if nothing is bought.</p>}
 
       {myOffer?.status === "offered" && r.status === "SOURCER_OFFERED" && (
