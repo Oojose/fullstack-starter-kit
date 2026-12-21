@@ -10,7 +10,6 @@ export const STEP_ORDER: readonly StepId[] = ["roles", "alerts", "payout", "twos
 export const ALL_ROLES: readonly Role[] = ["buyer", "seller", "agent", "sourcer"];
 
 /** Roles that receive money, so a bank account matters to them. */
-const EARNS: ReadonlySet<Role> = new Set<Role>(["seller", "agent", "sourcer"]);
 
 export interface Facts {
   roles: Role[];
@@ -45,7 +44,7 @@ export const serializeProgress = (p: Progress) => JSON.stringify(p);
 export const progressKey = (userId: string) => `tes:onboarding:${userId}`;
 
 /** A question can be asked at all for this person (and whether it is useful depends on `facts`). */
-export function isRelevant(step: StepId, role: Role, facts: Facts): boolean {
+export function isRelevant(step: StepId, _role: Role, facts: Facts): boolean {
   switch (step) {
     case "roles": return ALL_ROLES.some((r) => !facts.roles.includes(r));
     case "alerts": return alertChoices(facts).length > 0;
