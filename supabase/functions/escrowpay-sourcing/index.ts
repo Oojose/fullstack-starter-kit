@@ -573,7 +573,8 @@ async function confirmReceipt(db: Db, ep: Api, userId: string, requestId: string
   });
   await setSettlementTargets(db, requestId, "receipt", targets, { settlement_saving_minor: a.savingMinor });
   await applyTargets(db, ep, payments, "Sourcing receipt confirmed by the client.");
-  return await syncSourcingSettlement(db, requestId);
+  const result = await syncSourcingSettlement(db, requestId);
+  return { ...result, savingMinor: a.savingMinor };
 }
 
 async function openDispute(db: Db, userId: string, requestId: string, reason: string) {
