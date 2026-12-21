@@ -57,6 +57,14 @@ async function createOrReuseCheckout(args: {
     if (Math.round(Number(payment.amount) * 100) !== args.amountMinor || payment.payee_id !== args.payeeId) {
       throw new HttpError(409, "The saved payee payment no longer matches the agreed order allocation. Support review is required.");
     }
+    const existingMetadata = payment.provider_metadata && typeof payment.provider_metadata === "object"
+      ? payment.provider_metadata as Record<string, unknown> : {};
+    if (typeof existingMetadata.payee_party_id === "string" && existingMetadata.payee_party_id !== args.payeePartyId) {
+      throw new HttpError(409, "The saved payment is linked to a different EscrowPay payee party. Support review is required.");
+    }
+    if (payment.provider_transaction_id && !existingMetadata.payee_party_id) {
+      throw new HttpError(409, "The existing provider transaction has no recorded beneficiary identity. It cannot be reused safely.");
+    }
   } else {
     const { data: inserted, error: insertError } = await args.db.from("payments").insert({
       order_id: args.orderId, payer_id: args.payerId, payee_id: args.payeeId,
@@ -64,7 +72,7 @@ async function createOrReuseCheckout(args: {
       provider: "escrowpay", provider_name: "escrowpay", provider_environment: "test",
       payment_model: "escrowpay_marketplace", status: "pending",
       provider_settlement_status: "pending", refund_status: "not_requested",
-      provider_metadata: { order_reference: args.orderId, ...metadata, allocation_minor: args.amountMinor },
+      provider_metadata: { order_reference: args.orderId, ...metadata, allocation_minor: args.amountMinor, payee_party_id: args.payeePartyId, payout_account_id: args.payoutAccountId },
     }).select("*").single();
     if (insertError?.code === "23505") {
       const retry = await args.db.from("payments").select("*")
@@ -83,6 +91,14 @@ async function createOrReuseCheckout(args: {
 
   let tx: Record<string, unknown> | null = null;
   let transactionId = typeof payment.provider_transaction_id === "string" ? payment.provider_transaction_id : null;
+  if (!transactionId) {
+    const existingMetadata = payment.provider_metadata && typeof payment.provider_metadata === "object"
+      ? payment.provider_metadata as Record<string, unknown> : {};
+    const { error: metadataError } = await args.db.from("payments").update({
+      provider_metadata: { ...existingMetadata, ...metadata, allocation_minor: args.amountMinor, payee_party_id: args.payeePartyId, payout_account_id: args.payoutAccountId },
+    }).eq("id", payment.id);
+    if (metadataError) throw new HttpError(500, "Could not save the verified payee identity on the payment record.");
+  }
   if (transactionId) {
     tx = unwrapData(await args.ep.transaction(transactionId));
   } else {
@@ -212,6 +228,31 @@ async function syncDeliveryFeePaidAt(db: EscrowPayDb, order: Record<string, unkn
   }
   return funded;
 }
+
+async function resolvePaymentPayeePartyId(db: EscrowPayDb, payment: Record<string, unknown>) {
+  const metadata = payment.provider_metadata && typeof payment.provider_metadata === "object"
+    ? payment.provider_metadata as Record<string, unknown> : {};
+  const savedPartyId = typeof metadata.payee_party_id === "string" ? metadata.payee_party_id : null;
+  if (!savedPartyId) throw new HttpError(409, "The payee party identity is not recorded on this payment. Manual reconciliation is required before release or refund.");
+  if (typeof payment.payee_id === "string") {
+    const { data: participant } = await db.from("marketplace_provider_participants").select("party_id,verification_status")
+      .eq("user_id", payment.payee_id).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle();
+    if (!participant || participant.party_id !== savedPartyId || participant.verification_status !== "verified") {
+      throw new HttpError(409, "The payee party no longer matches the verified TES participant.");
+    }
+    return savedPartyId;
+  }
+  if (metadata.payee_role !== "platform" || Deno.env.get("ESCROWPAY_PLATFORM_PARTY_ID") !== savedPartyId) {
+    throw new HttpError(409, "The platform payee party identity could not be verified.");
+  }
+  const { data: platformParticipant } = await db.from("marketplace_provider_participants").select("party_id,verification_status")
+    .eq("party_id", savedPartyId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle();
+  if (!platformParticipant || platformParticipant.verification_status !== "verified") {
+    throw new HttpError(409, "The platform payee party is not provider-verified.");
+  }
+  return savedPartyId;
+}
+
 
 
 
@@ -696,7 +737,7 @@ Deno.serve(async (req) => {
         try {
           const result = unwrapData(await ep.request<Record<string, unknown>>(
             `/transactions/${encodeURIComponent(payment.provider_transaction_id)}/releases`,
-            { method: "POST", idempotencyKey, body: { amount_minor: amountMinor, reason: early ? "Buyer confirmed receipt and authorized early release" : "Inspection period ended without a dispute" } },
+            { method: "POST", idempotencyKey, body: { amount_minor: amountMinor, beneficiary_party_id: await resolvePaymentPayeePartyId(db, payment), reason: early ? "Buyer confirmed receipt and authorized early release" : "Inspection period ended without a dispute" } },
           ));
           const confirmed = unwrapData(await ep.transaction(payment.provider_transaction_id));
           const nowReleased = Number(confirmed.released_minor ?? confirmed.released_amount_minor ?? 0);
@@ -793,7 +834,7 @@ Deno.serve(async (req) => {
       try {
         const result = unwrapData(await ep.request<Record<string, unknown>>(
           `/transactions/${encodeURIComponent(payment.provider_transaction_id)}/refunds`,
-          { method: "POST", idempotencyKey, body: { amount_minor: amountMinor, source: "escrow_held", reason: String(refundRequest.reason ?? "TES approved refund") } },
+          { method: "POST", idempotencyKey, body: { amount_minor: amountMinor, source: "escrow_held", beneficiary_party_id: await resolvePaymentPayeePartyId(db, payment), reason: String(refundRequest.reason ?? "TES approved refund") } },
         ));
         const confirmed = unwrapData(await ep.transaction(payment.provider_transaction_id));
         const nowRefunded = Number(confirmed.refunded_minor ?? confirmed.refunded_amount_minor ?? 0);
