@@ -283,6 +283,10 @@ async function applyTargets(db: Db, ep: Api, payments: Record<string, unknown>[]
     if (!payment.provider_transaction_id) throw new HttpError(409, "A sourcing payee has no provider transaction to settle.");
     const beneficiaryPartyId = await resolvePayeeParty(db, payment);
     let tx = unwrapData(await ep.transaction(String(payment.provider_transaction_id)));
+    const txMetadata = record(tx.metadata);
+    if (String(txMetadata.tes_sourcing_request_id ?? "") !== String(payment.request_id) || String(txMetadata.tes_quote_id ?? "") !== String(payment.quote_id)) {
+      throw new HttpError(409, "EscrowPay beneficiary transaction metadata does not match this sourcing request.");
+    }
     const currentReleased = releasedMinor(tx); let currentRefunded = refundedMinor(tx);
     let releaseDelta = Math.max(0, targetRelease - currentReleased);
     let refundDelta = Math.max(0, targetRefund - currentRefunded);
@@ -315,6 +319,7 @@ async function syncSourcingSettlement(db: Db, requestId: string) {
   const { data: request } = await db.from("sourcing_requests").select("*").eq("id", requestId).maybeSingle();
   const { data: payments } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
   if (!request || !payments?.length) return { settled: false, pending: true };
+  if (request.status === "CLOSED") return { settled: true, pending: false, settlementType: "closed" };
   const metadata = payments.map((p) => record(p.provider_metadata));
   const settlementType = String(metadata.find((m) => m.settlement_type)?.settlement_type ?? "");
   if (!settlementType) return { settled: false, pending: true };
@@ -391,7 +396,7 @@ async function syncSourcingSettlement(db: Db, requestId: string) {
     await db.from("notifications").insert([
       { user_id: request.client_id, event_type: "sourcing_settlement", title: "Sourcing funds reconciled", body: request.product_type + ": provider settlement is complete." },
       { user_id: request.sourcer_id, event_type: "sourcing_settlement", title: "Sourcing funds reconciled", body: request.product_type + ": provider settlement is complete." },
-      ...(request.transporter_id ? [{ user_id: request.transporter_id, event_type: "sourcing_settlement", title: "Sourcing delivery payment reconciled", body: request.product_type + ": provider settlement is complete." }] : []),
+      ...(deliveryAgentMinor > 0 && request.transporter_id ? [{ user_id: request.transporter_id, event_type: "sourcing_settlement", title: "Sourcing delivery payment reconciled", body: request.product_type + ": provider settlement is complete." }] : []),
     ]);
   }
   return { settled: true, pending: false, settlementType, sourcerMinor, deliveryAgentMinor, clientMinor, platformMinor };
@@ -522,7 +527,7 @@ async function confirmReceipt(db: Db, ep: Api, userId: string, requestId: string
   const plan = sourcingPlan({ goods_cost_minor: request.quoted_goods_minor, sourcer_fee_minor: request.quoted_sourcer_fee_minor,
     delivery_fee_minor: request.quoted_delivery_fee_minor, platform_fee_minor: request.quoted_platform_fee_minor, charges_minor: 0 }, Boolean(request.transporter_id));
   const allFunded = payments.length === plan.payees.length && payments.every((p) =>
-    FUNDED.includes(String(p.provider_last_status ?? "")) && Number(p.provider_funded_minor ?? 0) >= Number(p.amount_minor));
+    Number(p.provider_funded_minor ?? 0) >= Number(p.amount_minor) && Number(p.provider_funded_minor ?? 0) > 0);
   if (!allFunded) throw new HttpError(409, "Every sourcing payee transaction must be fully funded by EscrowPay before receipt can be confirmed.");
   const quote = { goods_cost_minor: request.quoted_goods_minor, sourcer_fee_minor: request.quoted_sourcer_fee_minor,
     delivery_fee_minor: request.quoted_delivery_fee_minor, platform_fee_minor: request.quoted_platform_fee_minor, charges_minor: 0 };
@@ -555,6 +560,7 @@ async function refundAll(db: Db, ep: Api, userId: string, requestId: string) {
   }
   const { data: payments } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
   if (!payments?.length) throw new HttpError(409, "No EscrowPay sourcing transactions exist to refund.");
+  if (payments.some((p) => Number(p.provider_funded_minor ?? 0) < Number(p.amount_minor))) throw new HttpError(409, "Every sourcing payee transaction must be fully funded before a procurement refund can be processed.");
   await setSettlementTargets(db, requestId, "procurement_failed", payments.map((p) => ({ id: p.id, release: 0, refund: Number(p.amount_minor) })));
   await applyTargets(db, ep, payments, "Procurement failed; return all held sourcing funds to the client.");
   return await syncSourcingSettlement(db, requestId);
@@ -570,6 +576,7 @@ async function resolveDispute(db: Db, ep: Api, req: Request, adminId: string, re
   if (!request || request.status !== "DISPUTED") throw new HttpError(409, "This sourcing request has no open dispute.");
   const { data: payments } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
   if (!payments?.length) throw new HttpError(409, "No EscrowPay payee transactions exist for this sourcing dispute.");
+  if (payments.some((p) => Number(p.provider_funded_minor ?? 0) < Number(p.amount_minor))) throw new HttpError(409, "Every sourcing payee transaction must be fully funded before dispute resolution.");
   const deliveryCompleted = Boolean(request.delivered_at || request.receipt_confirmed_at);
   const sourcerPayment = payments.find((p) => p.payee_role === "sourcer");
   if (!sourcerPayment) throw new HttpError(409, "The Sourcer payee transaction is missing.");
@@ -584,14 +591,20 @@ async function resolveDispute(db: Db, ep: Api, req: Request, adminId: string, re
     sourcer_settlement_minor: sourcerRelease, delivery_settlement_minor: deliveryRelease,
     resolution_note: note.trim().slice(0, 2000), sourcer_percent: sourcerPercent,
   });
+  const existingDecision = payments.map((p) => record(p.provider_metadata)).find((m) => m.settlement_type === "dispute");
+  if (existingDecision && (Number(existingDecision.sourcer_percent) !== sourcerPercent || String(existingDecision.resolution_note ?? "") !== note.trim().slice(0, 2000))) {
+    throw new HttpError(409, "A different dispute decision has already been recorded. Reconcile the existing decision before any change.");
+  }
   const existingSettlementType = payments.map((p) => String(record(p.provider_metadata).settlement_type ?? "")).find(Boolean);
   if (existingSettlementType && existingSettlementType !== "dispute") throw new HttpError(409, "A different sourcing settlement decision is already recorded.");
+  if (!existingDecision) {
+    await db.from("audit_log").insert({
+      actor_user_id: adminId, action: "SOURCING_DISPUTE_RESOLUTION_RECORDED", entity_type: "sourcing_request", entity_id: requestId,
+      after_state: { sourcerPercent, note: note.trim(), sourcerRelease, deliveryRelease, providerSettlementPending: true },
+    });
+  }
   await applyTargets(db, ep, payments, "TES admin sourcing dispute resolution: " + note.trim().slice(0, 500));
   const result = await syncSourcingSettlement(db, requestId);
-  await db.from("audit_log").insert({
-    actor_user_id: adminId, action: "SOURCING_DISPUTE_RESOLUTION_RECORDED", entity_type: "sourcing_request", entity_id: requestId,
-    after_state: { sourcerPercent, note: note.trim(), sourcerRelease, deliveryRelease, providerSettlementPending: result.pending },
-  });
   return { ok: true, ...result };
 }
 
