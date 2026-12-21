@@ -50,7 +50,7 @@ Deno.serve(async (req) => {
     }
     else if (action === "procurement_failed") {
       if (!b.reason?.trim()) throw new HttpError(400, "Tell the client why the goods couldn't be bought.");
-      await transitionSourcing(db, r, "PROCUREMENT_FAILED", sourcerId, b.reason);
+      if (r.status !== "PROCUREMENT_FAILED") await transitionSourcing(db, r, "PROCUREMENT_FAILED", sourcerId, b.reason);
       const authorization = req.headers.get("Authorization");
       const url = Deno.env.get("SUPABASE_URL");
       const anon = Deno.env.get("SUPABASE_ANON_KEY");
