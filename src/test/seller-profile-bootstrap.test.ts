@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 
 describe("seller first-use profile setup", () => {
   it("creates the seller row only through a role-checked, caller-scoped RPC", () => {
-    const migration = readFileSync("supabase/migrations/20261221223000_ensure_seller_profile_on_first_setup.sql", "utf8");
+    const migration = readFileSync("supabase/migrations/20261221213343_ensure_seller_profile_on_first_setup.sql", "utf8");
     expect(migration).toContain("auth.uid()");
     expect(migration).toContain("role = 'seller'");
     expect(migration).toContain("ON CONFLICT (user_id) DO NOTHING");
