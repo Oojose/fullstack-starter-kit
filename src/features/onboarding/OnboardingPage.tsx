@@ -101,10 +101,10 @@ export function OnboardingPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
-      <header className="flex items-center justify-between gap-3 rounded-[18px] border border-border bg-surface px-4 py-4 shadow-subtle sm:px-5">
+      <header className="flex items-center justify-between gap-3 border-b border-border/75 bg-transparent px-1 pb-5">
         <div className="min-w-0">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-primary">WELCOME TO TES</p>
-          <h1 className="mt-1 text-[22px] font-semibold tracking-tight">Get set up</h1>
+          <p className="text-[10.5px] font-semibold uppercase tracking-[0.15em] text-primary">WELCOME TO TES</p>
+          <h1 className="mt-1.5 text-[27px] font-semibold tracking-[-0.04em]">Get set up</h1>
           {phase !== "loading" && total > 0 && phase !== "finished" && (
             <div className="mt-1.5 flex items-center gap-2" role="progressbar" aria-label="Setup progress" aria-valuemin={0} aria-valuemax={total} aria-valuenow={Math.min(done, total)}>
               {Array.from({ length: total }, (_, i) => <span key={i} className={clsx("h-1 w-8 rounded-full", i < done ? "bg-primary" : "bg-border")} />)}
