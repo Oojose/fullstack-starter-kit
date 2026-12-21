@@ -99,7 +99,7 @@ export function buildDeliveryFeePaymentPlan(input: {
 }
 
 const FUNDED_PROVIDER_STATES = new Set([
-  "funded", "partially_released", "partially_refunded", "released", "refunded", "settled",
+  "funded", "partially_released", "partially_refunded", "released", "settled",
 ]);
 
 export function aggregateProviderOrderState(rows: Array<{
@@ -144,6 +144,6 @@ export function deliveryFeeSharesFunded(input: {
       && payment.payerId === share.payerId
       && Math.round(Number(payment.amount) * 100) === share.amountMinor
       && (FUNDED_PROVIDER_STATES.has(String(payment.providerLastStatus ?? "").toLowerCase())
-        || payment.status === "settled" || payment.status === "refunded")
+        || payment.status === "settled")
   ));
 }
