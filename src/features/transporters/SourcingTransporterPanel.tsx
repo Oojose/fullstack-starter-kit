@@ -38,10 +38,10 @@ export function SourcingTransporterPanel({ requestId, status }: { requestId: str
           <div><label htmlFor="stp" className="mb-1 block text-[12.5px] font-medium">Choose from my list</label>
             <select id="stp" className="rounded-control border border-border bg-surface px-3 py-2 text-[13.5px]" value={pick} onChange={(e) => setPick(e.target.value)}><option value="">Choose…</option>{mine.data.map((t) => <option key={t.agentId} value={t.agentId}>{t.name}</option>)}</select></div>
           <Button loading={save.isPending} disabled={!pick} onClick={() => save.mutate()}>Save</Button>
-          {current.data?.chosen && <Button variant="ghost" loading={save.isPending} onClick={() => { setPick(""); save.mutate(); }}>Remove transporter</Button>}
         </div>
       )}
       {canPick && mine.data && mine.data.length === 0 && <p className="text-[13px] text-body">Your list is empty. <Link to={`/${routeBase(role)}/transporters`} className="text-primary hover:underline">Add a transporter</Link>.</p>}
+      {canPick && current.data?.chosen && <Button variant="ghost" loading={save.isPending} onClick={() => { setPick(""); save.mutate(); }}>Remove transporter</Button>}
     </Card>
   );
 }
