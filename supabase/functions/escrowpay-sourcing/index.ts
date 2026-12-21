@@ -380,7 +380,7 @@ async function syncSourcingSettlement(db: Db, requestId: string) {
     if (clientMinor > 0) add("user_available:" + request.client_id, clientMinor, "refund", "sourcing-dispute:" + requestId + ":client");
     const { error } = await db.rpc("ledger_post_batch", { p_transfers: lines });
     if (error) throw new HttpError(409, "Provider dispute settlement is complete but the internal ledger mirror could not be posted.");
-    await db.from("wallet_reservations").update({ status: settlementType === "procurement_failed" || sourcerMinor === 0 ? "released" : "settled", closed_at: new Date().toISOString() }).eq("sourcing_request_id", requestId);
+    await db.from("wallet_reservations").update({ status: settlementType === "procurement_failed" || sourcerMinor + deliveryAgentMinor === 0 ? "released" : "settled", closed_at: new Date().toISOString() }).eq("sourcing_request_id", requestId);
     await db.from("sourcing_requests").update({ reserved_minor: 0, provider_refunded_at: clientMinor > 0 ? new Date().toISOString() : null }).eq("id", requestId);
     if (settlementType === "procurement_failed") {
       if (request.status === "PROCUREMENT_FAILED") await transitionSourcing(db, request, "REFUNDED", null);
@@ -548,7 +548,17 @@ async function confirmReceipt(db: Db, ep: Api, userId: string, requestId: string
     const release = role === "sourcer" ? a.sourcerMinor : role === "delivery_agent" ? a.deliveryAgentMinor : a.platformMinor;
     return { id: p.id, release, refund: Math.max(0, Number(p.amount_minor) - release) };
   });
-  await setSettlementTargets(db, requestId, "receipt", targets, { settlement_saving_minor: a.savingMinor });
+  if (existingSettlementType === "receipt") {
+    for (const p of payments) {
+      const meta = record(p.provider_metadata);
+      const target = targets.find((t) => t.id === p.id)!;
+      if (Number(meta.settlement_release_minor ?? 0) !== target.release || Number(meta.settlement_refund_minor ?? 0) !== target.refund) {
+        throw new HttpError(409, "The recorded receipt settlement differs from the current sourcing allocation. Manual reconciliation is required.");
+      }
+    }
+  } else {
+    await setSettlementTargets(db, requestId, "receipt", targets, { settlement_saving_minor: a.savingMinor });
+  }
   await applyTargets(db, ep, payments, "Sourcing receipt confirmed by the client.");
   return await syncSourcingSettlement(db, requestId);
 }
@@ -587,10 +597,6 @@ async function resolveDispute(db: Db, ep: Api, req: Request, adminId: string, re
     const release = p.payee_role === "sourcer" ? sourcerRelease : p.payee_role === "delivery_agent" ? deliveryRelease : 0;
     return { id: p.id, release, refund: Math.max(0, Number(p.amount_minor) - release) };
   });
-  await setSettlementTargets(db, requestId, "dispute", targets, {
-    sourcer_settlement_minor: sourcerRelease, delivery_settlement_minor: deliveryRelease,
-    resolution_note: note.trim().slice(0, 2000), sourcer_percent: sourcerPercent,
-  });
   const existingDecision = payments.map((p) => record(p.provider_metadata)).find((m) => m.settlement_type === "dispute");
   if (existingDecision && (Number(existingDecision.sourcer_percent) !== sourcerPercent || String(existingDecision.resolution_note ?? "") !== note.trim().slice(0, 2000))) {
     throw new HttpError(409, "A different dispute decision has already been recorded. Reconcile the existing decision before any change.");
@@ -598,6 +604,10 @@ async function resolveDispute(db: Db, ep: Api, req: Request, adminId: string, re
   const existingSettlementType = payments.map((p) => String(record(p.provider_metadata).settlement_type ?? "")).find(Boolean);
   if (existingSettlementType && existingSettlementType !== "dispute") throw new HttpError(409, "A different sourcing settlement decision is already recorded.");
   if (!existingDecision) {
+    await setSettlementTargets(db, requestId, "dispute", targets, {
+      sourcer_settlement_minor: sourcerRelease, delivery_settlement_minor: deliveryRelease,
+      resolution_note: note.trim().slice(0, 2000), sourcer_percent: sourcerPercent,
+    });
     await db.from("audit_log").insert({
       actor_user_id: adminId, action: "SOURCING_DISPUTE_RESOLUTION_RECORDED", entity_type: "sourcing_request", entity_id: requestId,
       after_state: { sourcerPercent, note: note.trim(), sourcerRelease, deliveryRelease, providerSettlementPending: true },
