@@ -141,7 +141,7 @@ begin
   perform public.assert_platform_admin();
 
   if p_pct is null or p_pct < 0 or p_pct > 100 then
-    raise exception 'Commission must be between 0 and 100%.'
+    raise exception 'Commission must be between 0 and 100%%.'
       using errcode = 'check_violation';
   end if;
   if coalesce(trim(p_note), '') = '' then
