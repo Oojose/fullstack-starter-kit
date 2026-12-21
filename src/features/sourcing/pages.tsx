@@ -214,7 +214,7 @@ function PurchaseForm({ requestId, quotedMinor, currency }: { requestId: string;
   const amountValid = f.amount !== "" && Number.isFinite(amountMinor) && amountMinor >= 0;
   const done = () => { qc.invalidateQueries({ queryKey: ["sourcing"] }); };
   const save = useMutation({ mutationFn: () => sourcingRepository.progress(requestId, "record_purchase", { sellerName: f.seller, amountMinor, paymentMethod: f.method, receiptNumber: f.receipt, notes: f.notes, evidence: ev, sellerPhone: f.phone, sellerLocation: f.location }), onSuccess: () => { done(); qc.invalidateQueries({ queryKey: ["external-sellers"] }); pushToast("success", "Purchase recorded."); }, onError: (e: Error) => pushToast("error", e.message) });
-  const fail = useMutation({ mutationFn: () => sourcingRepository.progress(requestId, "procurement_failed", { reason }), onSuccess: (r) => { done(); pushToast("success", r.pending ? "EscrowPay refund processing has started. The client is credited after provider confirmation." : "The client was refunded in full."); }, onError: (e: Error) => pushToast("error", e.message) });
+  const fail = useMutation({ mutationFn: () => sourcingRepository.progress(requestId, "procurement_failed", { reason }), onSuccess: (r) => { done(); pushToast("success", r.blocked ? "The refund instructions are saved, but EscrowPay refund execution is waiting for sandbox verification." : r.pending ? "EscrowPay refund processing has started. The client is credited after provider confirmation." : "The client was refunded in full."); }, onError: (e: Error) => pushToast("error", e.message) });
   return (
     <Card className="space-y-3">
       <h2>Record your purchase</h2>
@@ -254,7 +254,7 @@ function ReceiptPanel({ requestId, savingMinor, currency }: { requestId: string;
   const qc = useQueryClient();
   const [reporting, setReporting] = useState(false);
   const [reason, setReason] = useState("");
-  const confirm = useMutation({ mutationFn: () => sourcingRepository.confirmReceipt(requestId), onSuccess: (r) => { qc.invalidateQueries({ queryKey: ["sourcing"] }); qc.invalidateQueries({ queryKey: ["wallet"] }); pushToast("success", r.pending ? "Receipt confirmed. EscrowPay is processing the payee releases and any unused-budget refund." : r.savingMinor > 0 ? `Receipt confirmed. ${money(major(r.savingMinor), currency)} was returned to your TES balance.` : "Receipt confirmed. Your Sourcer has been paid."); }, onError: (e: Error) => pushToast("error", e.message) });
+  const confirm = useMutation({ mutationFn: () => sourcingRepository.confirmReceipt(requestId), onSuccess: (r) => { qc.invalidateQueries({ queryKey: ["sourcing"] }); qc.invalidateQueries({ queryKey: ["wallet"] }); pushToast("success", r.blocked ? "Receipt confirmed. Provider release/refund execution is waiting for sandbox verification; balances update after EscrowPay confirms the payees." : r.pending ? "Receipt confirmed. EscrowPay is processing the payee releases and any unused-budget refund." : r.savingMinor > 0 ? `Receipt confirmed. ${money(major(r.savingMinor), currency)} was returned to your TES balance.` : "Receipt confirmed. Your Sourcer has been paid."); }, onError: (e: Error) => pushToast("error", e.message) });
   const dispute = useMutation({ mutationFn: () => sourcingRepository.confirmReceipt(requestId, { dispute: true, reason }), onSuccess: () => { qc.invalidateQueries({ queryKey: ["sourcing"] }); pushToast("success", "Dispute opened. The funds are held."); }, onError: (e: Error) => pushToast("error", e.message) });
   return (
     <Card className="space-y-3">
@@ -307,6 +307,7 @@ export function SourcingDetailPage() {
     onSuccess: (result) => {
       refresh();
       if (result.settlement?.settled) pushToast("success", "EscrowPay provider settlement is complete.");
+      else if (result.blocked) pushToast("success", "Provider instructions are saved. Settlement execution is waiting for sandbox verification.");
       else if (result.settlement?.pending) pushToast("success", "Provider status refreshed. Settlement is still processing.");
       else if (result.needsReview) pushToast("error", "The provider-held amount needs manual reconciliation before procurement can continue.");
       else pushToast("success", result.allFunded
@@ -354,7 +355,7 @@ export function SourcingDetailPage() {
       {(isClient || isMySourcing || isAssignedTransporter) && ["SETTLEMENT_READY", "PROCUREMENT_FAILED", "RESOLVED"].includes(r.status) && payments.length > 0 && (
         <Card className="space-y-3">
           <div className="flex items-center justify-between gap-2"><h2>Provider settlement</h2><StatusBadge tone="warning">Awaiting confirmation</StatusBadge></div>
-          <p className="text-[13px] text-body">EscrowPay is processing the recorded release or refund instructions. TES updates the internal settlement ledger only after the provider confirms the final amounts.</p>
+          <p className="text-[13px] text-body">EscrowPay settlement instructions are recorded. Release and refund execution remains gated on sandbox verification; TES updates the internal ledger only after provider confirmation.</p>
           <Button variant="secondary" loading={reconcilePayments.isPending} onClick={() => reconcilePayments.mutate()}>Refresh settlement status</Button>
         </Card>
       )}
