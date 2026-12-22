@@ -45,8 +45,9 @@ type Db = ReturnType<typeof serviceClient>;
 type Api = ReturnType<typeof createEscrowPayClient>;
 
 async function getVerifiedParticipant(db: Db, userId: string) {
-  const { data } = await db.from("marketplace_provider_participants").select("party_id,verification_status")
+  const { data, error } = await db.from("marketplace_provider_participants").select("party_id,verification_status")
     .eq("user_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle();
+  if (error) throw new HttpError(500, "Could not verify the EscrowPay identity record.");
   if (!data || data.verification_status !== "verified" || !data.party_id) {
     throw new HttpError(409, "Every sourcing payer and payee must complete EscrowPay identity verification before checkout.");
   }
@@ -54,9 +55,10 @@ async function getVerifiedParticipant(db: Db, userId: string) {
 }
 
 async function getVerifiedPayout(db: Db, userId: string, partyId: string) {
-  const { data } = await db.from("marketplace_provider_payout_accounts")
+  const { data, error } = await db.from("marketplace_provider_payout_accounts")
     .select("payout_account_id,provider_party_id,payout_eligible,verification_status,account_name_match")
     .eq("user_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", "test").eq("is_default", true).maybeSingle();
+  if (error) throw new HttpError(500, "Could not verify the EscrowPay payout destination.");
   if (!data || data.provider_party_id !== partyId || data.verification_status !== "verified" || !data.payout_eligible || data.account_name_match !== true || !data.payout_account_id) {
     throw new HttpError(409, "The sourcing payee needs a verified EscrowPay payout account matching their verified party.");
   }
@@ -663,77 +665,137 @@ async function setSettlementTargets(db: Db, requestId: string, type: string, tar
   }
 }
 
+async function preflightSourcingCheckout(
+  db: Db,
+  ep: Api,
+  userId: string,
+  request: Record<string, unknown>,
+  quote: Record<string, unknown>,
+) {
+  if (request.client_id !== userId) throw new HttpError(403, "Only the client can approve and fund this sourcing quote.");
+  if (!request.sourcer_id) throw new HttpError(409, "A Sourcer must accept the request before quote payment can begin.");
+  const hasTransporter = Boolean(request.transporter_id);
+  const plan = sourcingPlan(quote, hasTransporter);
+  const budgetMinor = Number(request.max_budget_minor ?? request.budget_minor ?? 0);
+  if (!Number.isSafeInteger(plan.totalMinor) || plan.totalMinor <= 0
+      || !Number.isSafeInteger(budgetMinor) || budgetMinor <= 0 || plan.totalMinor > budgetMinor) {
+    throw new HttpError(409, "The quote total does not match its allocation or exceeds the approved budget ceiling.");
+  }
+
+  const { data: priorRows, error: priorRowsError } = await db.from("sourcing_provider_payments")
+    .select("quote_id,payee_role,payee_id,amount_minor,provider_party_id,provider_payout_account_id,provider_transaction_id")
+    .eq("request_id", String(request.id));
+  if (priorRowsError) throw new HttpError(500, "Could not check existing sourcing provider payments.");
+  if ((priorRows ?? []).some((row) => row.quote_id !== quote.id)) {
+    throw new HttpError(409, "A different quote already has provider transactions. Reconcile those transactions before changing the quote.");
+  }
+
+  const payerPartyId = await getVerifiedParticipant(db, userId);
+  const sourcerPartyId = await getVerifiedParticipant(db, String(request.sourcer_id));
+  const sourcerPayoutId = await getVerifiedPayout(db, String(request.sourcer_id), sourcerPartyId);
+  const payeeConfigs: Array<{ role: string; payeeId: string | null; partyId: string; payoutId: string; amountMinor: number }> = [
+    { role: "sourcer", payeeId: String(request.sourcer_id), partyId: sourcerPartyId, payoutId: sourcerPayoutId, amountMinor: plan.payees.find((p) => p.role === "sourcer")?.amountMinor ?? 0 },
+  ];
+
+  if (hasTransporter) {
+    const { data: agentProfile, error: agentProfileError } = await db.from("agent_profiles")
+      .select("managed,claimed_at").eq("user_id", String(request.transporter_id)).maybeSingle();
+    if (agentProfileError) throw new HttpError(500, "Could not verify the selected transporter account.");
+    if (!agentProfile || (agentProfile.managed && !agentProfile.claimed_at)) {
+      throw new HttpError(409, "The selected transporter must have an active TES account before their fee can be funded.");
+    }
+    const transporterPartyId = await getVerifiedParticipant(db, String(request.transporter_id));
+    const transporterPayoutId = await getVerifiedPayout(db, String(request.transporter_id), transporterPartyId);
+    payeeConfigs.push({ role: "delivery_agent", payeeId: String(request.transporter_id), partyId: transporterPartyId, payoutId: transporterPayoutId, amountMinor: plan.payees.find((p) => p.role === "delivery_agent")?.amountMinor ?? 0 });
+  }
+
+  const platformAmount = plan.payees.find((p) => p.role === "platform")?.amountMinor ?? 0;
+  if (platformAmount > 0) {
+    const platformPartyId = Deno.env.get("ESCROWPAY_PLATFORM_PARTY_ID") ?? "";
+    const platformPayoutId = Deno.env.get("ESCROWPAY_PLATFORM_PAYOUT_ACCOUNT_ID") ?? "";
+    if (!platformPartyId || !platformPayoutId) throw new HttpError(503, "The platform payee is not configured for EscrowPay.");
+    const [{ data: platformParticipant, error: participantError }, { data: platformPayout, error: payoutError }] = await Promise.all([
+      db.from("marketplace_provider_participants").select("party_id,verification_status")
+        .eq("party_id", platformPartyId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle(),
+      db.from("marketplace_provider_payout_accounts").select("provider_party_id,payout_eligible,verification_status,account_name_match")
+        .eq("payout_account_id", platformPayoutId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle(),
+    ]);
+    if (participantError || payoutError) throw new HttpError(500, "Could not verify the platform EscrowPay payout destination.");
+    if (!platformParticipant || platformParticipant.verification_status !== "verified" || !platformPayout
+        || platformPayout.provider_party_id !== platformPartyId || platformPayout.verification_status !== "verified"
+        || !platformPayout.payout_eligible || platformPayout.account_name_match !== true) {
+      throw new HttpError(409, "The platform payee does not have a verified EscrowPay payout destination.");
+    }
+    payeeConfigs.push({ role: "platform", payeeId: null, partyId: platformPartyId, payoutId: platformPayoutId, amountMinor: platformAmount });
+  }
+
+  for (const row of priorRows ?? []) {
+    const expected = payeeConfigs.find((payee) => payee.role === row.payee_role);
+    if (!expected || Number(row.amount_minor) !== expected.amountMinor || row.payee_id !== expected.payeeId
+        || row.provider_party_id !== expected.partyId || row.provider_payout_account_id !== expected.payoutId) {
+      throw new HttpError(409, "A saved sourcing payee payment no longer matches the verified quote allocation. Manual reconciliation is required.");
+    }
+  }
+
+  const needsNewTransaction = plan.payees.some((payee) =>
+    !(priorRows ?? []).some((row) => row.payee_role === payee.role && Boolean(row.provider_transaction_id))
+  );
+  if (needsNewTransaction) {
+    const feeConfiguration = unwrapData(await ep.request<Record<string, unknown>>("/fees/configuration"));
+    if (!isEscrowPayFeeConfigurationSafe(feeConfiguration)) {
+      throw new HttpError(409, "EscrowPay test fee settings must be payer-borne with zero provider marketplace commission. No sourcing checkout was started.");
+    }
+  }
+  return { plan, payerPartyId, payeeConfigs };
+}
+
 async function createCheckout(db: Db, ep: Api, userId: string, requestId: string, quoteId: string) {
   const { data: initialRequest, error: requestError } = await db.from("sourcing_requests").select("*").eq("id", requestId).maybeSingle();
   if (requestError) throw new HttpError(500, "Could not load the sourcing request.");
   if (!initialRequest || initialRequest.client_id !== userId) throw new HttpError(403, "Only the client can approve and fund this sourcing quote.");
-  const { data: candidateQuote, error: quoteError } = await db.from("sourcing_quotes").select("id").eq("id", quoteId).eq("request_id", requestId).maybeSingle();
+  const { data: candidateQuote, error: quoteError } = await db.from("sourcing_quotes").select("*")
+    .eq("id", quoteId).eq("request_id", requestId).maybeSingle();
   if (quoteError) throw new HttpError(500, "Could not load the selected sourcing quote.");
   if (!candidateQuote) throw new HttpError(404, "The selected sourcing quote was not found.");
 
-  // This RPC locks the request row, verifies the latest quote, snapshots its allocation,
-  // and moves the request to PAYMENT_PENDING in one transaction. Quote submission and
-  // transporter selection take the same row lock, so neither can race this payee plan.
+  // Validate every party, payout destination and provider fee rule before the
+  // database RPC locks the approved quote and transporter assignment.
+  const preflight = await preflightSourcingCheckout(db, ep, userId, initialRequest, candidateQuote);
+
+  // This RPC locks the request row, verifies the latest quote and expected transporter,
+  // snapshots the allocation, and moves the request to PAYMENT_PENDING atomically.
   const { data: claimedRequest, error: claimError } = await db.rpc("claim_sourcing_quote_for_payment", {
-    p_request_id: requestId, p_quote_id: quoteId, p_client_id: userId,
+    p_request_id: requestId,
+    p_quote_id: quoteId,
+    p_client_id: userId,
+    p_expected_transporter_id: initialRequest.transporter_id ?? null,
   });
   if (claimError || !claimedRequest || typeof claimedRequest !== "object") {
     throw new HttpError(409, "The quote or transporter assignment changed before checkout could be locked. Refresh and try again.");
   }
   const request = record(claimedRequest) as typeof initialRequest;
   if (String(request.id ?? "") !== requestId || String(request.client_id ?? "") !== userId
-      || String(request.status ?? "") !== "PAYMENT_PENDING") {
-    throw new HttpError(409, "The sourcing request could not be locked for this checkout.");
+      || String(request.status ?? "") !== "PAYMENT_PENDING"
+      || request.sourcer_id !== initialRequest.sourcer_id
+      || request.transporter_id !== initialRequest.transporter_id
+      || request.currency !== initialRequest.currency) {
+    throw new HttpError(409, "The sourcing request changed before checkout could be locked. No new provider transaction was created.");
   }
   const { data: quote, error: approvedQuoteError } = await db.from("sourcing_quotes").select("*")
     .eq("id", quoteId).eq("request_id", requestId).maybeSingle();
   if (approvedQuoteError || !quote) throw new HttpError(409, "The locked approved quote could not be reloaded.");
-  const hasTransporter = Boolean(request.transporter_id);
-  const plan = sourcingPlan(quote, hasTransporter);
-  if (plan.totalMinor <= 0 || plan.totalMinor > Number(request.max_budget_minor ?? request.budget_minor ?? 0)) {
-    throw new HttpError(409, "The quote total does not match its allocation or exceeds the approved budget ceiling.");
-  }
-  const { data: priorRows, error: priorRowsError } = await db.from("sourcing_provider_payments")
-    .select("quote_id").eq("request_id", requestId);
-  if (priorRowsError) throw new HttpError(500, "Could not check existing sourcing provider payments.");
-  if ((priorRows ?? []).some((row) => row.quote_id !== quoteId)) {
-    throw new HttpError(409, "A different quote already has provider transactions. Reconcile those transactions before changing the quote.");
-  }
-  if (!request.sourcer_id) throw new HttpError(409, "A Sourcer must accept the request before quote payment can begin.");
-  const payerPartyId = await getVerifiedParticipant(db, userId);
-  const sourcerPartyId = await getVerifiedParticipant(db, request.sourcer_id);
-  const sourcerPayoutId = await getVerifiedPayout(db, request.sourcer_id, sourcerPartyId);
-  const payeeConfigs: Array<{ role: string; payeeId: string | null; partyId: string; payoutId: string; amountMinor: number }> = [
-    { role: "sourcer", payeeId: request.sourcer_id, partyId: sourcerPartyId, payoutId: sourcerPayoutId, amountMinor: plan.payees.find((p) => p.role === "sourcer")?.amountMinor ?? 0 },
-  ];
-  if (hasTransporter) {
-    const { data: agentProfile } = await db.from("agent_profiles").select("managed,claimed_at").eq("user_id", request.transporter_id).maybeSingle();
-    if (!agentProfile || (agentProfile.managed && !agentProfile.claimed_at)) throw new HttpError(409, "The selected transporter must have an active TES account before their fee can be funded.");
-    const transporterPartyId = await getVerifiedParticipant(db, request.transporter_id);
-    const transporterPayoutId = await getVerifiedPayout(db, request.transporter_id, transporterPartyId);
-    payeeConfigs.push({ role: "delivery_agent", payeeId: request.transporter_id, partyId: transporterPartyId, payoutId: transporterPayoutId, amountMinor: plan.payees.find((p) => p.role === "delivery_agent")?.amountMinor ?? 0 });
-  }
-  const platformAmount = plan.payees.find((p) => p.role === "platform")?.amountMinor ?? 0;
-  if (platformAmount > 0) {
-    const platformPartyId = Deno.env.get("ESCROWPAY_PLATFORM_PARTY_ID") ?? "";
-    const platformPayoutId = Deno.env.get("ESCROWPAY_PLATFORM_PAYOUT_ACCOUNT_ID") ?? "";
-    if (!platformPartyId || !platformPayoutId) throw new HttpError(503, "The platform payee is not configured for EscrowPay.");
-    const { data: platformParticipant } = await db.from("marketplace_provider_participants").select("party_id,verification_status")
-      .eq("party_id", platformPartyId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle();
-    const { data: platformPayout } = await db.from("marketplace_provider_payout_accounts").select("provider_party_id,payout_eligible,verification_status,account_name_match")
-      .eq("payout_account_id", platformPayoutId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle();
-    if (!platformParticipant || platformParticipant.verification_status !== "verified" || !platformPayout ||
-        platformPayout.provider_party_id !== platformPartyId || platformPayout.verification_status !== "verified" ||
-        !platformPayout.payout_eligible || platformPayout.account_name_match !== true) {
-      throw new HttpError(409, "The platform payee does not have a verified EscrowPay payout destination.");
-    }
-    payeeConfigs.push({ role: "platform", payeeId: null, partyId: platformPartyId, payoutId: platformPayoutId, amountMinor: platformAmount });
-  }
+  const plan = sourcingPlan(quote, Boolean(request.transporter_id));
+  const samePlan = plan.totalMinor === preflight.plan.totalMinor
+    && plan.payees.length === preflight.plan.payees.length
+    && plan.payees.every((payee, index) => payee.role === preflight.plan.payees[index]?.role
+      && payee.amountMinor === preflight.plan.payees[index]?.amountMinor);
+  if (!samePlan) throw new HttpError(409, "The approved quote allocation changed during checkout preflight. Refresh before trying again.");
+
   const checkoutLinks = [];
-  for (const payee of payeeConfigs) {
+  for (const payee of preflight.payeeConfigs) {
     if (payee.amountMinor <= 0) continue;
     const result = await createOrReuseSourcingCheckout(db, ep, {
-      requestId, quoteId, payerId: userId, payerPartyId, payeeId: payee.payeeId,
+      requestId, quoteId, payerId: userId, payerPartyId: preflight.payerPartyId, payeeId: payee.payeeId,
       payeeRole: payee.role, payeePartyId: payee.partyId, payoutAccountId: payee.payoutId,
       amountMinor: payee.amountMinor, currency: String(request.currency), productType: String(request.product_type),
     });
