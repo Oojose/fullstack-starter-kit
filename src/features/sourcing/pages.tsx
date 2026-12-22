@@ -383,7 +383,7 @@ export function SourcingDetailPage() {
         </Card>
       )}
       {(isClient || isMySourcing) && r.quotedGoodsMinor > 0 && <MoneyBreakdown breakdown={sourcingBreakdown({ ...r, hasDeliveryAgent: Boolean(r.transporterId) })} stage={sourcingStage(r.status)} currency={r.currency} />}
-      {(isClient || isMySourcing) && <SourcingTransporterPanel requestId={r.id} status={r.status} />
+      {(isClient || isMySourcing) && <SourcingTransporterPanel requestId={r.id} status={r.status} />}
       {isClient && r.reservedMinor > 0 && <p className="rounded-control bg-canvas px-3 py-2 text-[13px] text-body">{money(major(r.reservedMinor), r.currency)} is provider-funded and mirrored in the internal sourcing reservation and settlement ledger. It is not a withdrawable wallet balance.</p>}
 
       {myOffer?.status === "offered" && r.status === "SOURCER_OFFERED" && (
