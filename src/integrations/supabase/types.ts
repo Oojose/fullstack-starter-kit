@@ -9484,6 +9484,28 @@ export type Database = {
           status: string
         }[]
       }
+      claim_sourcing_quote_for_payment: {
+        Args: { p_client_id: string; p_quote_id: string; p_request_id: string }
+        Returns: Json
+      }
+      submit_sourcing_quote_atomic: {
+        Args: {
+          p_actor_id: string
+          p_charges_minor: number
+          p_delivery_fee_minor: number
+          p_delivery_terms?: string | null
+          p_expires_at?: string | null
+          p_goods_cost_minor: number
+          p_platform_fee_minor: number
+          p_proposer_role: string
+          p_quality_terms?: string | null
+          p_quantity?: number | null
+          p_request_id: string
+          p_seller_terms?: string | null
+          p_sourcer_fee_minor: number
+        }
+        Returns: Json
+      }
       transition_sourcing_request: {
         Args: {
           p_actor_id: string | null
