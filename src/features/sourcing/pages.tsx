@@ -369,13 +369,7 @@ export function SourcingDetailPage() {
           <p className="text-[12px] text-body">Client budget, Sourcer pricing, negotiation notes and procurement records are private to the client and Sourcer.</p>
         </Card>
       )}
-        <div className="flex justify-between"><span className="text-body">Market</span><span>{r.marketName ?? "Any"}{r.marketAutoResolved ? " (nearest to your location)" : ""}</span></div>
-        <div className="flex justify-between"><span className="text-body">{isClient ? "Your budget ceiling" : "Client's budget ceiling"}</span><span>{money(major(r.budgetMinor), r.currency)}</span></div>
-        <div className="flex justify-between"><span className="text-body">{isClient ? "Sourcer" : "Client"}</span><span>{(isClient ? r.sourcerName : r.clientName) ?? "Being matched"}</span></div>
-        <div className="flex justify-between"><span className="text-body">Price negotiated by</span><span>{r.bargainingMode === "sourcer" ? "The Sourcer" : r.bargainingMode === "client" ? "The client" : "Either"}</span></div>
-        {Object.entries(r.attributes).filter(([, v]) => v !== "" && v !== false).map(([k, v]) => <div key={k} className="flex justify-between"><span className="text-body">{schema.fields.find((f) => f.key === k)?.label ?? k}</span><span>{String(v)}</span></div>)}
-        {r.instructions && <p className="border-t border-border pt-2 text-body">{r.instructions}</p>}
-      </Card>
+
 
       {(isClient || isMySourcing || isAssignedTransporter) && ["SETTLEMENT_READY", "PROCUREMENT_FAILED", "DISPUTED", "RESOLVED"].includes(r.status) && payments.length > 0 && (
         <Card className="space-y-3">
