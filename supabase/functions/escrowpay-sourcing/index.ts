@@ -23,6 +23,9 @@ const stableUuid = async (value: string) => {
 const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const providerStatus = (tx: Record<string, unknown>) => String(tx.status ?? "").toLowerCase();
+const providerOnHold = (tx: Record<string, unknown>) =>
+  tx.compliance_hold === true || tx.administrative_hold === true
+  || ["under_review", "compliance_hold", "administrative_hold", "on_hold", "held"].includes(providerStatus(tx));
 const txId = (tx: Record<string, unknown>) => String(tx.id ?? tx.transaction_id ?? "");
 const fundedMinor = (tx: Record<string, unknown>) => Number(tx.funded_minor ?? 0);
 const releasedMinor = (tx: Record<string, unknown>) => Number(tx.released_minor ?? 0);
@@ -97,6 +100,7 @@ async function updatePaymentFromTransaction(db: Db, payment: Record<string, unkn
     throw new HttpError(409, "EscrowPay transaction amount, currency or balance fields do not match the saved sourcing payment.");
   }
   const underfunded = FUNDED.includes(status) && funded !== amount;
+  const onHold = providerOnHold(tx);
   const isFullySettled = funded > 0 && released + refunded >= funded;
   const isFullyRefunded = refunded >= funded && released === 0 && funded > 0;
   const savedMeta = record(payment.provider_metadata);
@@ -104,6 +108,7 @@ async function updatePaymentFromTransaction(db: Db, payment: Record<string, unkn
     ...savedMeta,
     funding_fee_deducted_minor: Number(tx.funding_fee_deducted_minor ?? savedMeta.funding_fee_deducted_minor ?? 0),
     provider_transaction_status: status,
+    provider_compliance_hold: onHold,
   };
   const update = {
     provider_last_status: status,
@@ -113,7 +118,7 @@ async function updatePaymentFromTransaction(db: Db, payment: Record<string, unkn
     provider_settlement_status: isFullySettled ? "settled" : "pending",
     settled_at: isFullySettled ? (payment.settled_at ?? new Date().toISOString()) : payment.settled_at ?? null,
     refund_status: isFullyRefunded ? "succeeded" : refunded > 0 ? "partial" : "not_requested",
-    status: underfunded ? "funding_review" : isFullyRefunded ? "refunded" : isFullySettled ? "settled" : FUNDED.includes(status) ? "funded" : TERMINAL_FAILURE.includes(status) ? "failed" : "processing",
+    status: onHold || underfunded ? "funding_review" : isFullyRefunded ? "refunded" : isFullySettled ? "settled" : FUNDED.includes(status) ? "funded" : TERMINAL_FAILURE.includes(status) ? "failed" : "processing",
     provider_metadata: updateMeta,
     updated_at: new Date().toISOString(),
   };
@@ -147,6 +152,7 @@ async function createOrReuseSourcingCheckout(db: Db, ep: Api, args: {
       }
       const updated = await updatePaymentFromTransaction(db, payment, active);
       const status = providerStatus(active);
+      if (updated.status === "funding_review" || providerOnHold(active)) throw new HttpError(409, "EscrowPay has placed this sourcing payee transaction under review. No checkout or procurement action is available until provider review is cleared.");
       if (FUNDED.includes(status) && (fundedMinor(active) !== args.amountMinor || releasedMinor(active) !== 0 || refundedMinor(active) !== 0)) {
         throw new HttpError(409, "EscrowPay reports a funded transaction with a lower held amount than the agreed payee allocation. Procurement is blocked for reconciliation.");
       }
@@ -211,6 +217,19 @@ async function createOrReuseSourcingCheckout(db: Db, ep: Api, args: {
   }
   active = unwrapData(await ep.transaction(transactionId));
   const activeMetadata = record(active.metadata);
+  const activeStatus = providerStatus(active);
+  if (providerOnHold(active)) throw new HttpError(409, "EscrowPay has placed this sourcing payee transaction under review. No checkout was opened.");
+  if (TERMINAL_FAILURE.includes(activeStatus) || SETTLED_PROVIDER_STATES.includes(activeStatus)) {
+    throw new HttpError(409, "EscrowPay returned a terminal sourcing transaction state. Support reconciliation is required before another checkout.");
+  }
+  if (FUNDED.includes(activeStatus)) {
+    const updated = await updatePaymentFromTransaction(db, payment, active);
+    if (updated.status !== "funded") throw new HttpError(409, "The provider-funded sourcing amount is not eligible for procurement. Manual reconciliation is required.");
+    return { payment: updated, checkoutUrl: null, funded: true };
+  }
+  if (!["created", "funding_started", "partially_funded"].includes(activeStatus)) {
+    throw new HttpError(409, "EscrowPay returned an unsupported sourcing transaction state. No checkout was opened.");
+  }
   if (Number(active.amount_minor) !== args.amountMinor || String(active.currency ?? "").toUpperCase() !== args.currency.toUpperCase()
       || String(activeMetadata.tes_sourcing_request_id ?? "") !== args.requestId
       || String(activeMetadata.tes_quote_id ?? "") !== args.quoteId
@@ -256,20 +275,34 @@ async function syncSourcingFunding(db: Db, requestId: string) {
   if (!quote) throw new HttpError(409, "The approved sourcing quote is missing.");
   const plan = sourcingPlan(quote, Boolean(request.transporter_id));
   const expected = plan.payees.map((payee) => rows.find((row) => row.payee_role === payee.role && Number(row.amount_minor) === payee.amountMinor));
-  const underfunded = expected.some((row) => row && String(row.provider_last_status ?? "") === "funded" && (Number(row.provider_funded_minor ?? 0) !== Number(row.amount_minor) || Number(row.provider_released_minor ?? 0) !== 0 || Number(row.provider_refunded_minor ?? 0) !== 0));
+  if (rows.length > plan.payees.length || rows.some((row) => !plan.payees.some((payee) => payee.role === row.payee_role && payee.amountMinor === Number(row.amount_minor)))) {
+    throw new HttpError(409, "Unexpected sourcing payee payment rows exist for this quote. Manual reconciliation is required.");
+  }
+  const underfunded = expected.some((row) => row && (
+    row.status === "funding_review" || record(row.provider_metadata).provider_compliance_hold === true
+    || (String(row.provider_last_status ?? "") === "funded" && (
+      Number(row.provider_funded_minor ?? 0) !== Number(row.amount_minor)
+      || Number(row.provider_released_minor ?? 0) !== 0
+      || Number(row.provider_refunded_minor ?? 0) !== 0
+    ))
+  ));
   if (underfunded) {
     for (const row of expected) {
-      if (row && String(row.provider_last_status ?? "") === "funded" && (Number(row.provider_funded_minor ?? 0) !== Number(row.amount_minor) || Number(row.provider_released_minor ?? 0) !== 0 || Number(row.provider_refunded_minor ?? 0) !== 0)) {
+      if (row && (row.status === "funding_review" || record(row.provider_metadata).provider_compliance_hold === true || (String(row.provider_last_status ?? "") === "funded" && (Number(row.provider_funded_minor ?? 0) !== Number(row.amount_minor) || Number(row.provider_released_minor ?? 0) !== 0 || Number(row.provider_refunded_minor ?? 0) !== 0)))) {
         await db.from("sourcing_provider_payments").update({ status: "funding_review", updated_at: new Date().toISOString() }).eq("id", row.id);
       }
     }
     const fundedCount = expected.filter((row) => row && String(row.provider_last_status ?? "") === "funded" && Number(row.provider_funded_minor ?? 0) === Number(row.amount_minor) && Number(row.provider_released_minor ?? 0) === 0 && Number(row.provider_refunded_minor ?? 0) === 0).length;
     return { allFunded: false, fundedCount, paymentCount: plan.payees.length, needsReview: true };
   }
-  const allFunded = expected.length === plan.payees.length && expected.every((row) =>
-    row && FUNDED.includes(String(row.provider_last_status ?? "")) && Number(row.provider_funded_minor ?? 0) === Number(row.amount_minor) && Number(row.provider_released_minor ?? 0) === 0 && Number(row.provider_refunded_minor ?? 0) === 0
+  const allFunded = rows.length === plan.payees.length && expected.every((row) =>
+    row && row.status !== "funding_review" && record(row.provider_metadata).provider_compliance_hold !== true
+    && FUNDED.includes(String(row.provider_last_status ?? ""))
+    && Number(row.provider_funded_minor ?? 0) === Number(row.amount_minor)
+    && Number(row.provider_released_minor ?? 0) === 0
+    && Number(row.provider_refunded_minor ?? 0) === 0
   );
-  const fundedCount = expected.filter((row) => row && FUNDED.includes(String(row.provider_last_status ?? "")) && Number(row.provider_funded_minor ?? 0) >= Number(row.amount_minor)).length;
+  const fundedCount = expected.filter((row) => row && row.status !== "funding_review" && record(row.provider_metadata).provider_compliance_hold !== true && FUNDED.includes(String(row.provider_last_status ?? "")) && Number(row.provider_funded_minor ?? 0) === Number(row.amount_minor) && Number(row.provider_released_minor ?? 0) === 0 && Number(row.provider_refunded_minor ?? 0) === 0).length;
   if (!allFunded) return { allFunded: false, fundedCount, paymentCount: plan.payees.length, needsReview: false };
   const totalFunded = expected.reduce((sum, row) => sum + Number(row?.provider_funded_minor ?? 0), 0);
   if (totalFunded !== plan.totalMinor) throw new HttpError(409, "Provider-held sourcing funds do not match the approved allocation. Procurement is blocked for reconciliation.");
