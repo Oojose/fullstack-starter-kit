@@ -9493,7 +9493,7 @@ export type Database = {
         Returns: Json[]
       }
       claim_sourcing_quote_for_payment: {
-        Args: { p_client_id: string; p_quote_id: string; p_request_id: string }
+        Args: { p_client_id: string; p_expected_transporter_id: string | null; p_quote_id: string; p_request_id: string }
         Returns: Json
       }
       submit_sourcing_quote_atomic: {
