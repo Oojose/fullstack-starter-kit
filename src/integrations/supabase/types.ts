@@ -9484,6 +9484,14 @@ export type Database = {
           status: string
         }[]
       }
+      get_transporter_sourcing_request: {
+        Args: { p_request: string }
+        Returns: Json
+      }
+      list_transporter_sourcing_requests: {
+        Args: Record<PropertyKey, never>
+        Returns: Json[]
+      }
       claim_sourcing_quote_for_payment: {
         Args: { p_client_id: string; p_quote_id: string; p_request_id: string }
         Returns: Json
