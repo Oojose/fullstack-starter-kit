@@ -85,7 +85,7 @@ function ResolveForm({ order, onDone }: { order: Order; onDone: () => void }) {
       </div>
       <div>
         <label htmlFor="res-note" className="mb-1 block text-[13px] font-medium">Resolution note (sent to both parties and kept in the audit log)</label>
-        <input id="res-note" value={noteValue} onChange={(e) => setNote(e.target.value)} disabled={decisionRecorded} className="min-h-10 w-full rounded-control border border-border px-3 text-[13.5px] disabled:opacity-70" placeholder="Explain the evidence and outcome" />
+        <input id="res-note" value={noteValue} onChange={(e) => setNote(e.target.value)} disabled={decisionRecorded || legacyDecision} className="min-h-10 w-full rounded-control border border-border px-3 text-[13.5px] disabled:opacity-70" placeholder="Explain the evidence and outcome" />
       </div>
       {legacyDecision ? <Button variant="ghost" onClick={onDone}>Close</Button> : decisionRecorded ? (
         <div className="space-y-2 rounded-control bg-warning-subtle p-3 text-[13px]">
