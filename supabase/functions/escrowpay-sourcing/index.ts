@@ -605,17 +605,27 @@ async function setSettlementTargets(db: Db, requestId: string, type: string, tar
 }
 
 async function createCheckout(db: Db, ep: Api, userId: string, requestId: string, quoteId: string) {
-  const { data: request } = await db.from("sourcing_requests").select("*").eq("id", requestId).maybeSingle();
-  if (!request || request.client_id !== userId) throw new HttpError(403, "Only the client can approve and fund this sourcing quote.");
-  if (!["QUOTE_READY", "CLIENT_APPROVAL_REQUIRED", "PAYMENT_PENDING"].includes(request.status)) {
-    throw new HttpError(409, "This sourcing request is not ready for quote approval.");
-  }
-  const { data: quote } = await db.from("sourcing_quotes").select("*").eq("id", quoteId).eq("request_id", requestId).maybeSingle();
+  const { data: initialRequest, error: requestError } = await db.from("sourcing_requests").select("*").eq("id", requestId).maybeSingle();
+  if (requestError) throw new HttpError(500, "Could not load the sourcing request.");
+  if (!initialRequest || initialRequest.client_id !== userId) throw new HttpError(403, "Only the client can approve and fund this sourcing quote.");
+  const { data: quote, error: quoteError } = await db.from("sourcing_quotes").select("*").eq("id", quoteId).eq("request_id", requestId).maybeSingle();
+  if (quoteError) throw new HttpError(500, "Could not load the selected sourcing quote.");
   if (!quote) throw new HttpError(404, "The selected sourcing quote was not found.");
-  if (quote.proposer_role !== "sourcer" || quote.proposed_by !== request.sourcer_id) throw new HttpError(403, "Only the assigned Sourcer's latest quote can be approved.");
-  const { data: latest } = await db.from("sourcing_quotes").select("id,version").eq("request_id", requestId).order("version", { ascending: false }).limit(1).maybeSingle();
-  if (!latest || latest.id !== quoteId) throw new HttpError(409, "Only the latest sourcing quote can be approved.");
-  if (quote.expires_at && new Date(quote.expires_at).getTime() <= Date.now()) throw new HttpError(409, "This sourcing quote has expired. Request a revised quote.");
+
+  // This RPC locks the request row, verifies the latest quote, snapshots its allocation,
+  // and moves the request to PAYMENT_PENDING in one transaction. Quote submission and
+  // transporter selection take the same row lock, so neither can race this payee plan.
+  const { data: claimedRequest, error: claimError } = await db.rpc("claim_sourcing_quote_for_payment", {
+    p_request_id: requestId, p_quote_id: quoteId, p_client_id: userId,
+  });
+  if (claimError || !claimedRequest || typeof claimedRequest !== "object") {
+    throw new HttpError(409, "The quote or transporter assignment changed before checkout could be locked. Refresh and try again.");
+  }
+  const request = record(claimedRequest);
+  if (String(request.id ?? "") !== requestId || String(request.client_id ?? "") !== userId
+      || String(request.status ?? "") !== "PAYMENT_PENDING") {
+    throw new HttpError(409, "The sourcing request could not be locked for this checkout.");
+  }
   const hasTransporter = Boolean(request.transporter_id);
   const plan = sourcingPlan(quote, hasTransporter);
   if (plan.totalMinor <= 0 || plan.totalMinor > Number(request.max_budget_minor ?? request.budget_minor ?? 0)) {
@@ -666,14 +676,6 @@ async function createCheckout(db: Db, ep: Api, userId: string, requestId: string
   } else if (responseQuery.data.decision !== "accepted") {
     await db.from("sourcing_quote_responses").update({ decision: "accepted", snapshot: { allocation: plan.allocation, version: quote.version, provider: "escrowpay", paymentModel: "multi_payee" } }).eq("id", responseQuery.data.id);
   }
-  const { error: quoteSnapshotError } = await db.from("sourcing_requests").update({
-    quoted_goods_minor: Number(quote.goods_cost_minor), quoted_sourcer_fee_minor: Number(quote.sourcer_fee_minor),
-    quoted_delivery_fee_minor: Number(quote.delivery_fee_minor ?? 0),
-    quoted_platform_fee_minor: Number(quote.platform_fee_minor ?? 0) + Number(quote.charges_minor ?? 0),
-  }).eq("id", requestId);
-  if (quoteSnapshotError) throw new HttpError(500, "Could not save the approved sourcing quote snapshot.");
-  if (request.status === "QUOTE_READY") await transitionSourcing(db, request, "CLIENT_APPROVAL_REQUIRED", userId);
-  if (request.status === "CLIENT_APPROVAL_REQUIRED") await transitionSourcing(db, request, "PAYMENT_PENDING", userId);
   const checkoutLinks = [];
   for (const payee of payeeConfigs) {
     if (payee.amountMinor <= 0) continue;
