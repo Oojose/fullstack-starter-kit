@@ -634,25 +634,66 @@ Deno.serve(async (req) => {
       await enforceRateLimit(db, userId, "escrowpay:reconcile:daily", { limit: 120, windowMs: 86_400_000 }, "checking payment reconciliation today");
       const transactionId = body.transactionId;
       if (typeof transactionId !== "string") throw new HttpError(400, "transactionId is required.");
-      const { data: payment } = await db.from("payments").select("id,order_id,provider_transaction_id,provider_funded_amount,provider_released_amount,provider_refunded_amount").eq("provider_name", "escrowpay").eq("provider_transaction_id", transactionId).maybeSingle();
+      const { data: payment, error: paymentError } = await db.from("payments")
+        .select("id,order_id,payer_id,payee_id,amount,currency,provider_metadata,provider_transaction_id,provider_funded_amount,provider_funded_at")
+        .eq("provider_name", "escrowpay").eq("provider_transaction_id", transactionId).maybeSingle();
+      if (paymentError) throw new HttpError(500, "Could not load the saved provider payment.");
       if (!payment) throw new HttpError(404, "EscrowPay payment not found.");
       const { data: order } = await db.from("orders").select("*").eq("id", payment.order_id).single();
       if (!order || (order.buyer_id !== userId && order.seller_id !== userId && order.agent_id !== userId && order.deal_agent_id !== userId)) throw new HttpError(403, "Only order participants can view reconciliation.");
       const tx = unwrapData(await ep.transaction(transactionId));
       const transactionMetadata = tx.metadata && typeof tx.metadata === "object"
         ? tx.metadata as Record<string, unknown> : {};
+      const savedMetadata = payment.provider_metadata && typeof payment.provider_metadata === "object"
+        ? payment.provider_metadata as Record<string, unknown> : {};
       const transactionOrderId = String(transactionMetadata.tes_order_id ?? String(tx.external_reference ?? "").split(":")[0]);
-      if (transactionOrderId !== payment.order_id) throw new HttpError(409, "Provider transaction reference does not match the saved payee payment.", "reference_mismatch");
+      const expectedMinor = Math.round(Number(payment.amount) * 100);
+      const actualMinor = Number(tx.amount_minor ?? 0);
+      if (!Number.isSafeInteger(actualMinor) || actualMinor !== expectedMinor
+          || String(tx.currency ?? "").toUpperCase() !== String(payment.currency ?? "").toUpperCase()
+          || transactionOrderId !== payment.order_id) {
+        throw new HttpError(409, "Provider transaction amount, currency or order reference does not match the saved payment.", "reference_mismatch");
+      }
+      if (typeof savedMetadata.payee_role === "string") {
+        const expectedExternalReference = `${payment.order_id}:${savedMetadata.payee_role}:${String(savedMetadata.payer_role ?? "")}`;
+        if (String(transactionMetadata.tes_payee_role ?? "") !== savedMetadata.payee_role
+            || String(transactionMetadata.tes_payer_role ?? "") !== String(savedMetadata.payer_role ?? "")
+            || String(transactionMetadata.tes_payer_party_id ?? "") !== String(savedMetadata.payer_party_id ?? "")
+            || String(transactionMetadata.tes_payee_party_id ?? "") !== String(savedMetadata.payee_party_id ?? "")
+            || String(transactionMetadata.tes_payout_account_id ?? "") !== String(savedMetadata.payout_account_id ?? "")
+            || String(tx.external_reference ?? "") !== expectedExternalReference) {
+          throw new HttpError(409, "Provider transaction parties or payee reference do not match the saved payment.", "reference_mismatch");
+        }
+      }
       const status = String(tx.status ?? "").toLowerCase();
       const fundedMinor = Number(tx.funded_minor ?? 0);
-      const { error } = await db.from("payments").update({
-        provider_last_status: status, provider_funded_amount: Number.isFinite(fundedMinor) ? fundedMinor / 100 : null,
-        provider_funded_at: status === "funded" ? new Date().toISOString() : null,
+      const releasedMinor = Number(tx.released_minor ?? tx.released_amount_minor ?? 0);
+      const refundedMinor = Number(tx.refunded_minor ?? tx.refunded_amount_minor ?? 0);
+      const heldMinor = Number(tx.escrow_held_minor ?? tx.available_minor ?? fundedMinor - releasedMinor - refundedMinor);
+      if (![fundedMinor, releasedMinor, refundedMinor, heldMinor].every(Number.isSafeInteger)
+          || fundedMinor < 0 || releasedMinor < 0 || refundedMinor < 0 || heldMinor < 0
+          || releasedMinor + refundedMinor + heldMinor !== fundedMinor) {
+        throw new HttpError(409, "EscrowPay returned inconsistent funding, release or refund balances. Manual reconciliation is required.");
+      }
+      const fullyRefunded = fundedMinor > 0 && refundedMinor === fundedMinor;
+      const fullySettled = fundedMinor > 0 && releasedMinor + refundedMinor === fundedMinor;
+      const fullyFundedAndHeld = status === "funded" && fundedMinor === expectedMinor && releasedMinor === 0 && refundedMinor === 0;
+      const { error: updateError } = await db.from("payments").update({
+        provider_last_status: status,
+        provider_funded_amount: fundedMinor / 100,
+        provider_released_amount: releasedMinor / 100,
+        provider_refunded_amount: refundedMinor / 100,
+        provider_funded_at: fundedMinor > 0 ? (payment.provider_funded_at ?? new Date().toISOString()) : null,
+        provider_released_at: releasedMinor > 0 ? new Date().toISOString() : null,
+        provider_refunded_at: refundedMinor > 0 ? new Date().toISOString() : null,
+        provider_settlement_status: fullySettled ? "settled" : "pending",
+        refund_status: fullyRefunded ? "succeeded" : refundedMinor > 0 ? "processing" : "not_requested",
+        status: fullyRefunded ? "refunded" : fullySettled ? "settled" : fullyFundedAndHeld ? "funded" : "processing",
       }).eq("id", payment.id);
-      if (error) throw new HttpError(500, "Could not save provider status.");
+      if (updateError) throw new HttpError(500, "Could not save provider status.");
       await syncOrderProviderStatus(db, payment.order_id);
-      if (order) await syncDeliveryFeePaidAt(db, order as unknown as Record<string, unknown>);
-      return jsonResponse({ status, fundedMinor, transactionId, providerUpdatedAt: tx.updated_at ?? null });
+      await syncDeliveryFeePaidAt(db, order as unknown as Record<string, unknown>);
+      return jsonResponse({ status, fundedMinor, releasedMinor, refundedMinor, heldMinor, transactionId, providerUpdatedAt: tx.updated_at ?? null });
     }
 
     if (action === "release" || action === "refund" || action === "system_release" || action === "system_refund" || action === "admin_release") {
