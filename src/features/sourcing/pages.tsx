@@ -158,7 +158,7 @@ export function NewSourcingPage() {
         {!schemasQ.isLoading && !schemasQ.isError && !schemasQ.data?.length && <ErrorState message="No active category definitions are available yet. Please try again later." onRetry={() => void schemasQ.refetch()} />}
         <div className="grid gap-3 border-t border-border pt-3 sm:grid-cols-2">
           <div><label htmlFor="budget" className="mb-1 block text-[13px] font-medium">Most you'll spend ({CCY})</label><input id="budget" type="number" min={0} className={inputCls} value={budget} onChange={(e) => setBudget(e.target.value)} />{err("budget")}
-            <p className="mt-0.5 text-[12px] text-body">This is a budget ceiling, not a charge or wallet reservation. After you approve a quote, EscrowPay collects separate payee transactions. Procurement begins only after all required payments are confirmed.</p></div>
+            <p className="mt-0.5 text-[12px] text-body">This is a budget ceiling, not a charge. After you approve a quote, EscrowPay collects separate payee transactions. Procurement begins only after all required payments are confirmed.</p></div>
           <div><label htmlFor="by" className="mb-1 block text-[13px] font-medium">Needed by (optional)</label><input id="by" type="date" className={inputCls} value={requiredBy} onChange={(e) => setRequiredBy(e.target.value)} /></div>
           <div className="sm:col-span-2" role="radiogroup" aria-label="Who negotiates the price">
             <p className="mb-1 text-[13px] font-medium">Who negotiates the price?</p>
