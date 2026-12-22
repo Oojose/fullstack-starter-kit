@@ -73,11 +73,11 @@ export const adminRepository = {
     const percent = row?.seller_percent === 0 || row?.seller_percent === 100 ? row.seller_percent : null;
     return { resolutionStatus: row?.resolution_status ?? null, sellerPercent: percent, note: row?.resolution_note ?? null, decidedAt: row?.decided_at ?? null };
   },
-  async resolveDispute(orderId: string, sellerPercent: 0 | 100, note: string): Promise<{ settled: boolean; pending: boolean; blocked: boolean; providerState?: string }> {
+  async resolveDispute(orderId: string, sellerPercent: 0 | 100, note: string): Promise<{ settled: boolean; pending: boolean; blocked: boolean; auditLogIncomplete: boolean; providerState?: string }> {
     requireNote(note);
     const { data, error } = await client().functions.invoke("resolve-dispute", { body: { orderId, sellerPercent, note } });
     if (error) throw new RepositoryError(error.message, "business");
-    return { settled: Boolean(data?.settled), pending: Boolean(data?.pending), blocked: Boolean(data?.blocked), providerState: typeof data?.providerState === "string" ? data.providerState : undefined };
+    return { settled: Boolean(data?.settled), pending: Boolean(data?.pending), blocked: Boolean(data?.blocked), auditLogIncomplete: Boolean(data?.auditLogIncomplete), providerState: typeof data?.providerState === "string" ? data.providerState : undefined };
   },
 
   async listSourcingDisputes(): Promise<{ id: string; productType: string; clientName: string; sourcerName: string | null; escrowMinor: number; currency: string; sourcerAmountMinor: number; deliveryAgentAmountMinor: number; platformAmountMinor: number; deliveryCompleted: boolean }[]> {
