@@ -340,7 +340,9 @@ begin
   if coalesce(auth.role(), '') <> 'service_role' then
     raise exception 'Service role required.' using errcode = '42501';
   end if;
-  if p_proposer_role not in ('sourcer', 'client')
+  if p_proposer_role is null or p_proposer_role not in ('sourcer', 'client')
+      or p_goods_cost_minor is null or p_sourcer_fee_minor is null
+      or p_delivery_fee_minor is null or p_platform_fee_minor is null or p_charges_minor is null
       or p_goods_cost_minor < 0 or p_sourcer_fee_minor < 0
       or p_delivery_fee_minor < 0 or p_platform_fee_minor < 0 or p_charges_minor < 0
       or (p_quantity is not null and p_quantity <= 0) then
@@ -438,6 +440,23 @@ begin
     raise exception 'This sourcing quote has expired.' using errcode = 'check_violation';
   end if;
 
+  insert into public.sourcing_quote_responses (quote_id, responder_id, decision, snapshot)
+  values (
+    p_quote_id, p_client_id, 'accepted',
+    jsonb_build_object(
+      'version', v_quote.version,
+      'goods_cost_minor', v_quote.goods_cost_minor,
+      'sourcer_fee_minor', v_quote.sourcer_fee_minor,
+      'delivery_fee_minor', v_quote.delivery_fee_minor,
+      'platform_fee_minor', v_quote.platform_fee_minor,
+      'charges_minor', v_quote.charges_minor,
+      'provider', 'escrowpay',
+      'payment_model', 'multi_payee'
+    )
+  )
+  on conflict (quote_id, responder_id) do update
+    set decision = 'accepted', snapshot = excluded.snapshot;
+
   v_snapshot := jsonb_build_object(
     'quoted_goods_minor', v_quote.goods_cost_minor,
     'quoted_sourcer_fee_minor', v_quote.sourcer_fee_minor,
@@ -474,3 +493,6 @@ $function$;
 
 revoke all on function public.claim_sourcing_quote_for_payment(uuid, uuid, uuid) from public, anon, authenticated;
 grant execute on function public.claim_sourcing_quote_for_payment(uuid, uuid, uuid) to service_role;
+
+create unique index if not exists sourcing_quote_responses_quote_responder_uidx
+  on public.sourcing_quote_responses (quote_id, responder_id);
