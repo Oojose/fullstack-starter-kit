@@ -189,7 +189,12 @@ Deno.serve(async (req: Request) => {
           body: JSON.stringify({ action, orderId, paymentId: payment.id }),
         });
         const result = await response.json().catch(() => ({}));
-        providerResults.push({ paymentId: payment.id, action, status: response.status, result });
+        const safe = record(result);
+        providerResults.push({ paymentId: payment.id, action, status: response.status, result: {
+          code: typeof safe.code === "string" ? safe.code : undefined,
+          message: typeof safe.error === "string" ? safe.error : undefined,
+          status: typeof safe.status === "string" ? safe.status : undefined,
+        } });
         if (response.status === 503) blocked = true;
       } catch {
         providerResults.push({ paymentId: payment.id, action, status: 503, result: { code: "provider_operation_unreachable" } });
@@ -205,7 +210,12 @@ Deno.serve(async (req: Request) => {
           body: JSON.stringify({ action: "reconcile", transactionId: payment.provider_transaction_id }),
         });
         const result = await response.json().catch(() => ({}));
-        providerResults.push({ paymentId: payment.id, action: "reconcile", status: response.status, result });
+        const safe = record(result);
+        providerResults.push({ paymentId: payment.id, action: "reconcile", status: response.status, result: {
+          code: typeof safe.code === "string" ? safe.code : undefined,
+          message: typeof safe.error === "string" ? safe.error : undefined,
+          status: typeof safe.status === "string" ? safe.status : undefined,
+        } });
         if (response.status === 503) blocked = true;
       } catch {
         providerResults.push({ paymentId: payment.id, action: "reconcile", status: 503, result: { code: "provider_reconciliation_unreachable" } });
@@ -222,9 +232,24 @@ Deno.serve(async (req: Request) => {
       providerSettlementStatus: payment.provider_settlement_status, refundStatus: payment.refund_status,
     })));
     const terminal = providerState === "settled" || providerState === "refunded" || providerState === "mixed_terminal";
-    let finalStatus: string | null = null;
-    if (terminal) {
-      finalStatus = sellerPercent === 0 ? "REFUNDED" : "SETTLED";
+    const finalStatus = terminal ? (sellerPercent === 0 ? "REFUNDED" : "SETTLED") : null;
+
+    const { error: progressAuditError } = await db.from("audit_log").insert({
+      actor_user_id: adminId,
+      action: "ESCROWPAY_DISPUTE_PROVIDER_SETTLEMENT_PROGRESS",
+      entity_type: "order",
+      entity_id: orderId,
+      after_state: { sellerPercent, providerState, providerResults, blocked, finalStatus },
+    });
+    if (progressAuditError) {
+      return json({
+        ok: false, settled: false, pending: true, blocked, auditLogIncomplete: true,
+        decisionRecorded: true, providerOperationPending: true, providerState, finalStatus, providerResults,
+        error: "Provider state was checked, but the settlement progress audit could not be saved. Retry the same recorded decision.",
+      }, 202);
+    }
+
+    if (terminal && finalStatus) {
       const { data: updatedOrder, error: updateError } = await db.from("orders").update({
         status: finalStatus,
         ...(sellerPercent === 0 ? { marketplace_resolution_status: "provider_refunded" } : { marketplace_resolution_status: "closed_no_refund" }),
@@ -239,18 +264,10 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    const { error: progressAuditError } = await db.from("audit_log").insert({
-      actor_user_id: adminId,
-      action: "ESCROWPAY_DISPUTE_PROVIDER_SETTLEMENT_PROGRESS",
-      entity_type: "order",
-      entity_id: orderId,
-      after_state: { sellerPercent, providerState, providerResults, blocked, finalStatus },
-    });
-    const auditLogIncomplete = Boolean(progressAuditError);
-    const settled = terminal && !auditLogIncomplete;
+    const settled = terminal;
     const pending = !settled;
     const result = {
-      ok: settled, settled, pending, blocked, auditLogIncomplete,
+      ok: settled, settled, pending, blocked, auditLogIncomplete: false,
       decisionRecorded: true, providerOperationPending: pending,
       providerState, finalStatus, providerResults,
     };
