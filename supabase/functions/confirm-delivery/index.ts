@@ -27,11 +27,15 @@ Deno.serve(async (req: Request) => {
     if (!order) return json({ error: "Order not found" }, 404);
     if (order.buyer_id !== userId) return json({ error: "Only the buyer can confirm receipt" }, 403);
     if (order.status !== "DELIVERED_PENDING_REVIEW") return json({ error: "This order is not awaiting receipt confirmation" }, 409);
-    const { data: payments, error: paymentError } = await db.from("payments").select("id,status,provider_last_status,provider_settlement_status")
+    const { data: payments, error: paymentError } = await db.from("payments").select("id,amount,status,provider_last_status,provider_funded_amount,provider_released_amount,provider_refunded_amount,provider_settlement_status")
       .eq("order_id", orderId).eq("provider_name", "escrowpay").eq("payment_model", "escrowpay_marketplace").order("created_at", { ascending: true });
     if (paymentError || !payments?.length) return json({ error: "EscrowPay payee payments are not recorded. This order requires support review." }, 409);
-    const fundedStates = ["funded", "partially_released", "released", "settled"];
-    if (payments.some((payment) => !fundedStates.includes(String(payment.provider_last_status ?? "").toLowerCase()) && payment.status !== "settled")) {
+    if (payments.some((payment) =>
+      String(payment.provider_last_status ?? "").toLowerCase() !== "funded"
+      || Number(payment.provider_funded_amount ?? 0) < Number(payment.amount)
+      || Number(payment.provider_released_amount ?? 0) !== 0
+      || Number(payment.provider_refunded_amount ?? 0) !== 0
+    )) {
       return json({ error: "Every required payee payment must be provider-funded before receipt can be confirmed." }, 409);
     }
     if (order.agent_id) {
