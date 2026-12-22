@@ -403,7 +403,6 @@ async function applyTargets(db: Db, ep: Api, payments: Record<string, unknown>[]
     if (!payment.provider_transaction_id) throw new HttpError(409, "A sourcing payee has no provider transaction to settle.");
     const beneficiaryPartyId = await resolvePayeeParty(db, payment);
     let tx = unwrapData(await ep.transaction(String(payment.provider_transaction_id)));
-    await updatePaymentFromTransaction(db, payment, tx);
     const refreshed = await updatePaymentFromTransaction(db, payment, tx);
     if (refreshed.status === "funding_review" || providerOnHold(tx)) {
       throw new HttpError(409, "EscrowPay has placed this sourcing payee transaction under review. No release or refund was sent.");
