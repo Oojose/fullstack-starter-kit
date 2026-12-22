@@ -304,6 +304,12 @@ async function refreshProviderPayment(db: Db, ep: Api, payment: Record<string, u
 }
 
 async function applyTargets(db: Db, ep: Api, payments: Record<string, unknown>[], reason: string): Promise<{ blocked: boolean }> {
+  const requestId = String(payments[0]?.request_id ?? "");
+  if (!requestId) throw new HttpError(409, "Sourcing settlement request identity is missing.");
+  const { data: latestPayments, error: latestPaymentsError } = await db.from("sourcing_provider_payments")
+    .select("*").eq("request_id", requestId);
+  if (latestPaymentsError || !latestPayments?.length) throw new HttpError(500, "Could not reload saved sourcing settlement instructions.");
+  payments = latestPayments;
   const needsRelease = payments.some((p) => Number(record(p.provider_metadata).settlement_release_minor ?? 0) > 0);
   const needsRefund = payments.some((p) => Number(record(p.provider_metadata).settlement_refund_minor ?? 0) > 0);
   if ((needsRelease && Deno.env.get("ESCROWPAY_RELEASE_DESTINATION_VERIFIED") !== "true")
@@ -445,9 +451,14 @@ async function syncSourcingSettlement(db: Db, requestId: string) {
 
 async function setSettlementTargets(db: Db, requestId: string, type: string, targets: Array<{ id: string; release: number; refund: number }>, extra: Record<string, unknown> = {}) {
   for (const target of targets) {
-    const { data: payment } = await db.from("sourcing_provider_payments").select("provider_metadata").eq("id", target.id).eq("request_id", requestId).maybeSingle();
+    const { data: payment } = await db.from("sourcing_provider_payments").select("amount_minor,provider_metadata").eq("id", target.id).eq("request_id", requestId).maybeSingle();
     if (!payment) throw new HttpError(404, "Sourcing payee payment not found while recording settlement instructions.");
     const metadata = record(payment.provider_metadata);
+    if (!Number.isSafeInteger(target.release) || !Number.isSafeInteger(target.refund)
+        || target.release < 0 || target.refund < 0
+        || target.release + target.refund !== Number(payment.amount_minor)) {
+      throw new HttpError(409, "Sourcing settlement targets must conserve each saved payee amount.");
+    }
     if (metadata.settlement_type && metadata.settlement_type !== type) {
       throw new HttpError(409, "A different sourcing settlement decision is already recorded.");
     }
