@@ -76,13 +76,16 @@ export function FeeShareControl({ order, role, userId }: { order: Order; role: "
     feeMinor, payer, buyerId: order.buyerId, sellerId: order.sellerId,
     payments: deliveryPayments.map((p) => ({
       payerId: p.payerId ?? "", amount: p.amount, payeeRole: p.payeeRole,
-      providerLastStatus: p.providerStatus, status: p.status,
+      providerLastStatus: p.providerStatus, providerFundedAmount: p.providerFundedAmount,
+      providerReleasedAmount: p.providerReleasedAmount, providerRefundedAmount: p.providerRefundedAmount,
     })),
   });
   const ownPayment = deliveryPayments.find((p) => p.payerId === userId);
   const ownFunded = Boolean(ownPayment && (
-    ["funded", "partially_released", "released", "settled"].includes(String(ownPayment.providerStatus ?? "").toLowerCase())
-    || ownPayment.status === "settled"
+    String(ownPayment.providerStatus ?? "").toLowerCase() === "funded"
+    && Number(ownPayment.providerFundedAmount ?? 0) >= ownPayment.amount
+    && Number(ownPayment.providerReleasedAmount ?? 0) === 0
+    && Number(ownPayment.providerRefundedAmount ?? 0) === 0
   ));
   const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
   const refresh = useRefresh(order.id);
