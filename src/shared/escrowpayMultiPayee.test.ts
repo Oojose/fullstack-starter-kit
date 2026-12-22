@@ -4,9 +4,18 @@ import {
   buildDeliveryFeePaymentPlan,
   buildOrderPaymentPlan,
   deliveryFeeSharesFunded,
+  isEscrowPayFeeConfigurationSafe,
 } from "./escrowpayMultiPayee.ts";
 
 describe("EscrowPay multi-payee order allocation", () => {
+  it("requires buyer-borne provider fees and zero provider marketplace commission", () => {
+    expect(isEscrowPayFeeConfigurationSafe({ payer: "payer", marketplace_commission_bps: 0 })).toBe(true);
+    expect(isEscrowPayFeeConfigurationSafe({ payer: "business", marketplace_commission_bps: 0 })).toBe(false);
+    expect(isEscrowPayFeeConfigurationSafe({ payer: "payer", marketplace_commission_bps: 100 })).toBe(false);
+    expect(isEscrowPayFeeConfigurationSafe({ payer: "payer" })).toBe(false);
+    expect(isEscrowPayFeeConfigurationSafe(null)).toBe(false);
+  });
+
   it("routes the full pilot order amount to the seller when commission is zero", () => {
     const plan = buildOrderPaymentPlan({
       buyerId: "buyer-1", sellerId: "seller-1", total: 1000, platformCommissionPct: 0,

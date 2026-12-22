@@ -1,6 +1,14 @@
 import { allocateContract } from "./allocation.ts";
 import { feeShares, type FeePayer } from "./feeShare.ts";
 
+export function isEscrowPayFeeConfigurationSafe(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const config = value as Record<string, unknown>;
+  return config.payer === "payer"
+    && Number.isSafeInteger(config.marketplace_commission_bps)
+    && config.marketplace_commission_bps === 0;
+}
+
 export type OrderPayeeRole = "seller" | "deal_agent" | "platform";
 export type DeliveryPayeeRole = "delivery_agent";
 
