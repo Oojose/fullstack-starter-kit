@@ -84,6 +84,16 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(receipt).not.toContain("execute_settlement(");
   });
 
+  it("gates delivery-fee checkout on an accepted transporter and complete buyer agreement", () => {
+    const controls = read("src/features/orders/ContractControls.tsx");
+    const panel = read("src/features/transporters/TransporterPayoutPanel.tsx");
+    expect(controls).toContain("const transporterReady = Boolean(order.agentId) && transporterAgreed");
+    expect(controls).toContain("Both parties must agree to the selected transporter before payment can begin.");
+    expect(controls).toContain('action: "create_delivery_fee_checkout"');
+    expect(panel).toContain("status: payment.status");
+    expect(panel).toContain("providerFundingFeeDeductedAmount: payment.providerFundingFeeDeductedAmount");
+  });
+
   it("serializes sourcing quote creation, transporter selection and EscrowPay checkout approval", () => {
     const sourcingEdge = read("supabase/functions/escrowpay-sourcing/index.ts");
     const quoteEdge = read("supabase/functions/submit-sourcing-quote/index.ts");
