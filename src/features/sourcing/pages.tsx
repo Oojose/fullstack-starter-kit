@@ -5,7 +5,7 @@ import { SourcingTransporterPanel } from "@/features/transporters/SourcingTransp
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "@/lib/router-compat";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ShoppingBasket } from "lucide-react";
+import { ShoppingBasket, Truck } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { Button } from "@/components/ui/Button";
@@ -38,36 +38,38 @@ const inputCls = "min-h-10 w-full rounded-control border border-border px-3 text
 // ------------------------------------------------------------------ list
 export function SourcingListPage() {
   useRealtimeSourcing();
-  const { role } = useRole();
+  const { role, userId } = useRole();
   const navigate = useNavigate();
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["sourcing"], queryFn: () => sourcingRepository.list() });
   if (isLoading) return <SkeletonRows />;
   if (isError) return <ErrorState message="Sourcing requests couldn't load." onRetry={() => refetch()} />;
   if (!role) return null;
   const isSourcer = role === "sourcer";
-  const waiting = (data?.requests ?? []).filter((r) => data!.offeredToMe.includes(r.id));
-  const rest = (data?.requests ?? []).filter((r) => !data!.offeredToMe.includes(r.id));
-  const activeCount = (data?.requests ?? []).filter((r) => !["SETTLED", "CLOSED", "CANCELLED", "REJECTED", "EXPIRED", "REFUNDED"].includes(r.status)).length;
-  const completedCount = (data?.requests ?? []).filter((r) => ["SETTLED", "CLOSED"].includes(r.status)).length;
+  const isTransporter = role === "agent";
+  const visibleRequests = (data?.requests ?? []).filter((r) => !isTransporter || r.transporterId === userId);
+  const waiting = isSourcer ? visibleRequests.filter((r) => data!.offeredToMe.includes(r.id)) : [];
+  const rest = isTransporter ? visibleRequests : visibleRequests.filter((r) => !data!.offeredToMe.includes(r.id));
+  const activeCount = visibleRequests.filter((r) => !["SETTLED", "CLOSED", "CANCELLED", "REJECTED", "EXPIRED", "REFUNDED"].includes(r.status)).length;
+  const completedCount = visibleRequests.filter((r) => ["SETTLED", "CLOSED"].includes(r.status)).length;
   const row = (r: (typeof rest)[number]) => (
     <li key={r.id}><Link to={`/${routeBase(role)}/sourcing/${r.id}`} className="block"><Card className="flex items-center justify-between gap-3 hover:bg-canvas">
-      <div className="min-w-0"><p className="truncate text-[13.5px] font-medium">{r.productType} · {r.quantity}{r.unit ? ` ${r.unit}` : ""}</p><p className="text-[12.5px] text-body">{r.marketName ?? "Any market"} · budget ceiling {money(major(r.budgetMinor), r.currency)}{isSourcer ? ` · for ${r.clientName}` : ""}</p></div>
+      <div className="min-w-0"><p className="truncate text-[13.5px] font-medium">{r.productType} · {r.quantity}{r.unit ? ` ${r.unit}` : ""}</p><p className="text-[12.5px] text-body">{isTransporter ? `${r.marketName ?? "Market"} · ${r.quotedDeliveryFeeMinor > 0 ? `delivery fee ${money(major(r.quotedDeliveryFeeMinor), r.currency)}` : "delivery coordinated by the Sourcer"}` : `${r.marketName ?? "Any market"} · budget ceiling ${money(major(r.budgetMinor), r.currency)}${isSourcer ? ` · for ${r.clientName}` : ""}`}</p></div>
       <StatusBadge tone={toneFor(r.status)}>{SOURCING_LABEL[r.status]}</StatusBadge>
     </Card></Link></li>
   );
   return (
     <div className="space-y-5">
-      <ScreenHeader eyebrow="SOURCING WORKSPACE" title={isSourcer ? "Sourcing requests" : "Sourcing"} description={isSourcer ? "Review matched requests, respond with clear quotes and record each purchase milestone." : "Ask a trusted Sourcer to find goods in a market. Your budget is a ceiling; funds are collected through EscrowPay only after you approve a quote."}>
-        {!isSourcer && (waiting.length > 0 || rest.length > 0) && <Link to={`/${routeBase(role)}/sourcing/new`} className="inline-flex min-h-11 items-center rounded-control bg-primary px-4 text-[13px] font-semibold text-primary-foreground transition-colors hover:bg-primary-hover">Request a Sourcer</Link>}
+      <ScreenHeader eyebrow={isTransporter ? "TRANSPORTER WORKSPACE" : "SOURCING WORKSPACE"} title={isTransporter ? "Sourcing deliveries" : isSourcer ? "Sourcing requests" : "Sourcing"} description={isTransporter ? "View funded delivery assignments selected for you and track the provider-held delivery fee." : isSourcer ? "Review matched requests, respond with clear quotes and record each purchase milestone." : "Ask a trusted Sourcer to find goods in a market. Your budget is a ceiling; funds are collected through EscrowPay only after you approve a quote."}>
+        {!isSourcer && !isTransporter && (waiting.length > 0 || rest.length > 0) && <Link to={`/${routeBase(role)}/sourcing/new`} className="inline-flex min-h-11 items-center rounded-control bg-primary px-4 text-[13px] font-semibold text-primary-foreground transition-colors hover:bg-primary-hover">Request a Sourcer</Link>}
       </ScreenHeader>
       <section aria-label="Sourcing overview" className="grid grid-cols-3 gap-2 sm:gap-3">
-        <Card className="h-full min-w-0 p-3 sm:p-[18px]"><p className="text-[9px] font-semibold uppercase leading-tight tracking-wide text-body sm:text-[10.5px]">{isSourcer ? "Offered to you" : "Awaiting a Sourcer"}</p><p className="mt-1.5 text-[23px] font-semibold tracking-tight text-ink tabular-nums sm:mt-2 sm:text-[26px]">{waiting.length}</p><p className="mt-1 hidden text-[12px] text-body sm:block">Requests needing a response</p></Card>
+        <Card className="h-full min-w-0 p-3 sm:p-[18px]"><p className="text-[9px] font-semibold uppercase leading-tight tracking-wide text-body sm:text-[10.5px]">{isTransporter ? "Assigned to you" : isSourcer ? "Offered to you" : "Awaiting a Sourcer"}</p><p className="mt-1.5 text-[23px] font-semibold tracking-tight text-ink tabular-nums sm:mt-2 sm:text-[26px]">{waiting.length}</p><p className="mt-1 hidden text-[12px] text-body sm:block">{isTransporter ? "Funded delivery assignments" : "Requests needing a response"}</p></Card>
         <Card className="h-full min-w-0 p-3 sm:p-[18px]"><p className="text-[9px] font-semibold uppercase leading-tight tracking-wide text-body sm:text-[10.5px]">In progress</p><p className="mt-1.5 text-[23px] font-semibold tracking-tight text-ink tabular-nums sm:mt-2 sm:text-[26px]">{activeCount}</p><p className="mt-1 hidden text-[12px] text-body sm:block">Open sourcing work</p></Card>
         <Card className="h-full min-w-0 p-3 sm:p-[18px]"><p className="text-[9px] font-semibold uppercase leading-tight tracking-wide text-body sm:text-[10.5px]">Completed</p><p className="mt-1.5 text-[23px] font-semibold tracking-tight text-ink tabular-nums sm:mt-2 sm:text-[26px]">{completedCount}</p><p className="mt-1 hidden text-[12px] text-body sm:block">Closed sourcing requests</p></Card>
       </section>
       {waiting.length > 0 && <section aria-label="Waiting for your reply" className="space-y-2"><h2>Waiting for your reply</h2><ul className="space-y-2">{waiting.map(row)}</ul></section>}
       {rest.length === 0 && waiting.length === 0
-        ? <EmptyState icon={ShoppingBasket} title={isSourcer ? "No requests yet" : "No sourcing requests yet"} description={isSourcer ? "Requests matched to you appear here and in your inbox." : "Ask a Sourcer to find and buy something in a market for you."} actionLabel={isSourcer ? undefined : "Request a Sourcer"} onAction={isSourcer ? undefined : () => navigate(`/${routeBase(role)}/sourcing/new`)} />
+        ? <EmptyState icon={isTransporter ? Truck : ShoppingBasket} title={isTransporter ? "No sourcing deliveries yet" : isSourcer ? "No requests yet" : "No sourcing requests yet"} description={isTransporter ? "When a client or Sourcer selects you for delivery and all required payee funding is confirmed, the assignment appears here." : isSourcer ? "Requests matched to you appear here and in your inbox." : "Ask a Sourcer to find and buy something in a market for you."} actionLabel={isSourcer || isTransporter ? undefined : "Request a Sourcer"} onAction={isSourcer || isTransporter ? undefined : () => navigate(`/${routeBase(role)}/sourcing/new`)} />
         : rest.length > 0 && <section aria-label="Requests" className="space-y-2">{waiting.length > 0 && <h2>All requests</h2>}<ul className="space-y-2">{rest.map(row)}</ul></section>}
     </div>
   );
