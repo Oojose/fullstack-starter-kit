@@ -121,7 +121,12 @@ returns table (
   sourcer_amount_minor bigint,
   delivery_agent_amount_minor bigint,
   platform_amount_minor bigint,
-  delivery_completed boolean
+  delivery_completed boolean,
+  sourcer_percent smallint,
+  resolution_note text,
+  sourcer_settlement_minor bigint,
+  delivery_settlement_minor bigint,
+  decision_conflict boolean
 )
 language plpgsql
 security definer
@@ -134,7 +139,23 @@ begin
       coalesce(sum(p.amount_minor) filter (where p.payee_role = 'sourcer'), 0)::bigint,
       coalesce(sum(p.amount_minor) filter (where p.payee_role = 'delivery_agent'), 0)::bigint,
       coalesce(sum(p.amount_minor) filter (where p.payee_role = 'platform'), 0)::bigint,
-      (r.delivered_at is not null or r.receipt_confirmed_at is not null)
+      (r.delivered_at is not null or r.receipt_confirmed_at is not null),
+      max(case when p.provider_metadata->>'settlement_type' = 'dispute'
+        and p.provider_metadata->>'sourcer_percent' ~ '^[0-9]+$'
+        then (p.provider_metadata->>'sourcer_percent')::smallint end),
+      max(case when p.provider_metadata->>'settlement_type' = 'dispute'
+        then p.provider_metadata->>'resolution_note' end),
+      max(case when p.provider_metadata->>'settlement_type' = 'dispute'
+        and p.provider_metadata->>'sourcer_settlement_minor' ~ '^[0-9]+$'
+        then (p.provider_metadata->>'sourcer_settlement_minor')::bigint end),
+      max(case when p.provider_metadata->>'settlement_type' = 'dispute'
+        and p.provider_metadata->>'delivery_settlement_minor' ~ '^[0-9]+$'
+        then (p.provider_metadata->>'delivery_settlement_minor')::bigint end),
+      (
+        count(distinct p.provider_metadata->>'settlement_type') filter (where p.provider_metadata->>'settlement_type' is not null) > 1
+        or count(distinct p.provider_metadata->>'sourcer_percent') filter (where p.provider_metadata->>'settlement_type' = 'dispute') > 1
+        or count(distinct p.provider_metadata->>'resolution_note') filter (where p.provider_metadata->>'settlement_type' = 'dispute') > 1
+      )
     from public.sourcing_requests r
     left join public.sourcing_provider_payments p on p.request_id = r.id
     where r.status = 'DISPUTED'
