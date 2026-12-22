@@ -65,7 +65,7 @@ function ResolveForm({ order, onDone }: { order: Order; onDone: () => void }) {
       {!confirming ? <div className="flex gap-2"><Button disabled={!note.trim()} onClick={() => setConfirming(true)}>Review resolution</Button><Button variant="ghost" onClick={onDone}>Close</Button></div> : (
         <div role="alert" className="space-y-2 rounded-control bg-warning-subtle p-3 text-[13px]">
           <p className="font-medium text-ink">This moves money and cannot be undone.</p>
-          <div className="flex gap-2"><Button variant="destructive" loading={resolve.isPending} onClick={() => resolve.mutate()}>Confirm and settle</Button><Button variant="ghost" onClick={() => setConfirming(false)}>Back</Button></div>
+          <div className="flex gap-2"><Button variant="destructive" loading={resolve.isPending} onClick={() => resolve.mutate()}>{settlementPending ? "Retry provider settlement" : "Confirm and settle"}</Button><Button variant="ghost" onClick={() => setConfirming(false)}>Back</Button></div>
         </div>
       )}
     </Card>
@@ -77,10 +77,23 @@ function SourcingResolveForm({ d, onDone }: { d: { id: string; productType: stri
   const [pct, setPct] = useState(50);
   const [note, setNote] = useState("");
   const [confirming, setConfirming] = useState(false);
+  const [settlementPending, setSettlementPending] = useState(false);
   const sourcerMinor = Math.floor((d.escrowMinor * Math.round(pct * 100)) / 10_000);
   const resolve = useMutation({
     mutationFn: () => adminRepository.resolveSourcingDispute(d.id, pct, note),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["admin-sourcing-disputes"] }); pushToast("success", pct === 0 ? "Resolved — client refunded in full." : "Dispute resolved."); onDone(); },
+    onSuccess: (result) => {
+      qc.invalidateQueries({ queryKey: ["admin-sourcing-disputes"] });
+      if (result.settled) {
+        pushToast("success", pct === 0 ? "Provider confirmed the full client refund." : "Provider confirmed the dispute settlement.");
+        onDone();
+      } else {
+        setSettlementPending(true);
+        setConfirming(false);
+        pushToast("warning", result.blocked
+          ? "Decision recorded. Provider release/refund execution is blocked pending sandbox verification; no funds have moved."
+          : "Decision recorded. Provider settlement is still processing; no final payout is confirmed yet.");
+      }
+    },
     onError: (e) => pushToast("error", errMsg(e)),
   });
   return (
@@ -95,7 +108,9 @@ function SourcingResolveForm({ d, onDone }: { d: { id: string; productType: stri
       </div>
       <div><label htmlFor="src-note" className="mb-1 block text-[13px] font-medium">Resolution note (sent to both parties and kept in the audit log)</label><input id="src-note" value={note} onChange={(e) => setNote(e.target.value)} className="min-h-10 w-full rounded-control border border-border px-3 text-[13.5px]" /></div>
       {!confirming ? <div className="flex gap-2"><Button disabled={!note.trim()} onClick={() => setConfirming(true)}>Review resolution</Button><Button variant="ghost" onClick={onDone}>Close</Button></div> : (
-        <div role="alert" className="space-y-2 rounded-control bg-warning-subtle p-3 text-[13px]"><p className="font-medium text-ink">This moves money and cannot be undone.</p>
+        <div role="alert" className="space-y-2 rounded-control bg-warning-subtle p-3 text-[13px]"><p className="font-medium text-ink">{settlementPending ? "The decision is saved, but provider settlement is not complete." : "This moves money and cannot be undone."}</p>
+          {settlementPending && <p>No funds are treated as released or refunded until EscrowPay confirms the final amounts. Retry this same decision after the sandbox release/refund checks are completed.</p>}
+
           <div className="flex gap-2"><Button variant="destructive" loading={resolve.isPending} onClick={() => resolve.mutate()}>Confirm and settle</Button><Button variant="ghost" onClick={() => setConfirming(false)}>Back</Button></div></div>
       )}
     </Card>
