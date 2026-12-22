@@ -40,7 +40,7 @@ export function SourcingListPage() {
   useRealtimeSourcing();
   const { role, userId } = useRole();
   const navigate = useNavigate();
-  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["sourcing"], queryFn: () => sourcingRepository.list() });
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["sourcing"], queryFn: () => sourcingRepository.list(role ?? undefined), enabled: Boolean(role) });
   if (isLoading) return <SkeletonRows />;
   if (isError) return <ErrorState message="Sourcing requests couldn't load." onRetry={() => refetch()} />;
   if (!role) return null;
@@ -80,7 +80,7 @@ export function NewSourcingPage() {
   const { role } = useRole();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const schemasQ = useQuery({ queryKey: ["category-schemas"], queryFn: () => sourcerRepository.listCategorySchemas() });
+  const schemasQ = useQuery({ queryKey: ["category-schemas"], queryFn: () => sourcerRepository.listCategorySchemas(), enabled: role !== "agent" });
   const schemas = schemasQ.data ?? DEFAULT_CATEGORY_SCHEMAS;
   const [params] = useSearchParams();   // a broadcast request a Sourcer took arrives here pre-filled (?category=&product=&qty=&budget=&sourcer=)
   const remember = params.toString() === "";   // a link that pre-fills the form wins over an old draft
@@ -289,7 +289,7 @@ export function SourcingDetailPage() {
   const qc = useQueryClient();
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
-  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["sourcing", requestId], queryFn: () => sourcingRepository.get(requestId!), enabled: Boolean(requestId) });
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["sourcing", requestId], queryFn: () => sourcingRepository.get(requestId!, role ?? undefined), enabled: Boolean(requestId && role) });
   const refresh = () => { qc.invalidateQueries({ queryKey: ["sourcing"] }); qc.invalidateQueries({ queryKey: ["wallet"] }); };
   const respond = useMutation({ mutationFn: (d: "accept" | "reject") => sourcingRepository.respond(requestId!, d, reason), onSuccess: (_r, d) => { refresh(); setRejecting(false); pushToast("success", d === "accept" ? "You accepted this request." : "Request passed on."); }, onError: (e: Error) => pushToast("error", e.message) });
   const schemasQ = useQuery({ queryKey: ["category-schemas"], queryFn: () => sourcerRepository.listCategorySchemas() });
