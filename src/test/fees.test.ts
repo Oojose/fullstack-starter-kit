@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { allocateContract } from "../shared/allocation";
-import { DEFAULT_SERVICE_CHARGE_PCT, buildReceipts, receiptAddsUp, serviceChargeSummary, formatPct, type ReceiptInput } from "../shared/fees";
+import { DEFAULT_SERVICE_CHARGE_PCT, buildReceipts, buildSourcingRefundReceipts, receiptAddsUp, serviceChargeSummary, formatPct, type ReceiptInput } from "../shared/fees";
 import type { FeePayer } from "../shared/settlement";
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8");
@@ -70,7 +70,28 @@ describe("receipts", () => {
   });
 });
 
+describe("sourcing refund receipts", () => {
+  it("accounts for the client refund, Sourcer share and completed transporter fee", () => {
+    const receipts = buildSourcingRefundReceipts({
+      escrowMinor: 10_000, sourcerMinor: 5_000, deliveryAgentMinor: 2_000, clientMinor: 3_000,
+      parties: { clientId: "client", sourcerId: "sourcer", deliveryAgentId: "transporter" },
+    });
+    expect(receipts.map((r) => r.role)).toEqual(["client", "sourcer", "delivery_agent"]);
+    for (const receipt of receipts) expect(receiptAddsUp(receipt)).toBe(true);
+    expect(receipts.find((r) => r.role === "client")?.totalMinor).toBe(7_000);
+    expect(receipts.find((r) => r.role === "sourcer")?.totalMinor).toBe(5_000);
+    expect(receipts.find((r) => r.role === "delivery_agent")?.totalMinor).toBe(2_000);
+  });
+  it("rejects refund receipt allocations that do not conserve the escrow", () => {
+    expect(() => buildSourcingRefundReceipts({
+      escrowMinor: 10_000, sourcerMinor: 5_000, deliveryAgentMinor: 2_000, clientMinor: 2_999,
+      parties: { clientId: "client", sourcerId: "sourcer", deliveryAgentId: "transporter" },
+    })).toThrow(/do not conserve/);
+  });
+});
+
 describe("service charge wording", () => {
+  it("uses a zero-rate fail-safe during the pilot", () => expect(DEFAULT_SERVICE_CHARGE_PCT).toBe(0));
   it("says plainly when it is free and when it is not", () => {
     expect(serviceChargeSummary({ commissionPct: 5, firstDealFree: true })).toContain("first deal is free");
     const paid = serviceChargeSummary({ commissionPct: 2.5, firstDealFree: false });
