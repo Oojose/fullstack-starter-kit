@@ -13,7 +13,6 @@ import { computeDeliveryFee, DEFAULT_FEE_RULES, type FeeRule, type VehicleMode }
 import { rankCandidates, type CandidateStats, type DispatchWeights } from "@/lib/dispatch";
 import { DisputeThread } from "@/features/orders/DisputeThread";
 import { HandoverSummary, ReportsComparison } from "@/features/orders/DeliveryProtocol";
-import { allocateDisputeResolution, toMinor } from "@/lib/settlement";
 import { money } from "@/lib/format";
 import { pushToast } from "@/lib/toast-store";
 import type { Order } from "@/types/domain";
