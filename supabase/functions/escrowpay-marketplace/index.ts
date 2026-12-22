@@ -298,13 +298,25 @@ Deno.serve(async (req) => {
     }
 
     if (action === "onboard_participant") {
-      await enforceRateLimit(db, userId, "escrowpay:onboard:10m", { limit: 1, windowMs: 600_000 }, "starting identity verification");
-      await enforceRateLimit(db, userId, "escrowpay:onboard:daily", { limit: 3, windowMs: 86_400_000 }, "starting identity verification today");
       const { type, identifier, date_of_birth, company_type, consent } = body;
       const providerEmail = type === "business_registration" ? String(body.email ?? "").trim().toLowerCase() : "";
       if (!["nin", "bvn", "business_registration"].includes(type) || typeof identifier !== "string" || !identifier.trim() ||
           consent !== true || typeof body.idempotencyKey !== "string" || !/^[0-9a-f-]{36}$/i.test(body.idempotencyKey)) {
         throw new HttpError(400, "Valid identity details and explicit consent are required.");
+      }
+      if (type !== "business_registration" && !/^\d{4}-\d{2}-\d{2}$/.test(String(date_of_birth ?? ""))) {
+        throw new HttpError(400, "Date of birth must use YYYY-MM-DD.");
+      }
+      if (type === "business_registration" && (!["rc", "bn", "it", "lp", "llp"].includes(company_type) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(providerEmail))) {
+        throw new HttpError(400, "A valid CAC company type and registry email are required.");
+      }
+      const consentReference = await stableUuid("consent:" + userId + ":" + body.idempotencyKey);
+      const { data: priorConsent, error: priorConsentError } = await db.from("marketplace_provider_consent_records")
+        .select("consent_reference").eq("consent_reference", consentReference).maybeSingle();
+      if (priorConsentError) throw new HttpError(500, "Could not check the existing identity consent record.");
+      if (!priorConsent) {
+        await enforceRateLimit(db, userId, "escrowpay:onboard:10m", { limit: 1, windowMs: 600_000 }, "starting identity verification");
+        await enforceRateLimit(db, userId, "escrowpay:onboard:daily", { limit: 3, windowMs: 86_400_000 }, "starting identity verification today");
       }
       const [{ data: authUserResult, error: authUserError }, { data: profile }] = await Promise.all([
         db.auth.admin.getUserById(userId),
@@ -315,20 +327,13 @@ Deno.serve(async (req) => {
         throw new HttpError(409, "Verify the email address on your TES account before identity onboarding.");
       }
       if (!profile?.display_name?.trim()) throw new HttpError(409, "Add your legal name to your TES profile before identity onboarding.");
-      const consentReference = crypto.randomUUID();
       const acceptedAt = new Date().toISOString();
-      const { error: consentError } = await db.from("marketplace_provider_consent_records").insert({
+      const { error: consentError } = await db.from("marketplace_provider_consent_records").upsert({
         consent_reference: consentReference, user_id: userId, provider_name: "escrowpay",
         consent_scope: "identity_verification", consent_version: "tes-escrowpay-identity-v1",
         identity_type: type, authenticated_email: authUser.email, accepted_at: acceptedAt,
-      });
+      }, { onConflict: "consent_reference", ignoreDuplicates: true });
       if (consentError) throw new HttpError(500, "The identity-verification consent record could not be saved.");
-      if (type !== "business_registration" && !/^\d{4}-\d{2}-\d{2}$/.test(String(date_of_birth ?? ""))) {
-        throw new HttpError(400, "Date of birth must use YYYY-MM-DD.");
-      }
-      if (type === "business_registration" && (!["rc", "bn", "it", "lp", "llp"].includes(company_type) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(providerEmail))) {
-        throw new HttpError(400, "A valid CAC company type is required.");
-      }
       const { data: existing } = await db.from("marketplace_provider_participants").select("party_id,verification_status")
         .eq("provider_name", "escrowpay").eq("provider_environment", "test").eq("user_id", userId).maybeSingle();
       if (existing?.verification_status === "verified") return jsonResponse({ verified: true, partyId: existing.party_id, reused: true });
