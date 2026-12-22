@@ -253,7 +253,7 @@ Deno.serve(async (req: Request) => {
   const { data: stalePayments, error: stalePaymentsError } = await db.from("payments")
     .select("id,order_id,provider_transaction_id,amount,currency,updated_at,provider_metadata")
     .eq("provider_name", "escrowpay").eq("provider_environment", "test")
-    .eq("status", "processing").not("provider_transaction_id", "is", null)
+    .in("status", ["processing", "funding_review"]).not("provider_transaction_id", "is", null)
     .lt("updated_at", reconciliationCutoff).order("updated_at", { ascending: true }).limit(50);
   if (stalePaymentsError) stats.failures.push("Stuck-payment reconciliation query failed.");
   for (const payment of stalePayments ?? []) {
@@ -269,35 +269,50 @@ Deno.serve(async (req: Request) => {
       const held = Number(tx.escrow_held_minor ?? tx.available_minor ?? funded - released - refunded);
       const expected = Math.round(Number(payment.amount) * 100);
       const actual = Number(tx.amount_minor ?? 0);
-      const reference = String(tx.metadata?.tes_order_id ?? tx.external_reference ?? "");
+      const metadata = tx.metadata && typeof tx.metadata === "object" ? tx.metadata as Record<string, unknown> : {};
+      const savedMetadata = payment.provider_metadata && typeof payment.provider_metadata === "object"
+        ? payment.provider_metadata as Record<string, unknown> : {};
+      const reference = String(metadata.tes_order_id ?? "");
+      const multiPayeeMismatch = typeof savedMetadata.payee_role === "string" && (
+        String(metadata.tes_payee_role ?? "") !== savedMetadata.payee_role
+        || String(metadata.tes_payer_role ?? "") !== String(savedMetadata.payer_role ?? "")
+        || String(metadata.tes_payer_party_id ?? "") !== String(savedMetadata.payer_party_id ?? "")
+        || String(metadata.tes_payee_party_id ?? "") !== String(savedMetadata.payee_party_id ?? "")
+        || String(metadata.tes_payout_account_id ?? "") !== String(savedMetadata.payout_account_id ?? "")
+        || String(tx.external_reference ?? "") !== `${payment.order_id}:${String(savedMetadata.payee_role)}:${String(savedMetadata.payer_role ?? "")}`
+      );
       const hold = ["under_review","compliance_hold","administrative_hold","on_hold","held"].includes(status) ||
         tx.compliance_hold === true || tx.administrative_hold === true || tx.hold_active === true;
       if (![funded,released,refunded,held].every(Number.isSafeInteger) || funded < 0 || released < 0 || refunded < 0 || held < 0 ||
-          released + refunded + held > funded || !Number.isSafeInteger(actual) || actual !== expected ||
+          released + refunded + held !== funded || !Number.isSafeInteger(actual) || actual !== expected ||
           String(tx.currency ?? "NGN").toUpperCase() !== String(payment.currency).toUpperCase() ||
-          (reference && reference !== payment.order_id)) {
+          reference !== payment.order_id || multiPayeeMismatch) {
         await db.from("reconciliation_runs").insert({
           currency: payment.currency, severity: "critical", held_minor: Number.isSafeInteger(held) ? held : 0,
           provider_minor: Number.isSafeInteger(funded) ? funded : 0,
           drift_minor: Number.isSafeInteger(actual) ? expected - actual : expected,
           snapshot: { payment_id: payment.id, order_id: payment.order_id, provider_transaction_id: payment.provider_transaction_id, provider_status: status },
-          findings: ["Stuck payment does not match provider amount, currency, reference or balance invariants."],
+          findings: ["Stuck payment does not match provider payee identity, amount, currency, reference or balance invariants."],
         });
         stats.failures.push("A stuck payment has a provider mismatch and requires operator review.");
         continue;
       }
-      await db.from("payments").update({
+      const fullyRefunded = funded > 0 && refunded === funded && released === 0;
+      const fullySettled = funded > 0 && released + refunded === funded;
+      const fullyFundedAndHeld = status === "funded" && funded === expected && released === 0 && refunded === 0;
+      const { error: paymentUpdateError } = await db.from("payments").update({
         provider_last_status: status, provider_funded_amount: funded / 100,
         provider_released_amount: released / 100, provider_refunded_amount: refunded / 100,
         provider_funded_at: funded > 0 ? (tx.funded_at ?? new Date().toISOString()) : null,
         provider_released_at: released > 0 ? (tx.released_at ?? new Date().toISOString()) : null,
         provider_refunded_at: refunded > 0 ? (tx.refunded_at ?? new Date().toISOString()) : null,
-        provider_settlement_status: hold ? "pending" : released >= funded - refunded && funded > 0 ? "settled" : "pending",
-        refund_status: refunded >= funded - released && funded > 0 ? "succeeded" : refunded > 0 ? "processing" : "not_requested",
-        provider_metadata: { ...(payment.provider_metadata && typeof payment.provider_metadata === "object" ? payment.provider_metadata : {}), last_reconciled_at: new Date().toISOString(), compliance_hold: hold, held_minor: held },
-        ...(released >= funded - refunded && funded > 0 ? { status: "settled", settled_at: new Date().toISOString() } :
-          refunded >= funded - released && funded > 0 ? { status: "refunded" } : {}),
+        provider_settlement_status: hold ? "pending" : fullySettled ? "settled" : "pending",
+        refund_status: fullyRefunded ? "succeeded" : refunded > 0 ? "processing" : "not_requested",
+        provider_metadata: { ...savedMetadata, last_reconciled_at: new Date().toISOString(), compliance_hold: hold, held_minor: held },
+        ...(fullyRefunded ? { status: "refunded" } : fullySettled ? { status: "settled", settled_at: new Date().toISOString() } :
+          fullyFundedAndHeld ? { status: "funded" } : funded > 0 ? { status: "processing" } : {}),
       }).eq("id", payment.id);
+      if (paymentUpdateError) throw new Error("payment reconciliation update failed");
       const { data: reconciledOrder } = await db.from("orders").select("*").eq("id", payment.order_id).maybeSingle();
       await syncOrderProviderStatus(db, payment.order_id);
       if (reconciledOrder) await syncDeliveryFeePaidAt(db, reconciledOrder as unknown as Record<string, unknown>);
