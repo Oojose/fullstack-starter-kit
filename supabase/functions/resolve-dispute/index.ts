@@ -112,7 +112,7 @@ Deno.serve(async (req: Request) => {
       if (decisionNote.length < 5) throw new HttpError(409, "The saved dispute decision note is missing. Manual review is required.");
     } else {
       const existingResolution = String(order.marketplace_resolution_status ?? "open");
-      if (!["", "open", "pending"].includes(existingResolution)) {
+      if (!["", "open", "pending", "not_applicable"].includes(existingResolution)) {
         return json({ error: "A legacy dispute resolution exists without an immutable decision snapshot. Manual review is required." }, 409);
       }
       const { data: saved, error: saveError } = await db.from("orders").update({
