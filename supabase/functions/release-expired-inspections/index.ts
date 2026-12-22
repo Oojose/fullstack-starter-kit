@@ -190,7 +190,6 @@ Deno.serve(async (req: Request) => {
       const fullyFundedAndHeld = status === "funded" && !fundingMismatch && released === 0 && refunded === 0;
       const { error: paymentUpdateError } = await db.from("payments").update({
         provider_last_status: status,
-        provider_metadata: { ...savedMetadata, funding_fee_deducted_minor: fundingFeeValid ? fundingFeeDeducted : null },
         provider_funded_amount: funded / 100,
         provider_released_amount: released / 100,
         provider_refunded_amount: refunded / 100,
@@ -199,7 +198,7 @@ Deno.serve(async (req: Request) => {
         provider_refunded_at: fullyRefunded ? (tx.refunded_at ?? new Date().toISOString()) : null,
         provider_settlement_status: hold || fundingMismatch ? "pending" : fullySettled ? "settled" : "pending",
         refund_status: fullyRefunded ? "succeeded" : refunded > 0 ? "processing" : "not_requested",
-        provider_metadata: { ...(payment.provider_metadata && typeof payment.provider_metadata === "object" ? payment.provider_metadata as Record<string, unknown> : {}), last_reconciled_at: new Date().toISOString(), compliance_hold: hold, held_minor: held },
+        provider_metadata: { ...savedMetadata, last_reconciled_at: new Date().toISOString(), compliance_hold: hold, provider_compliance_hold: hold, funding_fee_deducted_minor: fundingFeeValid ? fundingFeeDeducted : null, held_minor: held },
         ...(fundingMismatch || hold ? { status: "funding_review" } : fullyRefunded ? { status: "refunded" } : fullySettled ? { status: "settled", settled_at: new Date().toISOString() } : fullyFundedAndHeld ? { status: "funded" } : funded > 0 ? { status: "processing" } : {}),
       }).eq("id", payment.id);
       if (paymentUpdateError) throw new Error("could not save reconciled provider payment state");
@@ -319,7 +318,7 @@ Deno.serve(async (req: Request) => {
         provider_funded_at: funded > 0 ? (tx.funded_at ?? new Date().toISOString()) : null,
         provider_released_at: released > 0 ? (tx.released_at ?? new Date().toISOString()) : null,
         provider_refunded_at: refunded > 0 ? (tx.refunded_at ?? new Date().toISOString()) : null,
-        provider_settlement_status: hold ? "pending" : fullySettled ? "settled" : "pending",
+        provider_settlement_status: hold || fundingMismatch ? "pending" : fullySettled ? "settled" : "pending",
         refund_status: fullyRefunded ? "succeeded" : refunded > 0 ? "processing" : "not_requested",
         provider_metadata: { ...savedMetadata, last_reconciled_at: new Date().toISOString(), compliance_hold: hold, provider_compliance_hold: hold, funding_fee_deducted_minor: fundingFeeValid ? fundingFeeDeducted : null, held_minor: held },
         ...(hold || fundingMismatch ? { status: "funding_review" } : fullyRefunded ? { status: "refunded" } : fullySettled ? { status: "settled", settled_at: new Date().toISOString() } :
