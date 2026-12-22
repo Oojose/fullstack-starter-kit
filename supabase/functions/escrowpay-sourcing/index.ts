@@ -423,104 +423,107 @@ async function refreshProviderPayment(db: Db, ep: Api, payment: Record<string, u
   return await updatePaymentFromTransaction(db, payment, tx);
 }
 
-async function applyTargets(db: Db, ep: Api, payments: Record<string, unknown>[], reason: string): Promise<{ blocked: boolean; pending?: boolean }> {
-  const requestId = String(payments[0]?.request_id ?? "");
-  if (!requestId) throw new HttpError(409, "Sourcing settlement request identity is missing.");
-  const { data: latestPayments, error: latestPaymentsError } = await db.from("sourcing_provider_payments")
-    .select("*").eq("request_id", requestId);
-  if (latestPaymentsError || !latestPayments?.length) throw new HttpError(500, "Could not reload saved sourcing settlement instructions.");
-  payments = latestPayments;
-  const quoteIds = [...new Set(payments.map((p) => String(p.quote_id)))];
-  if (quoteIds.length !== 1) throw new HttpError(409, "Multiple sourcing quotes have settlement instructions. Manual reconciliation is required.");
-  const [{ data: request, error: requestError }, { data: quote, error: quoteError }] = await Promise.all([
-    db.from("sourcing_requests").select("*").eq("id", requestId).maybeSingle(),
-    db.from("sourcing_quotes").select("*").eq("id", quoteIds[0]).eq("request_id", requestId).maybeSingle(),
-  ]);
-  if (requestError || quoteError || !request || !quote) throw new HttpError(409, "The sourcing request or approved quote could not be verified before settlement.");
-  assertSourcingPaymentRows(request, quote, payments);
-  const needsRelease = payments.some((p) => Number(record(p.provider_metadata).settlement_release_minor ?? 0) > 0);
-  const needsRefund = payments.some((p) => Number(record(p.provider_metadata).settlement_refund_minor ?? 0) > 0);
+async function applyTargets(db: Db, ep: Api, payments: Record<string, unknown>[], reason: string): Promise<{ blocked: boolean }> {
+  if (!payments.length) throw new HttpError(409, "No sourcing payee payments are available for settlement.");
+
+  // Do not execute any provider instruction until every payee has the same complete,
+  // conservation-checked decision recorded. This prevents a partial DB write from
+  // making a missing target look like an intentional zero release/refund.
+  const settlementTypes = payments.map((payment) => String(record(payment.provider_metadata).settlement_type ?? ""));
+  if (settlementTypes.some((type) => !type) || new Set(settlementTypes).size !== 1
+      || !["receipt", "procurement_failed", "dispute"].includes(settlementTypes[0])) {
+    throw new HttpError(409, "Sourcing settlement instructions are incomplete or inconsistent. No provider action was sent.");
+  }
+  const targets = payments.map((payment) => {
+    const metadata = record(payment.provider_metadata);
+    const release = Number(metadata.settlement_release_minor);
+    const refund = Number(metadata.settlement_refund_minor);
+    const amount = Number(payment.amount_minor);
+    if (![release, refund, amount].every(Number.isSafeInteger)
+        || release < 0 || refund < 0 || amount <= 0 || release + refund !== amount) {
+      throw new HttpError(409, "Every sourcing payee must have complete release and refund targets that match its saved amount.");
+    }
+    return { payment, release, refund };
+  });
+  const needsRelease = targets.some((target) => target.release > 0);
+  const needsRefund = targets.some((target) => target.refund > 0);
   if ((needsRelease && Deno.env.get("ESCROWPAY_RELEASE_DESTINATION_VERIFIED") !== "true")
       || (needsRefund && Deno.env.get("ESCROWPAY_REFUND_SANDBOX_VERIFIED") !== "true")) {
     return { blocked: true };
   }
-  for (const payment of payments) {
-    const metadata = record(payment.provider_metadata);
-    const targetRelease = Number(metadata.settlement_release_minor ?? 0);
-    const targetRefund = Number(metadata.settlement_refund_minor ?? 0);
-    if (!Number.isSafeInteger(targetRelease) || !Number.isSafeInteger(targetRefund)
-        || targetRelease < 0 || targetRefund < 0 || targetRelease + targetRefund !== Number(payment.amount_minor)) {
-      throw new HttpError(409, "Saved sourcing settlement targets do not conserve the payee amount.");
+
+  for (const target of targets) {
+    const payment = target.payment;
+    const paymentId = String(payment.id ?? "");
+    const transactionId = String(payment.provider_transaction_id ?? "");
+    const savedPartyId = String(payment.provider_party_id ?? "");
+    if (!paymentId || !transactionId || !savedPartyId) {
+      throw new HttpError(409, "A sourcing payee is missing its saved provider transaction or party identity.");
     }
-    if (!payment.provider_transaction_id) throw new HttpError(409, "A sourcing payee has no provider transaction to settle.");
-    const beneficiaryPartyId = await resolvePayeeParty(db, payment);
-    let tx = unwrapData(await ep.transaction(String(payment.provider_transaction_id)));
-    const refreshed = await updatePaymentFromTransaction(db, payment, tx);
-    if (refreshed.status === "funding_review" || providerOnHold(tx)) {
-      throw new HttpError(409, "EscrowPay has placed this sourcing payee transaction under review. No release or refund was sent.");
-    }
-    const txStatus = providerStatus(tx);
-    if (!["funded", "partially_released", "partially_refunded", "released", "refunded", "settled"].includes(txStatus)) {
-      throw new HttpError(409, "EscrowPay transaction is not in a settlement-eligible state. No release or refund was sent.");
-    }
+
+    let tx = unwrapData(await ep.transaction(transactionId));
     const txMetadata = record(tx.metadata);
-    const savedMetadata = record(payment.provider_metadata);
     if (String(txMetadata.tes_sourcing_request_id ?? "") !== String(payment.request_id)
         || String(txMetadata.tes_quote_id ?? "") !== String(payment.quote_id)
-        || String(txMetadata.tes_payee_role ?? "") !== String(payment.payee_role)
-        || String(txMetadata.tes_payer_role ?? "") !== "client"
-        || String(txMetadata.tes_fee_payer ?? "") !== "payer"
-        || String(txMetadata.tes_payer_party_id ?? "") !== String(savedMetadata.payer_party_id ?? "")
-        || String(txMetadata.tes_payee_party_id ?? "") !== String(payment.provider_party_id)
-        || String(txMetadata.tes_payout_account_id ?? "") !== String(payment.provider_payout_account_id)) {
-      throw new HttpError(409, "EscrowPay beneficiary transaction metadata does not match this sourcing request and payee destination.");
+        || String(txMetadata.tes_payee_party_id ?? "") !== savedPartyId) {
+      throw new HttpError(409, "EscrowPay beneficiary transaction metadata does not match this sourcing request.");
     }
-    const currentFunded = fundedMinor(tx);
-    const currentReleased = releasedMinor(tx); let currentRefunded = refundedMinor(tx);
-    const fundingFeeDeducted = Number(tx.funding_fee_deducted_minor ?? record(payment.provider_metadata).funding_fee_deducted_minor ?? 0);
-    if (!Number.isSafeInteger(fundingFeeDeducted) || fundingFeeDeducted !== 0
-        || currentFunded + fundingFeeDeducted !== Number(payment.amount_minor)) {
-      throw new HttpError(409, "EscrowPay deducted a funding fee or held an amount that does not match the agreed sourcing payee allocation. No settlement was sent; provider fee allocation needs review.");
+    let updated = await updatePaymentFromTransaction(db, payment, tx);
+    if (updated.status === "funding_review" || providerOnHold(tx)) {
+      throw new HttpError(409, "EscrowPay has placed a sourcing payee transaction under review. No settlement action can continue until provider review is cleared.");
     }
-    if (currentReleased > targetRelease || currentRefunded > targetRefund) {
-      throw new HttpError(409, "EscrowPay has already released or refunded more than the saved sourcing decision. Manual reconciliation is required.");
+
+    let currentReleased = releasedMinor(tx);
+    let currentRefunded = refundedMinor(tx);
+    if (![currentReleased, currentRefunded].every(Number.isSafeInteger)
+        || currentReleased < 0 || currentRefunded < 0
+        || currentReleased > target.release || currentRefunded > target.refund) {
+      throw new HttpError(409, "EscrowPay has already settled more than the recorded sourcing decision. Manual reconciliation is required.");
     }
-    const releaseDelta = targetRelease - currentReleased;
-    let refundDelta = targetRefund - currentRefunded;
+    let releaseDelta = target.release - currentReleased;
+    let refundDelta = target.refund - currentRefunded;
     if (releaseDelta + refundDelta > heldMinor(tx)) {
       throw new HttpError(409, "EscrowPay-held funds are insufficient for the approved sourcing settlement. Manual reconciliation is required.");
     }
+
+    // A bank destination is required only when releasing to a payee. Refunds return
+    // to the original payer and must remain possible even if the payee's bank details
+    // later become ineligible.
+    const beneficiaryPartyId = releaseDelta > 0
+      ? await resolvePayeeParty(db, payment)
+      : savedPartyId;
+
     if (releaseDelta > 0) {
-      await ep.request("/transactions/" + String(payment.provider_transaction_id) + "/releases", {
+      await ep.request("/transactions/" + transactionId + "/releases", {
         method: "POST",
-        idempotencyKey: await stableUuid("tes:sourcing:release:" + String(payment.id) + ":" + targetRelease),
+        idempotencyKey: await stableUuid("tes:sourcing:release:" + paymentId + ":" + target.release),
         body: { amount_minor: releaseDelta, beneficiary_party_id: beneficiaryPartyId, reason },
       });
-      tx = unwrapData(await ep.transaction(String(payment.provider_transaction_id)));
-      if (releasedMinor(tx) > targetRelease) {
-        await updatePaymentFromTransaction(db, payment, tx);
-        throw new HttpError(409, "EscrowPay released more than the approved sourcing allocation. Manual reconciliation is required.");
-      }
-      if (releasedMinor(tx) < targetRelease) {
-        await updatePaymentFromTransaction(db, payment, tx);
-        return { blocked: false, pending: true };
+      tx = unwrapData(await ep.transaction(transactionId));
+      updated = await updatePaymentFromTransaction(db, updated, tx);
+      if (updated.status === "funding_review" || providerOnHold(tx)) {
+        throw new HttpError(409, "EscrowPay placed the sourcing release under review. Reconciliation is required.");
       }
     }
+
+    currentReleased = releasedMinor(tx);
     currentRefunded = refundedMinor(tx);
-    refundDelta = Math.max(0, targetRefund - currentRefunded);
-    if (refundDelta > 0) {
-      await ep.request("/transactions/" + String(payment.provider_transaction_id) + "/refunds", {
-        method: "POST",
-        idempotencyKey: await stableUuid("tes:sourcing:refund:" + String(payment.id) + ":" + targetRefund),
-        body: { amount_minor: refundDelta, source: "escrow_held", beneficiary_party_id: beneficiaryPartyId, reason },
-      });
-      tx = unwrapData(await ep.transaction(String(payment.provider_transaction_id)));
-      if (refundedMinor(tx) > targetRefund) {
-        await updatePaymentFromTransaction(db, payment, tx);
-        throw new HttpError(409, "EscrowPay refunded more than the approved sourcing allocation. Manual reconciliation is required.");
-      }
+    if (currentReleased > target.release || currentRefunded > target.refund) {
+      throw new HttpError(409, "EscrowPay settlement exceeds the recorded sourcing decision. Manual reconciliation is required.");
     }
-    await updatePaymentFromTransaction(db, payment, tx);
+    refundDelta = target.refund - currentRefunded;
+    if (refundDelta > heldMinor(tx)) {
+      throw new HttpError(409, "EscrowPay-held funds are insufficient for the approved sourcing refund. Manual reconciliation is required.");
+    }
+    if (refundDelta > 0) {
+      await ep.request("/transactions/" + transactionId + "/refunds", {
+        method: "POST",
+        idempotencyKey: await stableUuid("tes:sourcing:refund:" + paymentId + ":" + target.refund),
+        body: { amount_minor: refundDelta, source: "escrow_held", beneficiary_party_id: savedPartyId, reason },
+      });
+      tx = unwrapData(await ep.transaction(transactionId));
+    }
+    await updatePaymentFromTransaction(db, updated, tx);
   }
   return { blocked: false };
 }
