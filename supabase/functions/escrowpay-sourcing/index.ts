@@ -645,9 +645,15 @@ async function refundAll(db: Db, ep: Api, userId: string, requestId: string) {
   }
   const { data: payments } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
   if (!payments?.length) throw new HttpError(409, "No EscrowPay sourcing transactions exist to refund.");
-  if (payments.some((p) => String(p.provider_last_status ?? "") !== "funded" || Number(p.provider_funded_minor ?? 0) !== Number(p.amount_minor) || Number(p.provider_released_minor ?? 0) !== 0 || Number(p.provider_refunded_minor ?? 0) !== 0)) throw new HttpError(409, "Every sourcing payee transaction must be fully funded and held before a procurement refund can be processed.");
   const existingType = payments.map((p) => String(record(p.provider_metadata).settlement_type ?? "")).find(Boolean);
   if (existingType && existingType !== "procurement_failed") throw new HttpError(409, "A different sourcing settlement decision is already recorded.");
+  const settlementRetry = existingType === "procurement_failed";
+  if (payments.some((p) =>
+    Number(p.provider_funded_minor ?? 0) !== Number(p.amount_minor)
+    || Number(p.provider_released_minor ?? 0) !== 0
+    || Number(p.provider_refunded_minor ?? 0) > Number(p.amount_minor)
+    || (!settlementRetry && String(p.provider_last_status ?? "") !== "funded")
+  )) throw new HttpError(409, "Every sourcing payee transaction must be fully funded and within its saved refund target before procurement refund can continue.");
   await setSettlementTargets(db, requestId, "procurement_failed", payments.map((p) => ({ id: p.id, release: 0, refund: Number(p.amount_minor) })));
   const applied = await applyTargets(db, ep, payments, "Procurement failed; return all held sourcing funds to the client.");
   return { ...(await syncSourcingSettlement(db, requestId)), blocked: applied.blocked };
@@ -663,7 +669,8 @@ async function resolveDispute(db: Db, ep: Api, req: Request, adminId: string, re
   if (!request || request.status !== "DISPUTED") throw new HttpError(409, "This sourcing request has no open dispute.");
   const { data: payments } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
   if (!payments?.length) throw new HttpError(409, "No EscrowPay payee transactions exist for this sourcing dispute.");
-  if (payments.some((p) => String(p.provider_last_status ?? "") !== "funded" || Number(p.provider_funded_minor ?? 0) !== Number(p.amount_minor) || Number(p.provider_released_minor ?? 0) !== 0 || Number(p.provider_refunded_minor ?? 0) !== 0)) throw new HttpError(409, "Every sourcing payee transaction must be fully funded and held before dispute resolution.");
+  const quoteIds = [...new Set(payments.map((payment) => String(payment.quote_id)))];
+  if (quoteIds.length !== 1) throw new HttpError(409, "Multiple sourcing quotes have provider payments. Manual reconciliation is required.");
   const deliveryCompleted = Boolean(request.delivered_at || request.receipt_confirmed_at);
   const sourcerPayment = payments.find((p) => p.payee_role === "sourcer");
   if (!sourcerPayment) throw new HttpError(409, "The Sourcer payee transaction is missing.");
@@ -680,6 +687,16 @@ async function resolveDispute(db: Db, ep: Api, req: Request, adminId: string, re
   }
   const existingSettlementType = payments.map((p) => String(record(p.provider_metadata).settlement_type ?? "")).find(Boolean);
   if (existingSettlementType && existingSettlementType !== "dispute") throw new HttpError(409, "A different sourcing settlement decision is already recorded.");
+  const settlementRetry = Boolean(existingDecision);
+  if (payments.some((payment) => {
+    const target = targets.find((item) => item.id === payment.id);
+    const funded = Number(payment.provider_funded_minor ?? 0);
+    const released = Number(payment.provider_released_minor ?? 0);
+    const refunded = Number(payment.provider_refunded_minor ?? 0);
+    return !target || funded !== Number(payment.amount_minor) || released < 0 || refunded < 0
+      || released > target.release || refunded > target.refund
+      || (!settlementRetry && (String(payment.provider_last_status ?? "") !== "funded" || released !== 0 || refunded !== 0));
+  })) throw new HttpError(409, "Every sourcing payee transaction must be fully funded and within its saved dispute settlement target.");
   await setSettlementTargets(db, requestId, "dispute", targets, {
     sourcer_settlement_minor: sourcerRelease, delivery_settlement_minor: deliveryRelease,
     resolution_note: note.trim().slice(0, 2000), sourcer_percent: sourcerPercent,
