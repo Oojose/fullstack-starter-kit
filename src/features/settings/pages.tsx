@@ -256,7 +256,7 @@ export function SettingsPage({ role }: { role: Role }) {
           <NavLink key={s} to={`/${routeBase(role)}/settings/${s}`} className={clsx("whitespace-nowrap rounded-control px-3 py-2 text-[13.5px] capitalize", s === section ? "bg-primary-subtle text-primary" : "text-body hover:bg-canvas")}>{s}</NavLink>
         ))}
       </nav>
-
+      <div className="min-w-0 space-y-4">
       {section === "payments" && role === "agent" && <ClaimAccountCard />}
       {section === "payments" && (
         <Card className="space-y-4">
@@ -290,6 +290,7 @@ export function SettingsPage({ role }: { role: Role }) {
       {section === "notifications" && <Card><NotificationPreferences withHeading={false} /></Card>}
       {section === "security" && <SecuritySection />}
       {section === "privacy" && <PrivacySection />}
+      </div>
       </div>
     </div>
   );
