@@ -420,6 +420,10 @@ Deno.serve(async (req: Request) => {
       const { data: reconciledOrder } = await db.from("orders").select("*").eq("id", payment.order_id).maybeSingle();
       await syncOrderProviderStatus(db, payment.order_id);
       if (reconciledOrder) await syncDeliveryFeePaidAt(db, reconciledOrder as unknown as Record<string, unknown>);
+      if (completed) {
+        const { error: unlockError } = await db.rpc("release_marketplace_provider_operation_lock", { p_order_id: operation.order_id, p_lock_id: operation.idempotency_key });
+        if (unlockError) throw new Error("operation lock release failed");
+      }
       const nextStatus = completed ? "succeeded" : hold ? "under_review" : "unknown";
       const { error: operationUpdateError } = await db.from("marketplace_provider_operations").update({
         status: nextStatus,
@@ -428,13 +432,8 @@ Deno.serve(async (req: Request) => {
         updated_at: new Date().toISOString(),
       }).eq("id", operation.id);
       if (operationUpdateError) throw new Error("operation update failed");
-      if (completed) {
-        const { error: unlockError } = await db.rpc("release_marketplace_provider_operation_lock", { p_order_id: operation.order_id, p_lock_id: operation.idempotency_key });
-        if (unlockError) throw new Error("operation lock release failed");
-        stats.stuckOperationsReconciled++;
-      } else {
-        stats.failures.push(hold ? "A stuck provider operation remains under compliance hold." : "A stuck provider operation remains unknown and locked pending operator review.");
-      }
+      if (completed) stats.stuckOperationsReconciled++;
+      else stats.failures.push(hold ? "A stuck provider operation remains under compliance hold." : "A stuck provider operation remains unknown and locked pending operator review.");
     } catch {
       stats.failures.push("A stuck provider operation could not be reconciled; it remains locked.");
     }
