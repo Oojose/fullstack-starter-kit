@@ -185,10 +185,14 @@ async function createOrReuseSourcingCheckout(db: Db, ep: Api, args: {
     active = created;
   }
   if (!active) active = unwrapData(await ep.transaction(transactionId));
-  if (providerStatus(active) === "draft" && Number.isSafeInteger(Number(active.version))) {
+  if (providerStatus(active) === "draft") {
+    const version = Number(active.version);
+    if (!Number.isSafeInteger(version) || version < 1) {
+      throw new HttpError(502, "EscrowPay did not return a valid draft version for transaction activation.");
+    }
     active = unwrapData(await ep.request<Record<string, unknown>>("/transactions/" + transactionId + "/activate", {
       method: "POST", idempotencyKey: await stableUuid("tes:sourcing-activate:" + args.requestId + ":" + args.quoteId + ":" + args.payeeRole),
-      body: { version: Number(active.version) },
+      body: { version },
     }));
   }
   const session = unwrapData(await ep.request<Record<string, unknown>>("/transactions/" + transactionId + "/checkout-sessions", {
