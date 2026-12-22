@@ -327,28 +327,46 @@ async function syncDeliveryFeePaidAt(db: EscrowPayDb, order: Record<string, unkn
 async function resolvePaymentPayeePartyId(db: EscrowPayDb, payment: Record<string, unknown>) {
   const metadata = payment.provider_metadata && typeof payment.provider_metadata === "object"
     ? payment.provider_metadata as Record<string, unknown> : {};
-  const savedPartyId = typeof metadata.payee_party_id === "string" ? metadata.payee_party_id : null;
-  if (!savedPartyId) throw new HttpError(409, "The payee party identity is not recorded on this payment. Manual reconciliation is required before release or refund.");
+  const savedPartyId = typeof metadata.payee_party_id === "string" ? metadata.payee_party_id : "";
+  const payoutAccountId = typeof metadata.payout_account_id === "string" ? metadata.payout_account_id : "";
+  const role = String(metadata.payee_role ?? "");
+  if (!savedPartyId || !payoutAccountId || payment.provider_environment !== "test") {
+    throw new HttpError(409, "The saved payee party, payout destination or test environment is missing. Manual reconciliation is required before release.");
+  }
+
+  let participantUserId = "";
   if (typeof payment.payee_id === "string") {
-    const { data: participant } = await db.from("marketplace_provider_participants").select("party_id,verification_status")
+    if (role === "platform") throw new HttpError(409, "The platform payee cannot be linked to a user payout identity.");
+    const { data: participant, error } = await db.from("marketplace_provider_participants").select("user_id,party_id,verification_status")
       .eq("user_id", payment.payee_id).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle();
+    if (error) throw new HttpError(500, "Could not verify the current EscrowPay payee identity.");
     if (!participant || participant.party_id !== savedPartyId || participant.verification_status !== "verified") {
       throw new HttpError(409, "The payee party no longer matches the verified TES participant.");
     }
-    return savedPartyId;
+    participantUserId = String(participant.user_id);
+  } else {
+    if (role !== "platform" || Deno.env.get("ESCROWPAY_PLATFORM_PARTY_ID") !== savedPartyId) {
+      throw new HttpError(409, "The platform payee party identity could not be verified.");
+    }
+    const { data: participant, error } = await db.from("marketplace_provider_participants").select("user_id,party_id,verification_status")
+      .eq("party_id", savedPartyId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle();
+    if (error) throw new HttpError(500, "Could not verify the platform EscrowPay party identity.");
+    if (!participant || participant.verification_status !== "verified") {
+      throw new HttpError(409, "The platform payee party is not provider-verified.");
+    }
+    participantUserId = String(participant.user_id);
   }
-  if (metadata.payee_role !== "platform" || Deno.env.get("ESCROWPAY_PLATFORM_PARTY_ID") !== savedPartyId) {
-    throw new HttpError(409, "The platform payee party identity could not be verified.");
-  }
-  const { data: platformParticipant } = await db.from("marketplace_provider_participants").select("party_id,verification_status")
-    .eq("party_id", savedPartyId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle();
-  if (!platformParticipant || platformParticipant.verification_status !== "verified") {
-    throw new HttpError(409, "The platform payee party is not provider-verified.");
+
+  const { data: payout, error: payoutError } = await db.from("marketplace_provider_payout_accounts")
+    .select("user_id,provider_party_id,verification_status,payout_eligible,account_name_match")
+    .eq("payout_account_id", payoutAccountId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle();
+  if (payoutError) throw new HttpError(500, "Could not verify the saved EscrowPay payout destination.");
+  if (!payout || String(payout.user_id) !== participantUserId || payout.provider_party_id !== savedPartyId
+      || payout.verification_status !== "verified" || payout.payout_eligible !== true || payout.account_name_match !== true) {
+    throw new HttpError(409, "The saved payee payout destination is no longer verified and eligible for release.");
   }
   return savedPartyId;
 }
-
-
 
 
 Deno.serve(async (req) => {
