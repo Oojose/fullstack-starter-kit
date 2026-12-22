@@ -174,7 +174,8 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(adminPages).toContain("Refund buyer");
     expect(adminPages).toContain("Release seller");
     expect(adminPages).toContain("Partial order splits are intentionally unavailable until provider sandbox verification.");
-    expect(adminPages).not.toContain('type="range" min={0} max={100} step={5}');
+    const orderResolveForm = adminPages.slice(adminPages.indexOf("function ResolveForm("), adminPages.indexOf("function SourcingResolveForm("));
+    expect(orderResolveForm).not.toContain('type="range"');
   });
 
   it("revalidates payout ownership before release but refunds only to the original payer", () => {
