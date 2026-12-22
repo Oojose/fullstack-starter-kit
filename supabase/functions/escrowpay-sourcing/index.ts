@@ -85,8 +85,8 @@ async function updatePaymentFromTransaction(db: Db, payment: Record<string, unkn
   const funded = fundedMinor(tx), released = releasedMinor(tx), refunded = refundedMinor(tx);
   const amount = Number(payment.amount_minor ?? 0);
   const actualAmount = Number(tx.amount_minor ?? 0);
-  const fundingFeeDeducted = Number(tx.funding_fee_deducted_minor ?? savedMetadata.funding_fee_deducted_minor ?? 0);
   const savedMetadata = record(payment.provider_metadata);
+  const fundingFeeDeducted = Number(tx.funding_fee_deducted_minor ?? savedMetadata.funding_fee_deducted_minor ?? 0);
   const transactionMetadata = record(tx.metadata);
   const externalReference = "SRC-" + String(payment.request_id).slice(0, 8) + "-" + String(payment.quote_id).slice(0, 8) + "-" + String(payment.payee_role);
   if (String(transactionMetadata.tes_sourcing_request_id ?? "") !== String(payment.request_id)
