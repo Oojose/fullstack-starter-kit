@@ -68,6 +68,7 @@ Deno.serve(async (req: Request) => {
     for (const payment of payments) {
       const metadata = record(payment.provider_metadata);
       if (!payment.provider_transaction_id || payment.provider_environment !== "test"
+          || typeof metadata.payer_party_id !== "string" || !metadata.payer_party_id
           || typeof metadata.payee_party_id !== "string" || !metadata.payee_party_id
           || typeof metadata.payout_account_id !== "string" || !metadata.payout_account_id) {
         throw new HttpError(409, "A payee transaction is missing its verified test-environment transaction or payout identity. No provider action was started.");
