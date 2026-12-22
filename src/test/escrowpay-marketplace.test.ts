@@ -84,6 +84,21 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(receipt).not.toContain("execute_settlement(");
   });
 
+  it("does not expose raw sourcing request rows or negotiation data to transporters", () => {
+    const migration = read("supabase/migrations/20261222010000_sourcing_escrowpay_provider_payments.sql");
+    const repository = read("src/lib/repositories/sourcing.ts");
+    const pages = read("src/features/sourcing/pages.tsx");
+    expect(migration).not.toContain("create policy sourcing_requests_transporter_delivery_select");
+    expect(migration).toContain("create or replace function public.list_transporter_sourcing_requests()");
+    expect(migration).toContain("create or replace function public.get_transporter_sourcing_request(p_request uuid)");
+    expect(migration).toContain("'budget_minor', 0");
+    expect(migration).toContain("'delivery_destination', case when");
+    expect(repository).toContain('db.rpc("list_transporter_sourcing_requests")');
+    expect(repository).toContain('db.rpc("get_transporter_sourcing_request"');
+    expect(pages).toContain("{!isAssignedTransporter && quotes.length > 0 && (");
+    expect(pages).toContain("{!isAssignedTransporter && r.actualGoodsMinor != null && (");
+  });
+
   it("does not convert a locked 0% pilot commission into the legacy 5% dispute fallback", () => {
     const adminPages = read("src/features/admin/pages.tsx");
     expect(adminPages).toContain("order.platformCommissionAmount == null");
