@@ -974,7 +974,7 @@ Deno.serve(async (req) => {
         const userId = await getCallerId(req);
         await enforceRateLimit(db, userId, "escrowpay_sourcing_reconcile", 20, 60);
         const { data: request } = await db.from("sourcing_requests").select("client_id,sourcer_id,transporter_id").eq("id", body.requestId).maybeSingle();
-        if (!request || ![request.client_id, request.sourcer_id, request.transporter_id].includes(userId)) {
+        if (!request || ![request.client_id, request.sourcer_id].includes(userId)) {
           throw new HttpError(403, "Only sourcing participants can reconcile these payments.");
         }
       }
