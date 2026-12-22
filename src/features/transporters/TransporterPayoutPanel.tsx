@@ -1,9 +1,5 @@
-import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/Card";
-import { Button } from "@/components/ui/Button";
-import { supabase } from "@/lib/supabase";
-import { pushToast } from "@/lib/toast-store";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ShieldCheck } from "lucide-react";
 import { paymentsRepository } from "@/lib/repositories";
@@ -12,14 +8,12 @@ import { deliveryFeeSharesFunded } from "@/shared/escrowpayMultiPayee";
 import type { FeePayer } from "@/types/domain";
 
 export function TransporterPayoutPanel({
-  orderId, role, isOnApp, deliveryFee, buyerId, sellerId, feePayer, orderStatus, transporterAssigned,
+  orderId, role, isOnApp, deliveryFee, buyerId, sellerId, feePayer,
 }: {
   orderId: string;
   role: "buyer" | "seller" | "agent";
   isOnApp: boolean;
   deliveryFee: number;
-  orderStatus: string;
-  transporterAssigned: boolean;
   buyerId: string;
   sellerId: string;
   feePayer: FeePayer;
@@ -29,28 +23,6 @@ export function TransporterPayoutPanel({
     queryFn: () => paymentsRepository.listForOrder(orderId),
     enabled: deliveryFee > 0,
   });
-  const qc = useQueryClient();
-  const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
-  const payerId = role === "buyer" ? buyerId : role === "seller" ? sellerId : "";
-  const checkout = useMutation({
-    mutationFn: async () => {
-      if (!supabase) throw new Error("Payments are not configured.");
-      const { data, error } = await supabase.functions.invoke("escrowpay-marketplace", {
-        body: { action: "create_delivery_fee_checkout", orderId },
-      });
-      if (error) throw new Error(typeof data?.error === "string" ? data.error : error.message);
-      if (typeof data?.checkoutUrl === "string" && data.checkoutUrl.startsWith("https://")) return data.checkoutUrl;
-      if (data?.alreadyFunded || data?.notRequired) return null;
-      throw new Error("EscrowPay did not return a valid delivery-fee checkout link.");
-    },
-    onSuccess: (url) => {
-      setCheckoutUrl(url);
-      void qc.invalidateQueries({ queryKey: ["payments", orderId] });
-      if (url) pushToast("success", "EscrowPay checkout is ready. Complete the transporter-fee payment in the provider window.");
-      else pushToast("success", "The transporter fee is already funded or not required.");
-    },
-    onError: (error: Error) => pushToast("error", error.message),
-  });
   const rows = (query.data ?? []).filter((payment) => payment.payeeRole === "delivery_agent");
   const feeMinor = Math.round(deliveryFee * 100);
   const shares = feeShares(feeMinor, feePayer);
@@ -58,14 +30,6 @@ export function TransporterPayoutPanel({
     ...(shares.buyerMinor > 0 ? [{ payerId: buyerId, amountMinor: shares.buyerMinor }] : []),
     ...(shares.sellerMinor > 0 ? [{ payerId: sellerId, amountMinor: shares.sellerMinor }] : []),
   ];
-  const myShare = expected.find((share) => share.payerId === payerId);
-  const myPayment = rows.find((payment) => payment.payerId === payerId);
-  const myShareFunded = Boolean(myShare && myPayment
-    && myPayment.status !== "funding_review"
-    && String(myPayment.providerStatus ?? "").toLowerCase() === "funded"
-    && Math.round((Number(myPayment.providerFundedAmount ?? 0) + Number(myPayment.providerFundingFeeDeductedAmount ?? 0)) * 100) === Math.round(myPayment.amount * 100)
-    && Number(myPayment.providerReleasedAmount ?? 0) === 0
-    && Number(myPayment.providerRefundedAmount ?? 0) === 0);
   const allSharesFunded = !shares.platformMinor && deliveryFeeSharesFunded({
     feeMinor, payer: feePayer, buyerId, sellerId,
     payments: rows.map((payment) => ({
@@ -88,11 +52,6 @@ export function TransporterPayoutPanel({
   const held = allSharesFunded && !allSharesReleased;
   const noFeeDue = feeMinor === 0;
   const platformAbsorbed = shares.platformMinor > 0;
-  const canPrepareCheckout = Boolean(
-    myShare && !myShareFunded && role !== "agent" && isOnApp && transporterAssigned
-    && !query.isLoading && !query.isError && !fundingReview && !refunded
-    && ["FUNDED", "IN_FULFILLMENT"].includes(orderStatus) && !platformAbsorbed
-  );
 
   return (
     <Card className="space-y-2">
@@ -128,15 +87,6 @@ export function TransporterPayoutPanel({
         <p className="text-[12.5px] text-body">No funded delivery-fee transaction is recorded yet. The agreed payer must complete the in-app EscrowPay checkout before delivery can proceed.</p>
       ) : (
         <p className="text-[12.5px] text-body">The agreed delivery-fee shares must be funded in-app before the goods can ship. No off-platform payout will be initiated.</p>
-      )}
-      {canPrepareCheckout && (
-        <div className="space-y-2 border-t border-border pt-3">
-          <p className="text-[12px] text-body">Your agreed delivery-fee share is ready for checkout. Test environment only; no live payment will be collected.</p>
-          <Button size="sm" loading={checkout.isPending} disabled={checkout.isPending} onClick={() => checkout.mutate()}>
-            {checkoutUrl ? "Refresh checkout link" : "Prepare EscrowPay checkout"}
-          </Button>
-          {checkoutUrl && <a href={checkoutUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 items-center text-[13px] font-medium text-primary hover:underline">Open EscrowPay checkout</a>}
-        </div>
       )}
       {role === "agent" && !allSharesFunded && !noFeeDue && <p className="text-[12px] text-body">The agreed payer must complete the EscrowPay checkout before shipping.</p>}
     </Card>
