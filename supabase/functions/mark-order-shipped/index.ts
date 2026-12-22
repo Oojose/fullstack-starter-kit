@@ -22,7 +22,7 @@ Deno.serve(async (req) => {
     let providerFeeFunded = feeMinor === 0;
     if (feeMinor > 0) {
       const { data: feeRows, error: feeRowsError } = await db.from("payments")
-        .select("payer_id,amount,status,provider_last_status,provider_metadata")
+        .select("payer_id,amount,status,provider_last_status,provider_funded_amount,provider_released_amount,provider_refunded_amount,provider_metadata")
         .eq("order_id", orderId).eq("provider_name", "escrowpay").eq("provider_environment", "test")
         .eq("payment_model", "escrowpay_marketplace");
       if (feeRowsError) throw new HttpError(500, "Delivery-fee provider records could not be checked. Shipping is blocked.");
@@ -36,7 +36,10 @@ Deno.serve(async (req) => {
         payments: deliveryRows.map((row) => ({
           payerId: row.payer_id, amount: Number(row.amount),
           payeeRole: String((row.provider_metadata as Record<string, unknown>).payee_role ?? ""),
-          providerLastStatus: row.provider_last_status, status: row.status,
+          providerLastStatus: row.provider_last_status,
+          providerFundedAmount: Number(row.provider_funded_amount ?? 0),
+          providerReleasedAmount: Number(row.provider_released_amount ?? 0),
+          providerRefundedAmount: Number(row.provider_refunded_amount ?? 0),
         })),
       });
       if (!providerFeeFunded) throw new HttpError(409, "Every required delivery-fee share must be confirmed as funded by EscrowPay before shipment.");
