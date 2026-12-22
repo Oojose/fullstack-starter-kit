@@ -107,7 +107,7 @@ export function FeeShareControl({ order, role, userId }: { order: Order; role: "
   );
   if (allSharesFunded) return <p className="rounded-control bg-success-subtle px-3 py-2 text-[13px] text-body">All required delivery-fee shares are provider-confirmed and held for settlement.</p>;
   if (ownFunded) return <p className="rounded-control bg-success-subtle px-3 py-2 text-[13px] text-body">Your delivery-fee share is provider-confirmed and held until delivery is accepted.</p>;
-  const providerAttemptFailed = Boolean(ownPayment && (["expired", "cancelled", "failed", "refunded", "overpaid", "partially_refunded"].includes(String(ownPayment.providerStatus ?? "").toLowerCase()) || ownPayment.status === "failed" || ownPayment.status === "refunded"));
+  const providerAttemptFailed = Boolean(ownPayment && (["expired", "cancelled", "failed", "refunded", "overpaid", "partially_refunded"].includes(String(ownPayment.providerStatus ?? "").toLowerCase()) || ownPayment.status === "failed" || ownPayment.status === "refunded" || ownPayment.status === "funding_review"));
   if (providerAttemptFailed) return <Card className="space-y-2"><h2>Delivery-fee payment needs review</h2><p className="text-[13px] text-body">This provider transaction cannot be reused. Contact support for reconciliation before starting another payment. Do not make a manual transfer.</p></Card>;
   if (dueMinor === 0) return (
     <Card className="space-y-2">
