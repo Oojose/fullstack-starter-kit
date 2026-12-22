@@ -78,6 +78,7 @@ async function updatePaymentFromTransaction(db: Db, payment: Record<string, unkn
   const funded = fundedMinor(tx), released = releasedMinor(tx), refunded = refundedMinor(tx);
   const amount = Number(payment.amount_minor ?? 0);
   const actualAmount = Number(tx.amount_minor ?? 0);
+  const fundingFeeDeducted = Number(tx.funding_fee_deducted_minor ?? savedMetadata.funding_fee_deducted_minor ?? 0);
   const savedMetadata = record(payment.provider_metadata);
   const transactionMetadata = record(tx.metadata);
   const externalReference = "SRC-" + String(payment.request_id).slice(0, 8) + "-" + String(payment.quote_id).slice(0, 8) + "-" + String(payment.payee_role);
@@ -99,14 +100,15 @@ async function updatePaymentFromTransaction(db: Db, payment: Record<string, unkn
       || String(tx.currency ?? "NGN").toUpperCase() !== String(payment.currency ?? "NGN").toUpperCase()) {
     throw new HttpError(409, "EscrowPay transaction amount, currency or balance fields do not match the saved sourcing payment.");
   }
-  const underfunded = FUNDED.includes(status) && funded !== amount;
+  const fundingFeeValid = Number.isSafeInteger(fundingFeeDeducted) && fundingFeeDeducted >= 0;
+  const underfunded = FUNDED.includes(status) && (!fundingFeeValid || funded + fundingFeeDeducted !== amount || fundingFeeDeducted !== 0);
   const onHold = providerOnHold(tx);
   const isFullySettled = funded > 0 && released + refunded >= funded;
   const isFullyRefunded = refunded >= funded && released === 0 && funded > 0;
   const savedMeta = record(payment.provider_metadata);
   const updateMeta = {
     ...savedMeta,
-    funding_fee_deducted_minor: Number(tx.funding_fee_deducted_minor ?? savedMeta.funding_fee_deducted_minor ?? 0),
+    funding_fee_deducted_minor: fundingFeeDeducted,
     provider_transaction_status: status,
     provider_compliance_hold: onHold,
   };
@@ -153,7 +155,7 @@ async function createOrReuseSourcingCheckout(db: Db, ep: Api, args: {
       const updated = await updatePaymentFromTransaction(db, payment, active);
       const status = providerStatus(active);
       if (updated.status === "funding_review" || providerOnHold(active)) throw new HttpError(409, "EscrowPay has placed this sourcing payee transaction under review. No checkout or procurement action is available until provider review is cleared.");
-      if (FUNDED.includes(status) && (fundedMinor(active) !== args.amountMinor || releasedMinor(active) !== 0 || refundedMinor(active) !== 0)) {
+      if (FUNDED.includes(status) && (updated.status !== "funded" || releasedMinor(active) !== 0 || refundedMinor(active) !== 0)) {
         throw new HttpError(409, "EscrowPay reports a funded transaction with a lower held amount than the agreed payee allocation. Procurement is blocked for reconciliation.");
       }
       if (TERMINAL_FAILURE.includes(status) || SETTLED_PROVIDER_STATES.includes(status)) {
@@ -302,11 +304,12 @@ async function syncSourcingFunding(db: Db, requestId: string) {
   const allFunded = rows.length === plan.payees.length && expected.every((row) =>
     row && row.status !== "funding_review" && record(row.provider_metadata).provider_compliance_hold !== true
     && FUNDED.includes(String(row.provider_last_status ?? ""))
-    && Number(row.provider_funded_minor ?? 0) === Number(row.amount_minor)
+    && Number(row.provider_funded_minor ?? 0) + Number(record(row.provider_metadata).funding_fee_deducted_minor ?? 0) === Number(row.amount_minor)
+    && Number(record(row.provider_metadata).funding_fee_deducted_minor ?? 0) === 0
     && Number(row.provider_released_minor ?? 0) === 0
     && Number(row.provider_refunded_minor ?? 0) === 0
   );
-  const fundedCount = expected.filter((row) => row && row.status !== "funding_review" && record(row.provider_metadata).provider_compliance_hold !== true && FUNDED.includes(String(row.provider_last_status ?? "")) && Number(row.provider_funded_minor ?? 0) === Number(row.amount_minor) && Number(row.provider_released_minor ?? 0) === 0 && Number(row.provider_refunded_minor ?? 0) === 0).length;
+  const fundedCount = expected.filter((row) => row && row.status !== "funding_review" && record(row.provider_metadata).provider_compliance_hold !== true && FUNDED.includes(String(row.provider_last_status ?? "")) && Number(row.provider_funded_minor ?? 0) + Number(record(row.provider_metadata).funding_fee_deducted_minor ?? 0) === Number(row.amount_minor) && Number(record(row.provider_metadata).funding_fee_deducted_minor ?? 0) === 0 && Number(row.provider_released_minor ?? 0) === 0 && Number(row.provider_refunded_minor ?? 0) === 0).length;
   if (!allFunded) return { allFunded: false, fundedCount, paymentCount: plan.payees.length, needsReview: false };
   const totalFunded = expected.reduce((sum, row) => sum + Number(row?.provider_funded_minor ?? 0), 0);
   if (totalFunded !== plan.totalMinor) throw new HttpError(409, "Provider-held sourcing funds do not match the approved allocation. Procurement is blocked for reconciliation.");
@@ -424,8 +427,10 @@ async function applyTargets(db: Db, ep: Api, payments: Record<string, unknown>[]
     }
     const currentFunded = fundedMinor(tx);
     const currentReleased = releasedMinor(tx); let currentRefunded = refundedMinor(tx);
-    if (currentFunded !== Number(payment.amount_minor)) {
-      throw new HttpError(409, "EscrowPay held funds do not exactly match the saved sourcing payee amount. Manual reconciliation is required.");
+    const fundingFeeDeducted = Number(tx.funding_fee_deducted_minor ?? record(payment.provider_metadata).funding_fee_deducted_minor ?? 0);
+    if (!Number.isSafeInteger(fundingFeeDeducted) || fundingFeeDeducted !== 0
+        || currentFunded + fundingFeeDeducted !== Number(payment.amount_minor)) {
+      throw new HttpError(409, "EscrowPay deducted a funding fee or held an amount that does not match the agreed sourcing payee allocation. No settlement was sent; provider fee allocation needs review.");
     }
     if (currentReleased > targetRelease || currentRefunded > targetRefund) {
       throw new HttpError(409, "EscrowPay has already released or refunded more than the saved sourcing decision. Manual reconciliation is required.");
