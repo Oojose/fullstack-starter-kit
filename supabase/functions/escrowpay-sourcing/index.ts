@@ -471,8 +471,9 @@ async function applyTargets(db: Db, ep: Api, payments: Record<string, unknown>[]
 }
 
 async function syncSourcingSettlement(db: Db, requestId: string) {
-  const { data: request } = await db.from("sourcing_requests").select("*").eq("id", requestId).maybeSingle();
-  const { data: payments } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
+  const { data: request, error: requestError } = await db.from("sourcing_requests").select("*").eq("id", requestId).maybeSingle();
+  const { data: payments, error: paymentsError } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
+  if (requestError || paymentsError) throw new HttpError(500, "Could not load the saved sourcing settlement records.");
   if (!request || !payments?.length) return { settled: false, pending: true };
   const metadata = payments.map((p) => record(p.provider_metadata));
   const settlementType = String(metadata.find((m) => m.settlement_type)?.settlement_type ?? "");
@@ -484,6 +485,7 @@ async function syncSourcingSettlement(db: Db, requestId: string) {
   });
   if (!complete) return { settled: false, pending: true };
   const alreadyClosed = request.status === "CLOSED";
+  if (alreadyClosed) return { settled: true, pending: false, settlementType, alreadySettled: true };
 
   const lines: Array<{ from: string; to: string; amount: number; currency: string; type: string; key: string; sourcing: string }> = [];
   const add = (to: string, amount: number, type: string, key: string) => {
@@ -506,8 +508,10 @@ async function syncSourcingSettlement(db: Db, requestId: string) {
     if (clientMinor > 0) add("user_available:" + request.client_id, clientMinor, "refund", "sourcing-settle:" + requestId + ":client");
     const { error } = await db.rpc("ledger_post_batch", { p_transfers: lines });
     if (error) throw new HttpError(409, "Provider settlement is complete but the internal ledger mirror could not be posted.");
-    await db.from("wallet_reservations").update({ status: "consumed", closed_at: new Date().toISOString() }).eq("sourcing_request_id", requestId);
-    await db.from("sourcing_requests").update({ reserved_minor: 0, provider_refunded_at: clientMinor > 0 ? new Date().toISOString() : null }).eq("id", requestId);
+    const { error: reservationError } = await db.from("wallet_reservations").update({ status: "consumed", closed_at: new Date().toISOString() }).eq("sourcing_request_id", requestId);
+    if (reservationError) throw new HttpError(409, "Provider settlement is complete but the internal sourcing reservation could not be closed.");
+    const { error: requestUpdateError } = await db.from("sourcing_requests").update({ reserved_minor: 0, provider_refunded_at: clientMinor > 0 ? new Date().toISOString() : null }).eq("id", requestId);
+    if (requestUpdateError) throw new HttpError(409, "Provider settlement is complete but the sourcing request balance could not be updated.");
     if (request.status === "SETTLEMENT_READY") {
       await transitionSourcing(db, request, "SETTLED", null);
       await transitionSourcing(db, request, "CLOSED", null);
@@ -534,8 +538,10 @@ async function syncSourcingSettlement(db: Db, requestId: string) {
     if (clientMinor > 0) add("user_available:" + request.client_id, clientMinor, "refund", "sourcing-dispute:" + requestId + ":client");
     const { error } = await db.rpc("ledger_post_batch", { p_transfers: lines });
     if (error) throw new HttpError(409, "Provider dispute settlement is complete but the internal ledger mirror could not be posted.");
-    await db.from("wallet_reservations").update({ status: settlementType === "procurement_failed" || sourcerMinor + deliveryAgentMinor === 0 ? "released" : "consumed", closed_at: new Date().toISOString() }).eq("sourcing_request_id", requestId);
-    await db.from("sourcing_requests").update({ reserved_minor: 0, provider_refunded_at: clientMinor > 0 ? new Date().toISOString() : null }).eq("id", requestId);
+    const { error: reservationError } = await db.from("wallet_reservations").update({ status: settlementType === "procurement_failed" || sourcerMinor + deliveryAgentMinor === 0 ? "released" : "consumed", closed_at: new Date().toISOString() }).eq("sourcing_request_id", requestId);
+    if (reservationError) throw new HttpError(409, "Provider settlement is complete but the internal sourcing reservation could not be closed.");
+    const { error: requestUpdateError } = await db.from("sourcing_requests").update({ reserved_minor: 0, provider_refunded_at: clientMinor > 0 ? new Date().toISOString() : null }).eq("id", requestId);
+    if (requestUpdateError) throw new HttpError(409, "Provider settlement is complete but the sourcing request balance could not be updated.");
     if (settlementType === "procurement_failed") {
       if (request.status === "PROCUREMENT_FAILED") await transitionSourcing(db, request, "REFUNDED", null, "EscrowPay confirmed the full client refund after procurement failed.");
       if (request.status === "REFUNDED") await transitionSourcing(db, request, "CLOSED", null);
