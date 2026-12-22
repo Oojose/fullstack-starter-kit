@@ -292,19 +292,16 @@ async function syncSourcingFunding(db: Db, requestId: string) {
     throw new HttpError(409, "Unexpected sourcing payee payment rows exist for this quote. Manual reconciliation is required.");
   }
   const underfunded = expected.some((row) => row && (
-    !exactProviderFunding(row) || (String(row.provider_last_status ?? "") === "funded" && (
-      Number(row.provider_funded_minor ?? 0) !== Number(row.amount_minor)
-      || Number(row.provider_released_minor ?? 0) !== 0
-      || Number(row.provider_refunded_minor ?? 0) !== 0
-    ))
+    row.status === "funding_review" || record(row.provider_metadata).provider_compliance_hold === true
+    || (String(row.provider_last_status ?? "") === "funded" && !exactProviderFunding(row))
   ));
   if (underfunded) {
     for (const row of expected) {
-      if (row && (!exactProviderFunding(row) || (String(row.provider_last_status ?? "") === "funded" && (Number(row.provider_funded_minor ?? 0) !== Number(row.amount_minor) || Number(row.provider_released_minor ?? 0) !== 0 || Number(row.provider_refunded_minor ?? 0) !== 0)))) {
+      if (row && (row.status === "funding_review" || record(row.provider_metadata).provider_compliance_hold === true || (String(row.provider_last_status ?? "") === "funded" && !exactProviderFunding(row)))) {
         await db.from("sourcing_provider_payments").update({ status: "funding_review", updated_at: new Date().toISOString() }).eq("id", row.id);
       }
     }
-    const fundedCount = expected.filter((row) => row && String(row.provider_last_status ?? "") === "funded" && Number(row.provider_funded_minor ?? 0) === Number(row.amount_minor) && Number(row.provider_released_minor ?? 0) === 0 && Number(row.provider_refunded_minor ?? 0) === 0).length;
+    const fundedCount = expected.filter((row) => row && exactProviderFunding(row) && String(row.provider_last_status ?? "") === "funded" && Number(row.provider_released_minor ?? 0) === 0 && Number(row.provider_refunded_minor ?? 0) === 0).length;
     return { allFunded: false, fundedCount, paymentCount: plan.payees.length, needsReview: true };
   }
   const allFunded = rows.length === plan.payees.length && expected.every((row) =>
@@ -715,9 +712,9 @@ async function openDispute(db: Db, userId: string, requestId: string, reason: st
   if (!["DELIVERED_PENDING_RECEIPT", "INSPECTION_PERIOD_ACTIVE"].includes(request.status)) {
     throw new HttpError(409, "This sourcing request is not at a stage where a receipt dispute can be opened.");
   }
-  const { data: payments, error: paymentsError } = await db.from("sourcing_provider_payments").select("id,provider_funded_minor,amount_minor,provider_released_minor,provider_refunded_minor").eq("request_id", requestId);
+  const { data: payments, error: paymentsError } = await db.from("sourcing_provider_payments").select("id,status,provider_metadata,provider_last_status,provider_funded_minor,amount_minor,provider_released_minor,provider_refunded_minor").eq("request_id", requestId);
   if (paymentsError) throw new HttpError(500, "Could not verify the held sourcing payments.");
-  if (!payments?.length || payments.some((p) => !exactProviderFunding(p)
+  if (!payments?.length || payments.some((p) => !exactProviderFunding(p) || String(p.provider_last_status ?? "") !== "funded"
       || Number(p.provider_released_minor ?? 0) !== 0 || Number(p.provider_refunded_minor ?? 0) !== 0)) {
     throw new HttpError(409, "A dispute can only be opened while every sourcing payee amount remains fully held by EscrowPay.");
   }
