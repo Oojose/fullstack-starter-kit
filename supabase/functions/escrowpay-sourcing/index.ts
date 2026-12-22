@@ -413,6 +413,14 @@ async function applyTargets(db: Db, ep: Api, payments: Record<string, unknown>[]
     .select("*").eq("request_id", requestId);
   if (latestPaymentsError || !latestPayments?.length) throw new HttpError(500, "Could not reload saved sourcing settlement instructions.");
   payments = latestPayments;
+  const quoteIds = [...new Set(payments.map((p) => String(p.quote_id)))];
+  if (quoteIds.length !== 1) throw new HttpError(409, "Multiple sourcing quotes have settlement instructions. Manual reconciliation is required.");
+  const [{ data: request, error: requestError }, { data: quote, error: quoteError }] = await Promise.all([
+    db.from("sourcing_requests").select("*").eq("id", requestId).maybeSingle(),
+    db.from("sourcing_quotes").select("*").eq("id", quoteIds[0]).eq("request_id", requestId).maybeSingle(),
+  ]);
+  if (requestError || quoteError || !request || !quote) throw new HttpError(409, "The sourcing request or approved quote could not be verified before settlement.");
+  assertSourcingPaymentRows(request, quote, payments);
   const needsRelease = payments.some((p) => Number(record(p.provider_metadata).settlement_release_minor ?? 0) > 0);
   const needsRefund = payments.some((p) => Number(record(p.provider_metadata).settlement_refund_minor ?? 0) > 0);
   if ((needsRelease && Deno.env.get("ESCROWPAY_RELEASE_DESTINATION_VERIFIED") !== "true")
@@ -504,6 +512,12 @@ async function syncSourcingSettlement(db: Db, requestId: string) {
   const { data: payments, error: paymentsError } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
   if (requestError || paymentsError) throw new HttpError(500, "Could not load the saved sourcing settlement records.");
   if (!request || !payments?.length) return { settled: false, pending: true };
+  const quoteIds = [...new Set(payments.map((p) => String(p.quote_id)))];
+  if (quoteIds.length !== 1) throw new HttpError(409, "Multiple sourcing quotes have provider settlement records.");
+  const { data: approvedQuote, error: quoteError } = await db.from("sourcing_quotes").select("*")
+    .eq("id", quoteIds[0]).eq("request_id", requestId).maybeSingle();
+  if (quoteError || !approvedQuote) throw new HttpError(409, "The approved sourcing quote is missing during settlement.");
+  assertSourcingPaymentRows(request, approvedQuote, payments);
   const metadata = payments.map((p) => record(p.provider_metadata));
   const settlementType = String(metadata.find((m) => m.settlement_type)?.settlement_type ?? "");
   if (!settlementType) return { settled: false, pending: true };
@@ -522,8 +536,7 @@ async function syncSourcingSettlement(db: Db, requestId: string) {
   };
   let sourcerMinor = 0, deliveryAgentMinor = 0, clientMinor = 0, platformMinor = 0;
   if (settlementType === "receipt") {
-    const { data: quote } = await db.from("sourcing_quotes").select("*").eq("id", payments[0].quote_id).maybeSingle();
-    if (!quote) throw new HttpError(409, "The approved quote is missing during sourcing settlement.");
+    const quote = approvedQuote;
     const a = allocateSourcingSettlement({
       quotedGoodsMinor: Number(quote.goods_cost_minor), actualGoodsMinor: Number(request.actual_goods_minor ?? quote.goods_cost_minor),
       sourcerFeeMinor: Number(quote.sourcer_fee_minor), deliveryFeeMinor: Number(quote.delivery_fee_minor ?? 0),
@@ -815,7 +828,12 @@ async function refundAll(db: Db, ep: Api, userId: string, requestId: string) {
   const { data: payments, error: paymentsError } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
   if (paymentsError) throw new HttpError(500, "Could not load sourcing provider payments for refund.");
   if (!payments?.length) throw new HttpError(409, "No EscrowPay sourcing transactions exist to refund.");
-  if (new Set(payments.map((payment) => String(payment.quote_id))).size !== 1) throw new HttpError(409, "Multiple sourcing quotes have provider payments. Manual reconciliation is required.");
+  const refundQuoteIds = [...new Set(payments.map((payment) => String(payment.quote_id)))];
+  if (refundQuoteIds.length !== 1) throw new HttpError(409, "Multiple sourcing quotes have provider payments. Manual reconciliation is required.");
+  const { data: refundQuote, error: refundQuoteError } = await db.from("sourcing_quotes").select("*")
+    .eq("id", refundQuoteIds[0]).eq("request_id", requestId).maybeSingle();
+  if (refundQuoteError || !refundQuote) throw new HttpError(409, "The approved sourcing quote is missing for refund.");
+  assertSourcingPaymentRows(request, refundQuote, payments);
   const existingType = payments.map((p) => String(record(p.provider_metadata).settlement_type ?? "")).find(Boolean);
   if (existingType && existingType !== "procurement_failed") throw new HttpError(409, "A different sourcing settlement decision is already recorded.");
   const settlementRetry = existingType === "procurement_failed";
@@ -843,6 +861,10 @@ async function resolveDispute(db: Db, ep: Api, req: Request, adminId: string, re
   if (!payments?.length) throw new HttpError(409, "No EscrowPay payee transactions exist for this sourcing dispute.");
   const quoteIds = [...new Set(payments.map((payment) => String(payment.quote_id)))];
   if (quoteIds.length !== 1) throw new HttpError(409, "Multiple sourcing quotes have provider payments. Manual reconciliation is required.");
+  const { data: disputeQuote, error: disputeQuoteError } = await db.from("sourcing_quotes").select("*")
+    .eq("id", quoteIds[0]).eq("request_id", requestId).maybeSingle();
+  if (disputeQuoteError || !disputeQuote) throw new HttpError(409, "The approved sourcing quote is missing for dispute resolution.");
+  assertSourcingPaymentRows(request, disputeQuote, payments);
   const deliveryCompleted = Boolean(request.delivered_at || request.receipt_confirmed_at);
   const sourcerPayment = payments.find((p) => p.payee_role === "sourcer");
   if (!sourcerPayment) throw new HttpError(409, "The Sourcer payee transaction is missing.");
