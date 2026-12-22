@@ -108,10 +108,13 @@ export function aggregateProviderOrderState(rows: Array<{
   refundStatus?: string | null;
 }>): "pending" | "funded" | "settled" | "refunded" | "mixed_terminal" {
   if (!rows.length) return "pending";
-  const allSettled = rows.every((row) => row.status === "settled" || row.providerSettlementStatus === "settled");
-  if (allSettled) return "settled";
   const allRefunded = rows.every((row) => row.status === "refunded" || row.refundStatus === "succeeded");
   if (allRefunded) return "refunded";
+  const allSettled = rows.every((row) =>
+    row.status !== "refunded" && row.refundStatus !== "succeeded"
+      && (row.status === "settled" || row.providerSettlementStatus === "settled")
+  );
+  if (allSettled) return "settled";
   const allFunded = rows.every((row) =>
     FUNDED_PROVIDER_STATES.has(String(row.providerLastStatus ?? "").toLowerCase())
       && row.providerSettlementStatus !== "settled"
