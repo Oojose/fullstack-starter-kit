@@ -207,7 +207,7 @@ export function AdminCommissionPage() {
         <p className="rounded-control bg-canvas p-3 text-[13.5px]" aria-live="polite">On a {money(100_000, "NGN")} deal the platform earns <b>{money(valid ? Math.round(100_000 * pct / 100) : 0, "NGN")}</b>. Orders already funded keep the rate they were created with.</p>
       </Card>
       <PublishBar label="Publish commission rate" disabled={!valid} summary={`${pct}% on new orders`} defaultNote={pct === 0 ? "0% launch pilot for the initial 90 days. Review before reintroducing the 3.55% rate, once active and returning users justify it." : ""}
-        onPublish={async (note) => { try { await adminRepository.publishCommission(pct, note); await qc.invalidateQueries({ queryKey: ["admin-commission"] }); pushToast("success", "Commission rate published."); } catch (e) { pushToast("error", errMsg(e)); } }} />
+        onPublish={async (note) => { try { await adminRepository.publishCommission(pct, note); await qc.invalidateQueries({ queryKey: ["admin-commission"] }); pushToast("success", "Commission rate published."); } catch (e) { pushToast("error", errMsg(e)); throw e; } }} />
       <HistoryList rows={(data ?? []).slice(0, 8).map((c) => ({ id: c.id, active: c.isActive, text: `${c.pct}%`, note: c.note, at: c.createdAt }))} />
     </div>
   );
