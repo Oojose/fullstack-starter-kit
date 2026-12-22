@@ -112,6 +112,6 @@ describe("EscrowPay sourcing execution safeguards", () => {
   it("does not post the internal settlement ledger unless every provider target is complete", () => {
     expect(edge).toContain("Sourcing settlement instructions are incomplete or inconsistent. The internal ledger remains unchanged.");
     expect(edge).toContain("targetRelease + targetRefund !== amount");
-    expect(edge).toContain("released !== targetRelease && refunded !== targetRefund");
+    expect(edge).toContain("return released === targetRelease && refunded === targetRefund;");
   });
 });
