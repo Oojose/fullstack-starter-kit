@@ -12,6 +12,10 @@ const migration = readFileSync(
   "supabase/migrations/20261222010000_sourcing_escrowpay_provider_payments.sql",
   "utf8",
 );
+const disputeMigration = readFileSync(
+  "supabase/migrations/20261222013000_escrowpay_dispute_decision_snapshots.sql",
+  "utf8",
+);
 
 describe("EscrowPay sourcing allocation", () => {
   it("conserves every minor unit across sourcer, transporter and platform payees", () => {
@@ -113,5 +117,24 @@ describe("EscrowPay sourcing execution safeguards", () => {
     expect(edge).toContain("Sourcing settlement instructions are incomplete or inconsistent. The internal ledger remains unchanged.");
     expect(edge).toContain("targetRelease + targetRefund !== amount");
     expect(edge).toContain("return released === targetRelease && refunded === targetRefund;");
+  });
+
+  it("records immutable integer sourcing dispute targets and rejects conflicting retries", () => {
+    expect(edge).toContain("Number.isInteger(sourcerPercent)");
+    expect(edge).toContain("metadata.settlement_type && metadata.settlement_type !== type");
+    expect(edge).toContain("The saved sourcing settlement amounts cannot be changed after provider instructions are recorded.");
+    expect(edge).toContain("sourcer_percent: sourcerPercent");
+    expect(disputeMigration).toContain("admin_sourcing_dispute_facts()");
+    expect(disputeMigration).toContain("decision_conflict boolean");
+    expect(disputeMigration).toContain("sourcer_settlement_minor");
+  });
+
+  it("previews sourcing disputes from actual payee amounts and saved targets", () => {
+    const adminPages = readFileSync("src/features/admin/pages.tsx", "utf8");
+    expect(adminPages).toContain("d.sourcerAmountMinor * Math.round(pct * 100)");
+    expect(adminPages).toContain("d.deliveryCompleted ? d.deliveryAgentAmountMinor : 0");
+    expect(adminPages).toContain("d.decisionConflict");
+    expect(adminPages).toContain("Retry provider settlement");
+    expect(adminPages).toContain("Platform fee of {money(d.platformAmountMinor / 100, d.currency)} is included in the client refund.");
   });
 });
