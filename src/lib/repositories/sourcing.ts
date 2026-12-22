@@ -21,13 +21,19 @@ function client() { if (!supabase) throw notConfiguredError("Supabase"); return 
 // deno-lint-ignore no-explicit-any
 const mapRequest = (r: any): SourcingRequestRec => ({
   id: r.id, clientId: r.client_id, clientName: r.client_name ?? "", clientRole: r.client_role, sourcerId: r.sourcer_id, sourcerName: r.sourcer_name ?? null, status: r.status, category: r.category, productType: r.product_type,
-  quantity: Number(r.quantity), unit: r.unit, attributes: r.attributes ?? {}, marketId: r.market_id, marketName: r.preferred_market_text ?? null, transporterId: r.transporter_id ?? null, country: r.country, currency: r.currency,
+  quantity: Number(r.quantity), unit: r.unit, attributes: r.attributes ?? {}, marketId: r.market_id, marketName: r.preferred_market_text ?? null, transporterId: r.transporter_id ?? null, deliveryDestination: r.delivery_destination ?? null, locationText: r.location_text ?? null, locationLat: r.location_lat ?? null, locationLng: r.location_lng ?? null, marketAutoResolved: Boolean(r.market_auto_resolved), country: r.country, currency: r.currency,
   budgetMinor: Number(r.max_budget_minor), reservedMinor: Number(r.reserved_minor), quotedGoodsMinor: Number(r.quoted_goods_minor ?? 0), quotedSourcerFeeMinor: Number(r.quoted_sourcer_fee_minor ?? 0), quotedDeliveryFeeMinor: Number(r.quoted_delivery_fee_minor ?? 0), quotedPlatformFeeMinor: Number(r.quoted_platform_fee_minor ?? 0), escrowMinor: Number(r.escrow_minor ?? 0), actualGoodsMinor: r.actual_goods_minor != null ? Number(r.actual_goods_minor) : null, savingMinor: r.actual_goods_minor != null ? Number(r.quoted_goods_minor ?? 0) - Number(r.actual_goods_minor) : null, purchase: null, requiredBy: r.required_by, bargainingMode: r.bargaining_mode, instructions: r.instructions, createdAt: r.created_at, updatedAt: r.updated_at,
 });
 
 export const sourcingRepository = {
-  async list(): Promise<{ requests: SourcingRequestRec[]; offeredToMe: string[] }> {
-    const db = client(); const { data: auth } = await db.auth.getUser();
+  async list(role?: string): Promise<{ requests: SourcingRequestRec[]; offeredToMe: string[] }> {
+    const db = client();
+    if (role === "agent") {
+      const { data, error } = await db.rpc("list_transporter_sourcing_requests");
+      if (error) throw new RepositoryError(error.message, "network");
+      return { requests: (data ?? []).map(mapRequest), offeredToMe: [] };
+    }
+    const { data: auth } = await db.auth.getUser();
     const [{ data: reqs, error }, { data: offers }] = await Promise.all([
       db.from("sourcing_requests").select("*").order("updated_at", { ascending: false }).limit(100),
       db.from("sourcing_offers").select("request_id").eq("sourcer_id", auth.user?.id ?? "").eq("status", "offered"),
@@ -36,8 +42,28 @@ export const sourcingRepository = {
     return { requests: (reqs ?? []).map(mapRequest), offeredToMe: (offers ?? []).map((o: { request_id: string }) => o.request_id) };
   },
 
-  async get(id: string): Promise<SourcingDetail | null> {
-    const db = client(); const { data: auth } = await db.auth.getUser();
+  async get(id: string, role?: string): Promise<SourcingDetail | null> {
+    const db = client();
+    if (role === "agent") {
+      const [{ data: request, error: requestError }, { data: paymentRows, error: paymentError }] = await Promise.all([
+        db.rpc("get_transporter_sourcing_request", { p_request: id }),
+        db.rpc("get_sourcing_provider_payment_status", { p_request_id: id }),
+      ]);
+      if (requestError) {
+        if (/Delivery assignment not found|not authorized/i.test(requestError.message)) return null;
+        throw new RepositoryError(requestError.message, "network");
+      }
+      if (!request) return null;
+      if (paymentError) throw new RepositoryError(paymentError.message, "network");
+      const payments = (paymentRows ?? []).map((x: any): SourcingProviderPaymentRec => ({
+        id: x.id, payeeRole: x.payee_role, amountMinor: Number(x.amount_minor), currency: x.currency,
+        status: x.status, providerStatus: x.provider_last_status ?? null, checkoutUrl: null,
+        fundedMinor: Number(x.provider_funded_minor ?? 0), releasedMinor: Number(x.provider_released_minor ?? 0),
+        refundedMinor: Number(x.provider_refunded_minor ?? 0),
+      }));
+      return { request: mapRequest(request), quotes: [], events: [], myOffer: null, verifications: [], payments };
+    }
+    const { data: auth } = await db.auth.getUser();
     const { data: r, error } = await db.from("sourcing_requests").select("*").eq("id", id).maybeSingle();
     if (error) throw new RepositoryError(error.message, "network");
     if (!r) return null;
