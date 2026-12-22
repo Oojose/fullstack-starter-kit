@@ -919,8 +919,9 @@ Deno.serve(async (req) => {
         const operation = amountMinor === availableMinor ? "release" : "partial_release";
         const idempotencyKey = await stableUuid(`tes:${operation}:${orderId}:${payment.id}:${amountMinor}`);
         const fingerprint = await digest(`${payment.provider_transaction_id}:${operation}:${amountMinor}:NGN`);
-        const { data: prior } = await db.from("marketplace_provider_operations").select("id,status,response_summary")
+        const { data: prior, error: priorError } = await db.from("marketplace_provider_operations").select("id,status,response_summary")
           .eq("idempotency_key", idempotencyKey).maybeSingle();
+        if (priorError) throw new HttpError(500, "Could not check the prior release operation before retrying.");
         
         const priorSummary = prior?.response_summary && typeof prior.response_summary === "object" ? prior.response_summary as Record<string, unknown> : {};
         const baselineReleased = Number(priorSummary.baseline_released_minor ?? releasedMinor);
