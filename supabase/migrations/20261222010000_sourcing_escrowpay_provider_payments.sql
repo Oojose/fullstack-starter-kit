@@ -502,3 +502,50 @@ grant execute on function public.claim_sourcing_quote_for_payment(uuid, uuid, uu
 
 create unique index if not exists sourcing_quote_responses_quote_responder_uidx
   on public.sourcing_quote_responses (quote_id, responder_id);
+
+-- Report actual transporter claim state without collecting or exposing bank details.
+create or replace function public.order_transporter_payout(p_order uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path to 'public', 'pg_temp'
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_order public.orders%rowtype;
+  v_agent uuid;
+  v_name text;
+  v_managed boolean := false;
+  v_claimed_at timestamptz;
+  v_claimed boolean := false;
+begin
+  if v_uid is null then raise exception 'Not authenticated.' using errcode = '42501'; end if;
+  select * into v_order from public.orders where id = p_order;
+  if not found or (v_uid is distinct from v_order.buyer_id and v_uid is distinct from v_order.seller_id) then
+    raise exception 'Order not found.' using errcode = '42501';
+  end if;
+  v_agent := coalesce(v_order.agent_id, v_order.selected_delivery_agent_id);
+  if v_agent is null then return jsonb_build_object('hasTransporter', false); end if;
+  select display_name into v_name from public.profiles where id = v_agent;
+  select managed, claimed_at into v_managed, v_claimed_at
+    from public.agent_profiles where user_id = v_agent;
+  if found then
+    v_managed := coalesce(v_managed, false);
+    v_claimed := not v_managed or v_claimed_at is not null;
+  else
+    v_managed := false;
+    v_claimed := false;
+  end if;
+  return jsonb_build_object(
+    'hasTransporter', true, 'agentId', v_agent, 'name', v_name,
+    'managed', v_managed, 'claimed', v_claimed, 'canEnterPayout', false,
+    'hasPayout', false, 'bankName', null, 'accountLast4', null,
+    'autoPayout', false, 'orderStatus', v_order.status::text,
+    'payoutStatus', null, 'payoutNote', null
+  );
+end
+$function$;
+
+revoke all on function public.order_transporter_payout(uuid) from public, anon;
+grant execute on function public.order_transporter_payout(uuid) to authenticated, service_role;
