@@ -259,7 +259,7 @@ function ReceiptPanel({ requestId, savingMinor, currency }: { requestId: string;
   return (
     <Card className="space-y-3">
       <h2>Confirm you received your goods</h2>
-      <p className="text-[13px] text-body">Check the goods first. Confirming records receipt and starts provider settlement for your Sourcer{savingMinor ? ` ; ${money(major(savingMinor), currency)} of the goods budget is due back to your TES balance after EscrowPay confirms the refund` : ""}.</p>
+      <p className="text-[13px] text-body">Check the goods first. Confirming records receipt and starts provider settlement for your Sourcer{savingMinor ? `; ${money(major(savingMinor), currency)} of the goods budget is due back to your TES balance after EscrowPay confirms the refund` : ""}.</p>
       {!reporting ? <div className="flex flex-wrap gap-2"><Button loading={confirm.isPending} onClick={() => confirm.mutate()}>I received it — release payment</Button><Button variant="destructive" onClick={() => setReporting(true)}>Report a problem</Button></div>
         : <div className="space-y-2"><label htmlFor="r-why" className="block text-[13px] font-medium">What went wrong?</label><input id="r-why" className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} /><div className="flex gap-2"><Button variant="destructive" disabled={!reason.trim()} loading={dispute.isPending} onClick={() => dispute.mutate()}>Open dispute</Button><Button variant="ghost" onClick={() => setReporting(false)}>Back</Button></div></div>}
     </Card>
