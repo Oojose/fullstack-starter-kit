@@ -8,10 +8,11 @@ describe("trade and settlement language", () => {
     expect(seller).not.toContain("paid to your wallet");
   });
 
-  it("describes sourcing funds as reserved TES balance until quote approval", () => {
+  it("describes sourcing as provider-funded only after quote approval", () => {
     const sourcing = readFileSync("src/features/sourcing/pages.tsx", "utf8");
-    expect(sourcing).toContain("Available TES balance");
-    expect(sourcing).toContain("available TES balance is reserved");
-    expect(sourcing).toContain("released if nothing is bought");
+    expect(sourcing).toContain("Your budget is a ceiling; funds are collected through EscrowPay only after you approve a quote.");
+    expect(sourcing).toContain("not a charge or wallet reservation");
+    expect(sourcing).toContain("separate payee transactions");
+    expect(sourcing).toContain("not a withdrawable wallet balance");
   });
 });
