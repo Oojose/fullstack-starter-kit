@@ -522,7 +522,7 @@ async function syncSourcingSettlement(db: Db, requestId: string) {
     await db.from("wallet_reservations").update({ status: settlementType === "procurement_failed" || sourcerMinor + deliveryAgentMinor === 0 ? "released" : "consumed", closed_at: new Date().toISOString() }).eq("sourcing_request_id", requestId);
     await db.from("sourcing_requests").update({ reserved_minor: 0, provider_refunded_at: clientMinor > 0 ? new Date().toISOString() : null }).eq("id", requestId);
     if (settlementType === "procurement_failed") {
-      if (request.status === "PROCUREMENT_FAILED") await transitionSourcing(db, request, "REFUNDED", null);
+      if (request.status === "PROCUREMENT_FAILED") await transitionSourcing(db, request, "REFUNDED", null, "EscrowPay confirmed the full client refund after procurement failed.");
       if (request.status === "REFUNDED") await transitionSourcing(db, request, "CLOSED", null);
       await issueSourcingRefundReceipts(db, request, totalFunded, 0, clientMinor);
     } else if (settlementType === "dispute") {
