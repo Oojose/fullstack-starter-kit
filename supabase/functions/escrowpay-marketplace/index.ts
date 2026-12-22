@@ -739,11 +739,12 @@ Deno.serve(async (req) => {
       }
       const fullyRefunded = fundedMinor > 0 && refundedMinor === fundedMinor;
       const fullySettled = fundedMinor > 0 && releasedMinor + refundedMinor === fundedMinor;
-      const fundingReview = status === "funded" && (!Number.isSafeInteger(fundingFeeDeductedMinor) || fundingFeeDeductedMinor !== 0 || fundedMinor + fundingFeeDeductedMinor !== expectedMinor);
+      const fundingFeeValid = Number.isSafeInteger(fundingFeeDeductedMinor) && fundingFeeDeductedMinor >= 0;
+      const fundingReview = status === "funded" && (!fundingFeeValid || fundingFeeDeductedMinor !== 0 || fundedMinor + fundingFeeDeductedMinor !== expectedMinor);
       const fullyFundedAndHeld = status === "funded" && !fundingReview && releasedMinor === 0 && refundedMinor === 0;
       const { error: updateError } = await db.from("payments").update({
         provider_last_status: status,
-        provider_metadata: { ...savedMetadata, funding_fee_deducted_minor: fundingFeeDeductedMinor },
+        provider_metadata: { ...savedMetadata, funding_fee_deducted_minor: fundingFeeValid ? fundingFeeDeductedMinor : null },
         provider_funded_amount: fundedMinor / 100,
         provider_released_amount: releasedMinor / 100,
         provider_refunded_amount: refundedMinor / 100,
