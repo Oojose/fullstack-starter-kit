@@ -73,9 +73,10 @@ function sourcingPlan(quote: Record<string, unknown>, hasTransporter: boolean) {
     platformFeeMinor: Number(quote.platform_fee_minor ?? 0),
     chargesMinor: Number(quote.charges_minor ?? 0),
   });
-  const sourcerMinor = allocation.goodsCostMinor + allocation.sourcerFeeMinor + (hasTransporter ? 0 : allocation.deliveryFeeMinor);
-  const deliveryAgentMinor = hasTransporter ? allocation.deliveryFeeMinor : 0;
-  const platformMinor = allocation.platformMinor + allocation.chargesMinor;
+  const amountFor = (role: string) => allocation.lines.find((line) => line.role === role)?.amountMinor ?? 0;
+  const sourcerMinor = amountFor("sourcer") + (hasTransporter ? 0 : amountFor("delivery_agent"));
+  const deliveryAgentMinor = hasTransporter ? amountFor("delivery_agent") : 0;
+  const platformMinor = amountFor("platform");
   const payees = [
     { role: "sourcer", amountMinor: sourcerMinor },
     ...(deliveryAgentMinor > 0 ? [{ role: "delivery_agent", amountMinor: deliveryAgentMinor }] : []),
@@ -109,7 +110,7 @@ function assertSourcingPaymentRows(
   return expected as Record<string, unknown>[];
 }
 
-async function updatePaymentFromTransaction(db: Db, payment: Record<string, unknown>, tx: Record<string, unknown>) {
+async function updatePaymentFromTransaction(db: Db, payment: Record<string, unknown>, tx: Record<string, unknown>): Promise<Record<string, unknown>> {
   const status = providerStatus(tx);
   const funded = fundedMinor(tx), released = releasedMinor(tx), refunded = refundedMinor(tx);
   const amount = Number(payment.amount_minor ?? 0);
@@ -569,7 +570,11 @@ async function syncSourcingSettlement(db: Db, requestId: string) {
       platformFeeMinor: Number(quote.platform_fee_minor ?? 0) + Number(quote.charges_minor ?? 0),
       hasDeliveryAgent: Boolean(request.transporter_id),
     });
-    sourcerMinor = a.sourcerMinor; deliveryAgentMinor = a.deliveryAgentMinor; clientMinor = a.clientRefundMinor; platformMinor = a.platformMinor;
+    const amountFor = (role: string) => a.lines.find((line) => line.role === role)?.amountMinor ?? 0;
+    sourcerMinor = amountFor("sourcer");
+    deliveryAgentMinor = amountFor("delivery_agent");
+    clientMinor = amountFor("client_refund");
+    platformMinor = amountFor("platform");
     add("user_available:" + request.sourcer_id, sourcerMinor, "sourcer_service_fee", "sourcing-settle:" + requestId + ":sourcer");
     if (deliveryAgentMinor > 0 && request.transporter_id) add("user_available:" + request.transporter_id, deliveryAgentMinor, "delivery_fee", "sourcing-settle:" + requestId + ":delivery_agent");
     if (platformMinor > 0) add("platform_revenue", platformMinor, "platform_fee", "sourcing-settle:" + requestId + ":platform");
@@ -897,11 +902,18 @@ async function confirmReceipt(db: Db, ep: Api, userId: string, requestId: string
     await transitionSourcing(db, currentRequest, "SETTLEMENT_READY", null);
     currentRequest = { ...currentRequest, status: "SETTLEMENT_READY" };
   }
+  const amountFor = (role: string) => a.lines.find((line) => line.role === role)?.amountMinor ?? 0;
   const targets = expected.map((payment) => {
     if (!payment) throw new HttpError(409, "An approved sourcing payee payment is missing.");
-    const role = payment.payee_role;
-    const release = role === "sourcer" ? a.sourcerMinor : role === "delivery_agent" ? a.deliveryAgentMinor : a.platformMinor;
-    return { id: payment.id, release, refund: Math.max(0, Number(payment.amount_minor) - release) };
+    const paymentId = String(payment.id ?? "");
+    if (!paymentId) throw new HttpError(409, "A sourcing payee payment is missing its internal identity.");
+    const role = String(payment.payee_role ?? "");
+    const release = amountFor(role);
+    const amount = Number(payment.amount_minor);
+    if (!Number.isSafeInteger(amount) || amount < 0 || !Number.isSafeInteger(release) || release < 0 || release > amount) {
+      throw new HttpError(409, "The approved sourcing settlement does not conserve the payee allocation.");
+    }
+    return { id: paymentId, release, refund: amount - release };
   });
   await setSettlementTargets(db, requestId, "receipt", targets, { settlement_saving_minor: a.savingMinor });
   const applied = await applyTargets(db, ep, expected.filter(Boolean) as Record<string, unknown>[], "Sourcing receipt confirmed by the client.");
@@ -1023,7 +1035,7 @@ Deno.serve(async (req) => {
 
     if (action === "open_dispute") {
       const userId = await getCallerId(req);
-      await enforceRateLimit(db, userId, "escrowpay_sourcing", 20, 60);
+      await enforceRateLimit(db, userId, "escrowpay_sourcing", { limit: 20, windowMs: 60_000 }, "using sourcing actions");
       if (typeof body.requestId !== "string" || typeof body.reason !== "string") throw new HttpError(400, "requestId and reason are required.");
       return jsonResponse(await openDispute(db, userId, body.requestId, body.reason));
     }
@@ -1043,7 +1055,7 @@ Deno.serve(async (req) => {
       try { await requireServiceRole(req); service = true; } catch { service = false; }
       if (!service) {
         const userId = await getCallerId(req);
-        await enforceRateLimit(db, userId, "escrowpay_sourcing_reconcile", 20, 60);
+        await enforceRateLimit(db, userId, "escrowpay_sourcing_reconcile", { limit: 20, windowMs: 60_000 }, "checking sourcing payment status");
         const { data: request } = await db.from("sourcing_requests").select("client_id,sourcer_id,transporter_id").eq("id", body.requestId).maybeSingle();
         if (!request || ![request.client_id, request.sourcer_id].includes(userId)) {
           throw new HttpError(403, "Only sourcing participants can reconcile these payments.");
