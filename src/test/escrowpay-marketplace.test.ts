@@ -84,6 +84,14 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(receipt).not.toContain("execute_settlement(");
   });
 
+  it("allows transporter assignment after main payee checkout but blocks reassignment after a delivery-fee payment exists", () => {
+    const selection = read("supabase/functions/select-delivery-agent/index.ts");
+    expect(selection).toContain('.contains("provider_metadata", { payee_role: "delivery_agent" })');
+    expect(selection).not.toContain('.eq("payment_model", "escrowpay_marketplace").maybeSingle()');
+    expect(selection).toContain("A separate EscrowPay transporter-fee transaction already exists");
+    expect(selection).toContain("providerDeliveryPaymentError");
+  });
+
   it("does not create a legacy payment row before the EscrowPay checkout is created", () => {
     const createOrder = read("supabase/functions/create-order/index.ts");
     expect(createOrder).not.toContain('from("payments").insert');
