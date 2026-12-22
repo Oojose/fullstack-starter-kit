@@ -203,15 +203,54 @@ async function createOrReuseCheckout(args: {
 
 async function syncOrderProviderStatus(db: EscrowPayDb, orderId: string) {
   const [{ data: rows, error: rowsError }, { data: order, error: orderError }] = await Promise.all([
-    db.from("payments").select("amount,status,provider_last_status,provider_settlement_status,refund_status,provider_funded_amount,provider_released_amount,provider_refunded_amount")
+    db.from("payments").select("payer_id,payee_id,amount,status,provider_last_status,provider_settlement_status,refund_status,provider_funded_amount,provider_released_amount,provider_refunded_amount,provider_metadata")
       .eq("order_id", orderId).eq("provider_name", "escrowpay").eq("payment_model", "escrowpay_marketplace"),
-    db.from("orders").select("status,marketplace_resolution_status").eq("id", orderId).maybeSingle(),
+    db.from("orders").select("id,status,marketplace_resolution_status,buyer_id,seller_id,total,platform_commission_pct,deal_agent_id")
+      .eq("id", orderId).maybeSingle(),
   ]);
   if (rowsError || orderError || !order || !rows?.length) return "pending";
-  const state = aggregateProviderOrderState(rows.map((row) => ({
+  let dealAgentCommissionPct = 0;
+  if (order.deal_agent_id) {
+    const { data: deal, error: dealError } = await db.from("deals").select("commission_pct")
+      .eq("order_id", orderId).eq("agent_id", order.deal_agent_id).limit(1).maybeSingle();
+    if (dealError || !deal) return "pending";
+    dealAgentCommissionPct = Number(deal.commission_pct ?? 0);
+  }
+  let plan: ReturnType<typeof buildOrderPaymentPlan>;
+  try {
+    plan = buildOrderPaymentPlan({
+      buyerId: order.buyer_id, sellerId: order.seller_id, total: Number(order.total),
+      platformCommissionPct: Number(order.platform_commission_pct ?? 0),
+      dealAgentId: order.deal_agent_id, dealAgentCommissionPct,
+    });
+  } catch {
+    return "pending";
+  }
+  const mainRows = rows.filter((row) => {
+    const metadata = row.provider_metadata && typeof row.provider_metadata === "object"
+      ? row.provider_metadata as Record<string, unknown> : {};
+    return metadata.payee_role !== "delivery_agent";
+  });
+  if (mainRows.length !== plan.payments.length) return "pending";
+  const matchedRows = [];
+  for (const expected of plan.payments) {
+    const matches = mainRows.filter((row) => {
+      const metadata = row.provider_metadata && typeof row.provider_metadata === "object"
+        ? row.provider_metadata as Record<string, unknown> : {};
+      return metadata.payee_role === expected.payeeRole
+        && metadata.payer_role === expected.payerRole
+        && row.payer_id === expected.payerId
+        && row.payee_id === expected.payeeId
+        && Math.round(Number(row.amount) * 100) === expected.amountMinor;
+    });
+    if (matches.length !== 1) return "pending";
+    matchedRows.push(matches[0]);
+  }
+  const state = aggregateProviderOrderState(matchedRows.map((row) => ({
     status: row.status, providerLastStatus: row.provider_last_status,
     providerSettlementStatus: row.provider_settlement_status, refundStatus: row.refund_status,
-    amount: Number(row.amount), providerFundedAmount: row.provider_funded_amount == null ? null : Number(row.provider_funded_amount),
+    amount: Number(row.amount),
+    providerFundedAmount: row.provider_funded_amount == null ? null : Number(row.provider_funded_amount),
     providerReleasedAmount: row.provider_released_amount == null ? 0 : Number(row.provider_released_amount),
     providerRefundedAmount: row.provider_refunded_amount == null ? 0 : Number(row.provider_refunded_amount),
   })));
