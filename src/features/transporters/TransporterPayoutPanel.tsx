@@ -34,7 +34,8 @@ export function TransporterPayoutPanel({
     feeMinor, payer: feePayer, buyerId, sellerId,
     payments: rows.map((payment) => ({
       payerId: payment.payerId ?? "", amount: payment.amount, payeeRole: payment.payeeRole,
-      providerLastStatus: payment.providerStatus, status: payment.status,
+      providerLastStatus: payment.providerStatus, providerFundedAmount: payment.providerFundedAmount,
+      providerReleasedAmount: payment.providerReleasedAmount, providerRefundedAmount: payment.providerRefundedAmount,
     })),
   });
   const allSharesReleased = expected.length > 0 && expected.every((share) => rows.some((payment) =>
