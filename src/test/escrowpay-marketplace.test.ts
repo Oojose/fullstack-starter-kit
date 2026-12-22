@@ -109,8 +109,8 @@ describe("EscrowPay marketplace payment migration", () => {
 
   it("does not convert a locked 0% pilot commission into the legacy 5% dispute fallback", () => {
     const adminPages = read("src/features/admin/pages.tsx");
-    expect(adminPages).toContain("order.platformCommissionAmount == null");
-    expect(adminPages).toContain("Legacy orders without a locked commission retain the historical 5% rule.");
+    expect(adminPages).toContain("order.platformCommissionPct != null");
+    expect(adminPages).toContain("Legacy orders without either locked commission field retain the historical 5% rule.");
     expect(adminPages).not.toContain("Math.round(((order.platformCommissionAmount ?? 0) / Math.max(order.total, 1)) * 10_000) || 500");
   });
 
