@@ -900,7 +900,6 @@ async function resolveDispute(db: Db, ep: Api, req: Request, adminId: string, re
   const settlementRetry = Boolean(existingDecision);
   if (payments.some((payment) => {
     const target = targets.find((item) => item.id === payment.id);
-    const funded = Number(payment.provider_funded_minor ?? 0);
     const released = Number(payment.provider_released_minor ?? 0);
     const refunded = Number(payment.provider_refunded_minor ?? 0);
     return !target || !exactProviderFunding(payment) || released < 0 || refunded < 0
