@@ -95,7 +95,7 @@ export function FeeShareControl({ order, role, userId, transporterClaimed, trans
   ));
   const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
   const refresh = useRefresh(order.id);
-  const pay = useMutation({
+  const pay = useMutation<{ checkoutUrl?: string; amountMinor: number; alreadyFunded?: boolean; notRequired?: boolean }, Error, void>({
     mutationFn: () => ordersRepository.payFeeShare(order.id),
     onSuccess: (result) => { if (result.checkoutUrl) setCheckoutUrl(result.checkoutUrl); else pushToast("success", "Your delivery-fee share is already funded."); refresh(); },
     onError: (e: Error) => pushToast("error", e.message),
