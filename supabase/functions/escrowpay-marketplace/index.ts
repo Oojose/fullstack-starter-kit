@@ -1009,13 +1009,14 @@ Deno.serve(async (req) => {
         .order("requested_at", { ascending: false }).limit(1).maybeSingle();
       if (refundRequestError) throw new HttpError(500, "Could not load the approved payee refund request.");
       if (!refundRequest) throw new HttpError(409, "No approved refund request exists for this order.");
+      if (refundRequest.status === "refunded") throw new HttpError(409, "The refund request says refunded, but EscrowPay does not confirm the full provider refund. Manual reconciliation is required.");
       const amountMinor = Number(body.amountMinor ?? availableMinor);
       if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) throw new HttpError(400, "Refund amount must be a positive integer in minor units.");
       const idempotencyKey = await stableUuid(`tes:refund:${orderId}:${payment.id}:${amountMinor}`);
       const fingerprint = await digest(`${payment.provider_transaction_id}:refund:${amountMinor}:escrow_held:NGN`);
-      const { data: prior } = await db.from("marketplace_provider_operations").select("id,status,response_summary")
+      const { data: prior, error: priorError } = await db.from("marketplace_provider_operations").select("id,status,response_summary")
         .eq("idempotency_key", idempotencyKey).maybeSingle();
-      if (prior?.status === "succeeded") return jsonResponse({ ok: true, reused: true, operation: prior.response_summary });
+      if (priorError) throw new HttpError(500, "Could not check the prior refund operation before retrying.");
       const priorSummary = prior?.response_summary && typeof prior.response_summary === "object" ? prior.response_summary as Record<string, unknown> : {};
       if (releasedMinor !== 0) throw new HttpError(409, "Refunds are prohibited after any amount has been released.");
       const baselineRefunded = Number(priorSummary.baseline_refunded_minor ?? refundedMinor);
