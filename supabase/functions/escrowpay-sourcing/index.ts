@@ -646,7 +646,7 @@ async function openDispute(db: Db, userId: string, requestId: string, reason: st
   const { data: request, error } = await db.from("sourcing_requests").select("*").eq("id", requestId).maybeSingle();
   if (error) throw new HttpError(500, "Could not load the sourcing request.");
   if (!request || request.client_id !== userId) throw new HttpError(403, "Only the client can open a sourcing dispute.");
-  if (!["DELIVERED_PENDING_RECEIPT", "INSPECTION_PERIOD_ACTIVE", "SETTLEMENT_READY"].includes(request.status)) {
+  if (!["DELIVERED_PENDING_RECEIPT", "INSPECTION_PERIOD_ACTIVE"].includes(request.status)) {
     throw new HttpError(409, "This sourcing request is not at a stage where a receipt dispute can be opened.");
   }
   const { data: payments, error: paymentsError } = await db.from("sourcing_provider_payments").select("id,provider_funded_minor,amount_minor,provider_released_minor,provider_refunded_minor").eq("request_id", requestId);
@@ -660,8 +660,7 @@ async function openDispute(db: Db, userId: string, requestId: string, reason: st
     user_id: request.sourcer_id, event_type: "dispute_opened", title: "Sourcing dispute opened",
     body: request.product_type + ": the client reported a problem. EscrowPay funds remain held pending review.",
   });
-  if (notifyError) throw new HttpError(500, "The dispute was recorded, but its notification could not be sent.");
-  return { ok: true, status: "DISPUTED" };
+  return { ok: true, status: "DISPUTED", notificationPending: Boolean(notifyError) };
 }
 
 async function confirmReceipt(db: Db, ep: Api, userId: string, requestId: string) {
