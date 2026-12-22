@@ -334,7 +334,7 @@ async function refreshProviderPayment(db: Db, ep: Api, payment: Record<string, u
   return await updatePaymentFromTransaction(db, payment, tx);
 }
 
-async function applyTargets(db: Db, ep: Api, payments: Record<string, unknown>[], reason: string): Promise<{ blocked: boolean }> {
+async function applyTargets(db: Db, ep: Api, payments: Record<string, unknown>[], reason: string): Promise<{ blocked: boolean; pending?: boolean }> {
   const requestId = String(payments[0]?.request_id ?? "");
   if (!requestId) throw new HttpError(409, "Sourcing settlement request identity is missing.");
   const { data: latestPayments, error: latestPaymentsError } = await db.from("sourcing_provider_payments")
@@ -385,6 +385,10 @@ async function applyTargets(db: Db, ep: Api, payments: Record<string, unknown>[]
         body: { amount_minor: releaseDelta, beneficiary_party_id: beneficiaryPartyId, reason },
       });
       tx = unwrapData(await ep.transaction(String(payment.provider_transaction_id)));
+      if (releasedMinor(tx) < targetRelease) {
+        await updatePaymentFromTransaction(db, payment, tx);
+        return { blocked: false, pending: true };
+      }
     }
     currentRefunded = refundedMinor(tx);
     refundDelta = Math.max(0, targetRefund - currentRefunded);
