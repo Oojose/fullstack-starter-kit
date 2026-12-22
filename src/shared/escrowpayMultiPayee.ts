@@ -106,6 +106,10 @@ export function aggregateProviderOrderState(rows: Array<{
   providerLastStatus?: string | null;
   providerSettlementStatus?: string | null;
   refundStatus?: string | null;
+  amount?: number | null;
+  providerFundedAmount?: number | null;
+  providerReleasedAmount?: number | null;
+  providerRefundedAmount?: number | null;
 }>): "pending" | "funded" | "settled" | "refunded" | "mixed_terminal" {
   if (!rows.length) return "pending";
   const allRefunded = rows.every((row) => row.status === "refunded" || row.refundStatus === "succeeded");
@@ -115,11 +119,19 @@ export function aggregateProviderOrderState(rows: Array<{
       && (row.status === "settled" || row.providerSettlementStatus === "settled")
   );
   if (allSettled) return "settled";
-  const allFunded = rows.every((row) =>
-    FUNDED_PROVIDER_STATES.has(String(row.providerLastStatus ?? "").toLowerCase())
+  const allFunded = rows.every((row) => {
+    const hasBalanceSnapshot = row.amount != null;
+    const exactHeldBalance = !hasBalanceSnapshot || (
+      row.providerFundedAmount != null
+      && Math.round(Number(row.providerFundedAmount) * 100) === Math.round(Number(row.amount) * 100)
+      && Number(row.providerReleasedAmount ?? 0) === 0
+      && Number(row.providerRefundedAmount ?? 0) === 0
+    );
+    return FUNDED_PROVIDER_STATES.has(String(row.providerLastStatus ?? "").toLowerCase())
       && row.providerSettlementStatus !== "settled"
       && row.refundStatus !== "succeeded"
-  );
+      && exactHeldBalance;
+  });
   if (allFunded) return "funded";
   const allTerminal = rows.every((row) =>
     row.status === "settled" || row.status === "refunded"
@@ -152,7 +164,7 @@ export function deliveryFeeSharesFunded(input: {
       && payment.payerId === share.payerId
       && Math.round(Number(payment.amount) * 100) === share.amountMinor
       && String(payment.providerLastStatus ?? "").toLowerCase() === "funded"
-      && Number(payment.providerFundedAmount ?? 0) >= payment.amount
+      && Math.round(Number(payment.providerFundedAmount ?? 0) * 100) === Math.round(Number(payment.amount) * 100)
       && Number(payment.providerReleasedAmount ?? 0) === 0
       && Number(payment.providerRefundedAmount ?? 0) === 0
   ));
