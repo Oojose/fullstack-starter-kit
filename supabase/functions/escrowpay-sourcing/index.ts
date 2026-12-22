@@ -986,7 +986,7 @@ async function refundAll(db: Db, ep: Api, userId: string, requestId: string) {
 }
 
 async function resolveDispute(db: Db, ep: Api, req: Request, adminId: string, requestId: string, sourcerPercent: number, note: string) {
-  if (!Number.isFinite(sourcerPercent) || sourcerPercent < 0 || sourcerPercent > 100) throw new HttpError(400, "Sourcer share must be between 0 and 100 percent.");
+  if (!Number.isInteger(sourcerPercent) || sourcerPercent < 0 || sourcerPercent > 100) throw new HttpError(400, "Sourcer share must be between 0 and 100 percent.");
   if (!note.trim()) throw new HttpError(400, "A written dispute resolution note is required.");
   const { data: admin } = await db.from("profiles").select("is_platform_admin").eq("id", adminId).single();
   if (!admin?.is_platform_admin) throw new HttpError(403, "Only platform admins can resolve sourcing disputes.");
