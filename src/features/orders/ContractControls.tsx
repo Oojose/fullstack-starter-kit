@@ -61,7 +61,7 @@ export function InspectionAgreementCard({ order, role }: { order: Order; role: "
 }
 
 /** Each non-zero delivery-fee share is funded separately by the agreed payer before shipping. */
-export function FeeShareControl({ order, role, userId }: { order: Order; role: "buyer" | "seller"; userId: string }) {
+export function FeeShareControl({ order, role, userId, transporterClaimed, transporterStatusLoading }: { order: Order; role: "buyer" | "seller"; userId: string; transporterClaimed: boolean; transporterStatusLoading: boolean }) {
   const feeMinor = toMinor(order.deliveryFee ?? 0);
   const payer = order.feePayer ?? "seller_pays";
   const shares = feeShares(feeMinor, payer);
@@ -108,6 +108,8 @@ export function FeeShareControl({ order, role, userId }: { order: Order; role: "
       <p className="text-[13px] text-body">{order.agentId ? "Both parties must agree to the selected transporter before payment can begin." : "The selected transporter must accept the delivery assignment before payment can begin."}</p>
     </Card>
   );
+  if (transporterStatusLoading) return <Card className="space-y-2"><h2>Delivery fee payment</h2><p className="text-[13px] text-body">Checking the transporter's TES account status…</p></Card>;
+  if (!transporterClaimed) return <Card className="space-y-2"><h2>Delivery fee payment unavailable</h2><p className="text-[13px] text-body">The selected transporter has not claimed an active TES account. Choose an active TES transporter before using in-app delivery-fee payment.</p></Card>;
   if (shares.platformMinor > 0) return (
     <Card className="space-y-2">
       <h2>Delivery fee payment unavailable</h2>
