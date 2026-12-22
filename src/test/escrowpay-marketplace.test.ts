@@ -80,7 +80,8 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(receipt).toContain('action: "release"');
     expect(receipt).toContain('eq("provider_name", "escrowpay")');
     expect(receipt).toContain('eq("payment_model", "escrowpay_marketplace")');
-    expect(receipt).toContain("Legacy wallet/Paystack settlement is retired");
+    expect(receipt).not.toContain("ledger_post");
+    expect(receipt).not.toContain("execute_settlement(");
   });
 
   it("does not create a legacy payment row before the EscrowPay checkout is created", () => {
@@ -97,7 +98,8 @@ describe("EscrowPay marketplace payment migration", () => {
   it("limits admin dispute resolution to explicit full refund or full seller release outcomes", () => {
     const dispute = read("supabase/functions/resolve-dispute/index.ts");
     expect(dispute).toContain("[0,100].includes(sellerPercent)");
-    expect(dispute).toContain('sellerPercent === 0 ? "refund" : "admin_release"');
+    expect(dispute).toContain('const action = shouldRefundPayment(payment) ? "refund" : "admin_release"');
+    expect(dispute).toContain("const deliveryCompleted = Boolean(order.delivered_at || order.receipt_confirmed_at)");
     expect(dispute).toContain('requireMfa(req, db, adminId, "always")');
     expect(dispute).toContain("approved_for_provider_refund");
   });
@@ -116,7 +118,8 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(edge).toContain("const nameMatch = checked.account_name_match === true || checked.name_match === true");
     expect(edge).toContain("account_name_match: nameMatch");
     expect(edge).toContain("payout?.account_name_match === true");
-    expect(edge).toContain("sellerPayout.account_name_match !== true");
+    expect(edge).toContain("payout.account_name_match !== true");
+    expect(edge).toContain("payout.payout_eligible");
   });
   it("hard-disables Paystack provider configuration", () => {
     const provider = read("supabase/functions/_shared/paymentProvider.ts");
