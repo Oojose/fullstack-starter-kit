@@ -28,6 +28,6 @@ describe("provider-managed order settlement copy", () => {
     expect(contract).not.toContain("old TES virtual account");
     expect(contract).toContain("Delivery-fee payment is not available for this order yet.");
     expect(createOrder).not.toContain("EscrowPay bank-transfer checkout");
-    expect(createOrder).toContain("Any delivery fee is handled separately through the payment option shown in the order.");
+    expect(createOrder).toContain("No transporter payout is included in this checkout.");
   });
 });
