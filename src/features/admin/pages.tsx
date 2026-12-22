@@ -64,7 +64,7 @@ function ResolveForm({ order, onDone }: { order: Order; onDone: () => void }) {
         <label htmlFor="res-note" className="mb-1 block text-[13px] font-medium">Resolution note (sent to both parties and kept in the audit log)</label>
         <input id="res-note" value={note} onChange={(e) => setNote(e.target.value)} className="min-h-10 w-full rounded-control border border-border px-3 text-[13.5px]" placeholder="e.g. Photos confirm 15 of 120 crates spoiled" />
       </div>
-      {!confirming ? <div className="flex gap-2"><Button disabled={!note.trim()} onClick={() => setConfirming(true)}>Review resolution</Button><Button variant="ghost" onClick={onDone}>Close</Button></div> : (
+      {!confirming ? <div className="flex gap-2"><Button disabled={!note.trim() || !allocationValid} onClick={() => setConfirming(true)}>Review resolution</Button><Button variant="ghost" onClick={onDone}>Close</Button></div> : (
         <div role="alert" className="space-y-2 rounded-control bg-warning-subtle p-3 text-[13px]">
           <p className="font-medium text-ink">This moves money and cannot be undone.</p>
           <div className="flex gap-2"><Button variant="destructive" loading={resolve.isPending} onClick={() => resolve.mutate()}>Confirm and settle</Button><Button variant="ghost" onClick={() => setConfirming(false)}>Back</Button></div>
@@ -80,7 +80,11 @@ function SourcingResolveForm({ d, onDone }: { d: { id: string; productType: stri
   const [note, setNote] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [settlementPending, setSettlementPending] = useState(false);
-  const sourcerMinor = Math.floor((d.escrowMinor * Math.round(pct * 100)) / 10_000);
+  const sourcerMinor = Math.floor((d.sourcerAmountMinor * Math.round(pct * 100)) / 10_000);
+  const deliveryMinor = d.deliveryCompleted ? d.deliveryAgentAmountMinor : 0;
+  const clientMinor = d.escrowMinor - sourcerMinor - deliveryMinor;
+  const providerTotal = d.sourcerAmountMinor + d.deliveryAgentAmountMinor + d.platformAmountMinor;
+  const allocationValid = providerTotal === d.escrowMinor && clientMinor >= 0;
   const resolve = useMutation({
     mutationFn: () => adminRepository.resolveSourcingDispute(d.id, pct, note),
     onSuccess: (result) => {
@@ -102,11 +106,14 @@ function SourcingResolveForm({ d, onDone }: { d: { id: string; productType: stri
     <Card className="space-y-4">
       <div><p className="text-[15px] font-semibold text-ink">{d.productType}</p><p className="text-[13px] text-body">{d.clientName}{d.sourcerName ? ` ↔ ${d.sourcerName}` : ""} · in escrow {money(d.escrowMinor / 100, d.currency)}</p></div>
       <DisputeThread subject={{ id: d.id, kind: "sourcing", status: "DISPUTED" }} viewer="admin" />
-      <div><label htmlFor="src-pct" className="mb-1 block text-[13px] font-medium">Sourcer receives {pct}% of the escrow; the client gets the rest back</label>
+      <div><label htmlFor="src-pct" className="mb-1 block text-[13px] font-medium">Sourcer receives {pct}% of their recorded payee allocation. {d.deliveryCompleted ? "The transporter is paid because delivery is recorded as complete." : "The transporter is paid only if delivery was completed."} The platform share is returned to the client.</label>
         <input id="src-pct" type="range" min={0} max={100} step={5} value={pct} onChange={(e) => setPct(Number(e.target.value))} className="w-full" /></div>
       <div className="space-y-1 rounded-control bg-canvas p-3 text-[13.5px]" aria-live="polite">
         <div className="flex justify-between"><span className="text-body">Sourcer paid</span><span className="font-medium">{money(sourcerMinor / 100, d.currency)}</span></div>
-        <div className="flex justify-between"><span className="text-body">Client refunded</span><span className="font-medium">{money((d.escrowMinor - sourcerMinor) / 100, d.currency)}</span></div>
+        {d.deliveryAgentAmountMinor > 0 && <div className="flex justify-between"><span className="text-body">Transporter paid</span><span className="font-medium">{money(deliveryMinor / 100, d.currency)}</span></div>}
+        <div className="flex justify-between"><span className="text-body">Client refunded</span><span className="font-medium">{money(clientMinor / 100, d.currency)}</span></div>
+        <p className="text-xs text-muted-foreground">Platform fee of {money(d.platformAmountMinor / 100, d.currency)} is included in the client refund.</p>
+        {!allocationValid && <p role="alert" className="text-sm text-destructive">Provider payee totals do not match the recorded escrow. Resolution is disabled until the amounts are reconciled.</p>}
       </div>
       <div><label htmlFor="src-note" className="mb-1 block text-[13px] font-medium">Resolution note (sent to both parties and kept in the audit log)</label><input id="src-note" value={note} onChange={(e) => setNote(e.target.value)} className="min-h-10 w-full rounded-control border border-border px-3 text-[13.5px]" /></div>
       {!confirming ? <div className="flex gap-2"><Button disabled={!note.trim()} onClick={() => setConfirming(true)}>Review resolution</Button><Button variant="ghost" onClick={onDone}>Close</Button></div> : (
