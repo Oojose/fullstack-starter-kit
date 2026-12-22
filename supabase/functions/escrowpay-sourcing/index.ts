@@ -667,15 +667,6 @@ async function createCheckout(db: Db, ep: Api, userId: string, requestId: string
     }
     payeeConfigs.push({ role: "platform", payeeId: null, partyId: platformPartyId, payoutId: platformPayoutId, amountMinor: platformAmount });
   }
-  const responseQuery = await db.from("sourcing_quote_responses").select("id,decision").eq("quote_id", quoteId).eq("responder_id", userId).maybeSingle();
-  if (responseQuery.error) throw new HttpError(500, "Could not check the existing quote response.");
-  if (responseQuery.data?.decision === "rejected") throw new HttpError(409, "This quote was already rejected.");
-  if (!responseQuery.data) {
-    const { error } = await db.from("sourcing_quote_responses").insert({ quote_id: quoteId, responder_id: userId, decision: "accepted", snapshot: { allocation: plan.allocation, version: quote.version, provider: "escrowpay", paymentModel: "multi_payee" } });
-    if (error) throw new HttpError(409, "Could not record your quote approval.");
-  } else if (responseQuery.data.decision !== "accepted") {
-    await db.from("sourcing_quote_responses").update({ decision: "accepted", snapshot: { allocation: plan.allocation, version: quote.version, provider: "escrowpay", paymentModel: "multi_payee" } }).eq("id", responseQuery.data.id);
-  }
   const checkoutLinks = [];
   for (const payee of payeeConfigs) {
     if (payee.amountMinor <= 0) continue;
