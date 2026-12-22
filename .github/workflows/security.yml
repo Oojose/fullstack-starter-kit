@@ -40,6 +40,7 @@ jobs:
         run: |
           deno check --config supabase/functions/deno.json --no-lock \
             supabase/functions/escrowpay-marketplace/index.ts \
+            supabase/functions/escrowpay-sourcing/index.ts \
             supabase/functions/escrowpay-webhook/index.ts \
             supabase/functions/release-expired-inspections/index.ts \
             supabase/functions/confirm-delivery/index.ts \
