@@ -534,6 +534,7 @@ declare
   v_quote public.sourcing_quotes%rowtype;
   v_latest_id uuid;
   v_response_decision text;
+  v_total_minor numeric;
   v_snapshot jsonb;
 begin
   if coalesce(auth.role(), '') <> 'service_role' then
@@ -558,6 +559,14 @@ begin
   end if;
   if v_quote.expires_at is not null and v_quote.expires_at <= now() then
     raise exception 'This sourcing quote has expired.' using errcode = 'check_violation';
+  end if;
+  if upper(coalesce(v_request.currency, '')) <> 'NGN' then
+    raise exception 'EscrowPay sourcing checkout is currently available only in NGN.' using errcode = 'check_violation';
+  end if;
+  v_total_minor := v_quote.goods_cost_minor::numeric + v_quote.sourcer_fee_minor::numeric
+    + v_quote.delivery_fee_minor::numeric + v_quote.platform_fee_minor::numeric + v_quote.charges_minor::numeric;
+  if v_total_minor <= 0 or v_total_minor > coalesce(v_request.max_budget_minor, v_request.budget_minor, 0) then
+    raise exception 'The approved sourcing quote exceeds the client budget ceiling.' using errcode = 'check_violation';
   end if;
   select decision into v_response_decision from public.sourcing_quote_responses
     where quote_id = p_quote_id and responder_id = p_client_id for update;
