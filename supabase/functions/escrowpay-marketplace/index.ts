@@ -743,7 +743,7 @@ Deno.serve(async (req) => {
       const fullyRefunded = fundedMinor > 0 && refundedMinor === fundedMinor;
       const fullySettled = fundedMinor > 0 && releasedMinor + refundedMinor === fundedMinor;
       const fundingFeeValid = Number.isSafeInteger(fundingFeeDeductedMinor) && fundingFeeDeductedMinor >= 0;
-      const fundingReview = status === "funded" && (!fundingFeeValid || fundingFeeDeductedMinor !== 0 || fundedMinor + fundingFeeDeductedMinor !== expectedMinor);
+      const fundingReview = (status === "funded" || fullyRefunded || fullySettled) && (!fundingFeeValid || fundingFeeDeductedMinor !== 0 || fundedMinor + fundingFeeDeductedMinor !== expectedMinor);
       const fullyFundedAndHeld = status === "funded" && !fundingReview && releasedMinor === 0 && refundedMinor === 0;
       const { error: updateError } = await db.from("payments").update({
         provider_last_status: status,
@@ -754,9 +754,9 @@ Deno.serve(async (req) => {
         provider_funded_at: fundedMinor > 0 ? (payment.provider_funded_at ?? new Date().toISOString()) : null,
         provider_released_at: releasedMinor > 0 ? new Date().toISOString() : null,
         provider_refunded_at: refundedMinor > 0 ? new Date().toISOString() : null,
-        provider_settlement_status: fullySettled ? "settled" : "pending",
+        provider_settlement_status: fullySettled && !fundingReview ? "settled" : "pending",
         refund_status: fullyRefunded ? "succeeded" : refundedMinor > 0 ? "processing" : "not_requested",
-        status: fullyRefunded ? "refunded" : fullySettled ? "settled" : fundingReview ? "funding_review" : fullyFundedAndHeld ? "funded" : "processing",
+        status: fundingReview ? "funding_review" : fullyRefunded ? "refunded" : fullySettled ? "settled" : fullyFundedAndHeld ? "funded" : "processing",
       }).eq("id", payment.id);
       if (updateError) throw new HttpError(500, "Could not save provider status.");
       await syncOrderProviderStatus(db, payment.order_id);
