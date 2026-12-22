@@ -152,11 +152,12 @@ async function createOrReuseCheckout(args: {
   }
   if (providerStatus === "funded") {
     const fundedMinor = Number(tx.funded_minor ?? 0);
+    const fundingFeeDeductedMinor = Number(tx.funding_fee_deducted_minor ?? record(payment.provider_metadata).funding_fee_deducted_minor ?? 0);
     const releasedMinor = Number(tx.released_minor ?? 0);
     const refundedMinor = Number(tx.refunded_minor ?? 0);
     const heldMinor = Number(tx.escrow_held_minor ?? tx.available_minor ?? fundedMinor - releasedMinor - refundedMinor);
-    if (![fundedMinor, releasedMinor, refundedMinor, heldMinor].every(Number.isSafeInteger)
-        || fundedMinor !== args.amountMinor || releasedMinor !== 0 || refundedMinor !== 0 || heldMinor !== fundedMinor) {
+    if (![fundedMinor, fundingFeeDeductedMinor, releasedMinor, refundedMinor, heldMinor].every(Number.isSafeInteger)
+        || fundingFeeDeductedMinor !== 0 || fundedMinor + fundingFeeDeductedMinor !== args.amountMinor || releasedMinor !== 0 || refundedMinor !== 0 || heldMinor !== fundedMinor) {
       throw new HttpError(409, "EscrowPay-held funds do not exactly match this payee allocation. Manual reconciliation is required.");
     }
     const { error: fundingUpdateError } = await args.db.from("payments").update({
@@ -254,6 +255,7 @@ async function syncOrderProviderStatus(db: EscrowPayDb, orderId: string) {
     providerSettlementStatus: row.provider_settlement_status, refundStatus: row.refund_status,
     amount: Number(row.amount),
     providerFundedAmount: row.provider_funded_amount == null ? null : Number(row.provider_funded_amount),
+    providerFundingFeeDeductedAmount: Number((row.provider_metadata as Record<string, unknown> | null)?.funding_fee_deducted_minor ?? 0) / 100,
     providerReleasedAmount: row.provider_released_amount == null ? 0 : Number(row.provider_released_amount),
     providerRefundedAmount: row.provider_refunded_amount == null ? 0 : Number(row.provider_refunded_amount),
   })));
@@ -297,6 +299,7 @@ async function syncDeliveryFeePaidAt(db: EscrowPayDb, order: Record<string, unkn
       payerId: String(row.payer_id), amount: Number(row.amount),
       payeeRole: String((row.provider_metadata as Record<string, unknown>).payee_role ?? ""),
       providerLastStatus: row.provider_last_status, providerFundedAmount: row.provider_funded_amount == null ? null : Number(row.provider_funded_amount),
+      providerFundingFeeDeductedAmount: Number((row.provider_metadata as Record<string, unknown> | null)?.funding_fee_deducted_minor ?? 0) / 100,
       providerReleasedAmount: Number(row.provider_released_amount ?? 0), providerRefundedAmount: Number(row.provider_refunded_amount ?? 0),
     })),
   });
@@ -717,6 +720,7 @@ Deno.serve(async (req) => {
       }
       const status = String(tx.status ?? "").toLowerCase();
       const fundedMinor = Number(tx.funded_minor ?? 0);
+      const fundingFeeDeductedMinor = Number(tx.funding_fee_deducted_minor ?? savedMetadata.funding_fee_deducted_minor ?? 0);
       const releasedMinor = Number(tx.released_minor ?? tx.released_amount_minor ?? 0);
       const refundedMinor = Number(tx.refunded_minor ?? tx.refunded_amount_minor ?? 0);
       const heldMinor = Number(tx.escrow_held_minor ?? tx.available_minor ?? fundedMinor - releasedMinor - refundedMinor);
@@ -727,9 +731,11 @@ Deno.serve(async (req) => {
       }
       const fullyRefunded = fundedMinor > 0 && refundedMinor === fundedMinor;
       const fullySettled = fundedMinor > 0 && releasedMinor + refundedMinor === fundedMinor;
-      const fullyFundedAndHeld = status === "funded" && fundedMinor === expectedMinor && releasedMinor === 0 && refundedMinor === 0;
+      const fundingReview = status === "funded" && (!Number.isSafeInteger(fundingFeeDeductedMinor) || fundingFeeDeductedMinor !== 0 || fundedMinor + fundingFeeDeductedMinor !== expectedMinor);
+      const fullyFundedAndHeld = status === "funded" && !fundingReview && releasedMinor === 0 && refundedMinor === 0;
       const { error: updateError } = await db.from("payments").update({
         provider_last_status: status,
+        provider_metadata: { ...savedMetadata, funding_fee_deducted_minor: fundingFeeDeductedMinor },
         provider_funded_amount: fundedMinor / 100,
         provider_released_amount: releasedMinor / 100,
         provider_refunded_amount: refundedMinor / 100,
@@ -738,7 +744,7 @@ Deno.serve(async (req) => {
         provider_refunded_at: refundedMinor > 0 ? new Date().toISOString() : null,
         provider_settlement_status: fullySettled ? "settled" : "pending",
         refund_status: fullyRefunded ? "succeeded" : refundedMinor > 0 ? "processing" : "not_requested",
-        status: fullyRefunded ? "refunded" : fullySettled ? "settled" : fullyFundedAndHeld ? "funded" : "processing",
+        status: fullyRefunded ? "refunded" : fullySettled ? "settled" : fundingReview ? "funding_review" : fullyFundedAndHeld ? "funded" : "processing",
       }).eq("id", payment.id);
       if (updateError) throw new HttpError(500, "Could not save provider status.");
       await syncOrderProviderStatus(db, payment.order_id);
@@ -772,6 +778,11 @@ Deno.serve(async (req) => {
       const txStatus = String(tx.status ?? "").toLowerCase();
       const underReview = ["under_review", "compliance_hold", "administrative_hold", "on_hold", "held"].includes(txStatus) ||
         tx.compliance_hold === true || tx.administrative_hold === true || tx.hold_active === true;
+      const fundingFeeDeductedMinor = Number(tx.funding_fee_deducted_minor ?? (payment.provider_metadata as Record<string, unknown> | null)?.funding_fee_deducted_minor ?? 0);
+      const expectedMinor = Math.round(Number(payment.amount) * 100);
+      if (!Number.isSafeInteger(fundingFeeDeductedMinor) || fundingFeeDeductedMinor !== 0 || fundedMinor + fundingFeeDeductedMinor !== expectedMinor) {
+        throw new HttpError(409, "Provider-held funds do not match the agreed payee allocation after funding fees. No release or refund was sent.", "funding_review");
+      }
       if (underReview) throw new HttpError(409, "EscrowPay has placed this transaction under review. No funds operation was sent.", "compliance_hold");
       const releaseOperation = ["release", "system_release", "admin_release"].includes(action);
       const fundedMinor = Number(tx.funded_minor ?? 0);
