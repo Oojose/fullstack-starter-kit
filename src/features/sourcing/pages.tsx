@@ -292,7 +292,7 @@ export function SourcingDetailPage() {
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["sourcing", requestId], queryFn: () => sourcingRepository.get(requestId!, role ?? undefined), enabled: Boolean(requestId && role) });
   const refresh = () => { qc.invalidateQueries({ queryKey: ["sourcing"] }); qc.invalidateQueries({ queryKey: ["wallet"] }); };
   const respond = useMutation({ mutationFn: (d: "accept" | "reject") => sourcingRepository.respond(requestId!, d, reason), onSuccess: (_r, d) => { refresh(); setRejecting(false); pushToast("success", d === "accept" ? "You accepted this request." : "Request passed on."); }, onError: (e: Error) => pushToast("error", e.message) });
-  const schemasQ = useQuery({ queryKey: ["category-schemas"], queryFn: () => sourcerRepository.listCategorySchemas() });
+  const schemasQ = useQuery({ queryKey: ["category-schemas"], queryFn: () => sourcerRepository.listCategorySchemas(), enabled: role !== "agent" });
   const approve = useMutation({
     mutationFn: (quoteId: string) => sourcingRepository.approveQuote(requestId!, quoteId),
     onSuccess: (result) => {
