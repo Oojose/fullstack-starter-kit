@@ -119,14 +119,18 @@ export function EscrowPaySetupPanel({ role }: Props) {
               </select>
             </label>
           )}
-          <label className="block text-[12.5px]">Email (use the email associated with your provider identity)
-            <input type="email" value={email} onChange={(e) => { setEmail(e.target.value); setOnboardKey(crypto.randomUUID()); }} autoComplete="email" className="mt-1 min-h-10 w-full rounded-control border border-border px-3 text-[13px]" />
-          </label>
+          {type === "business_registration" ? (
+            <label className="block text-[12.5px]">Email on the CAC record
+              <input type="email" value={email} onChange={(e) => { setEmail(e.target.value); setOnboardKey(crypto.randomUUID()); }} autoComplete="email" className="mt-1 min-h-10 w-full rounded-control border border-border px-3 text-[13px]" />
+            </label>
+          ) : (
+            <p className="text-[12.5px] text-body">EscrowPay will use your verified TES account email for this personal identity check.</p>
+          )}
           <label className="flex items-start gap-2 text-[12px] text-body">
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5" />
             I consent to EscrowPay verifying these details for marketplace transactions.
           </label>
-          <Button disabled={!consent || !identifier.trim() || !email.includes("@") || (type !== "business_registration" && !dob)} loading={busy} onClick={onboard}>Verify with EscrowPay</Button>
+          <Button disabled={!consent || !identifier.trim() || (type === "business_registration" && !email.includes("@")) || (type !== "business_registration" && !dob)} loading={busy} onClick={onboard}>Verify with EscrowPay</Button>
         </div>
       )}
       {role !== "buyer" && participantVerified && !payoutVerified && (
