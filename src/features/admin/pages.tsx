@@ -65,7 +65,7 @@ function ResolveForm({ order, onDone }: { order: Order; onDone: () => void }) {
       {!confirming ? <div className="flex gap-2"><Button disabled={!note.trim()} onClick={() => setConfirming(true)}>Review resolution</Button><Button variant="ghost" onClick={onDone}>Close</Button></div> : (
         <div role="alert" className="space-y-2 rounded-control bg-warning-subtle p-3 text-[13px]">
           <p className="font-medium text-ink">This moves money and cannot be undone.</p>
-          <div className="flex gap-2"><Button variant="destructive" loading={resolve.isPending} onClick={() => resolve.mutate()}>{settlementPending ? "Retry provider settlement" : "Confirm and settle"}</Button><Button variant="ghost" onClick={() => setConfirming(false)}>Back</Button></div>
+          <div className="flex gap-2"><Button variant="destructive" loading={resolve.isPending} onClick={() => resolve.mutate()}>Confirm and settle</Button><Button variant="ghost" onClick={() => setConfirming(false)}>Back</Button></div>
         </div>
       )}
     </Card>
@@ -111,7 +111,7 @@ function SourcingResolveForm({ d, onDone }: { d: { id: string; productType: stri
         <div role="alert" className="space-y-2 rounded-control bg-warning-subtle p-3 text-[13px]"><p className="font-medium text-ink">{settlementPending ? "The decision is saved, but provider settlement is not complete." : "This moves money and cannot be undone."}</p>
           {settlementPending && <p>No funds are treated as released or refunded until EscrowPay confirms the final amounts. Retry this same decision after the sandbox release/refund checks are completed.</p>}
 
-          <div className="flex gap-2"><Button variant="destructive" loading={resolve.isPending} onClick={() => resolve.mutate()}>Confirm and settle</Button><Button variant="ghost" onClick={() => setConfirming(false)}>Back</Button></div></div>
+          <div className="flex gap-2"><Button variant="destructive" loading={resolve.isPending} onClick={() => resolve.mutate()}>{settlementPending ? "Retry provider settlement" : "Confirm and settle"}</Button><Button variant="ghost" onClick={() => setConfirming(false)}>Back</Button></div></div>
       )}
     </Card>
   );
