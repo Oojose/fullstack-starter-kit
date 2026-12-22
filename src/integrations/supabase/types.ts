@@ -8569,6 +8569,25 @@ export type Database = {
         Args: { p: Json; p_note: string }
         Returns: undefined
       }
+      admin_order_dispute_decision: {
+        Args: { p_order_id: string }
+        Returns: {
+          decided_at: string | null
+          resolution_note: string | null
+          resolution_status: string
+          seller_percent: number | null
+        }[]
+      }
+      admin_sourcing_dispute_facts: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          delivery_agent_amount_minor: number
+          delivery_completed: boolean
+          platform_amount_minor: number
+          request_id: string
+          sourcer_amount_minor: number
+        }[]
+      }
       admin_publish_commission: {
         Args: { p_note: string; p_pct: number }
         Returns: string
