@@ -166,8 +166,9 @@ async function createOrReuseSourcingCheckout(db: Db, ep: Api, args: {
       method: "POST",
       idempotencyKey: await stableUuid("tes:sourcing:" + args.requestId + ":" + args.quoteId + ":" + args.payeeRole),
       body: {
-        amount_minor: args.amountMinor, currency: args.currency, funding_mode: "escrow",
-        payer: { party_id: args.payerPartyId }, beneficiary: { party_id: args.payeePartyId },
+        type: "standard", amount_minor: args.amountMinor, currency: args.currency, funding_mode: "exact",
+        payer: { party_type: "party", party_id: args.payerPartyId },
+        beneficiary: { party_type: "party", party_id: args.payeePartyId },
         payout_account_id: args.payoutAccountId, payout_preference: "manual",
         release_policy: "manual_only", refund_policy: "manual_only", marketplace_commission_bps: 0,
         external_reference: externalReference,
