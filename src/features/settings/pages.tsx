@@ -259,6 +259,7 @@ export function SettingsPage({ role }: { role: Role }) {
       <div className="min-w-0 space-y-4">
       {section === "payments" && role === "agent" && <ClaimAccountCard />}
       {section === "payments" && (
+        <>
         <Card className="space-y-4">
           <h2>Payments</h2>
           <div className="rounded-control border border-border p-3">
@@ -278,6 +279,7 @@ export function SettingsPage({ role }: { role: Role }) {
           )}
         </Card>
         <EscrowPaySetupPanel role={role} />
+        </>
       )}
 
       {section === "capabilities" && <CapabilitiesSection />}
