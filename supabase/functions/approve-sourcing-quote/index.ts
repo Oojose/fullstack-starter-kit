@@ -1,10 +1,11 @@
-import { jsonResponse, errorResponse, HttpError } from "../_shared/client.ts";
+import { getCallerId, errorResponse, HttpError } from "../_shared/client.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
 
 /** Compatibility entry point: quote approval now creates separate EscrowPay payee checkouts. */
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   try {
+    const callerId = await getCallerId(req);
     const authorization = req.headers.get("Authorization");
     const url = Deno.env.get("SUPABASE_URL");
     const anon = Deno.env.get("SUPABASE_ANON_KEY");
