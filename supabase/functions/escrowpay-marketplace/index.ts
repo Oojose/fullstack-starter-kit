@@ -225,7 +225,7 @@ async function syncOrderProviderStatus(db: EscrowPayDb, orderId: string) {
   const [{ data: rows, error: rowsError }, { data: order, error: orderError }] = await Promise.all([
     db.from("payments").select("payer_id,payee_id,amount,status,provider_last_status,provider_settlement_status,refund_status,provider_funded_amount,provider_released_amount,provider_refunded_amount,provider_metadata")
       .eq("order_id", orderId).eq("provider_name", "escrowpay").eq("payment_model", "escrowpay_marketplace"),
-    db.from("orders").select("id,status,marketplace_resolution_status,buyer_id,seller_id,total,platform_commission_pct,deal_agent_id")
+    db.from("orders").select("id,status,marketplace_resolution_status,marketplace_resolution_seller_percent,buyer_id,seller_id,total,platform_commission_pct,deal_agent_id")
       .eq("id", orderId).maybeSingle(),
   ]);
   if (rowsError || orderError || !order || !rows?.length) return "pending";
@@ -276,25 +276,29 @@ async function syncOrderProviderStatus(db: EscrowPayDb, orderId: string) {
     providerReleasedAmount: row.provider_released_amount == null ? 0 : Number(row.provider_released_amount),
     providerRefundedAmount: row.provider_refunded_amount == null ? 0 : Number(row.provider_refunded_amount),
   })));
-  if (state === "pending" && order.status === "FUNDED") {
-    const { error: riskStatusError } = await db.from("orders").update({ risk_state: "at_risk" }).eq("id", orderId).eq("status", "FUNDED");
-    if (riskStatusError) throw new HttpError(500, "Provider funding changed, but the order risk status could not be updated.");
-  }
-  if (state === "funded" && ["SUBMITTED", "APPROVED"].includes(order.status)) {
-    const { error: fundingStatusError } = await db.from("orders").update({ status: "FUNDED" }).eq("id", orderId).in("status", ["SUBMITTED", "APPROVED"]);
-    if (fundingStatusError) throw new HttpError(500, "All payees are funded, but the order status could not be updated.");
-  } else if (state === "settled") {
-    const { error: settledStatusError } = await db.from("orders").update({
-      status: "SETTLED", settled_at: new Date().toISOString(),
-      settlement_reason: order.marketplace_resolution_status === "closed_no_refund" ? "dispute_resolved" : "provider_reconciled_release",
-    }).eq("id", orderId).neq("status", "REFUNDED");
-    if (settledStatusError) throw new HttpError(500, "Provider settlement completed, but the order status could not be updated.");
-  } else if (state === "refunded" || (state === "mixed_terminal" && order.marketplace_resolution_status === "approved_for_provider_refund")) {
-    const { error: refundedStatusError } = await db.from("orders").update({ status: "REFUNDED", marketplace_resolution_status: "provider_refunded" }).eq("id", orderId);
-    if (refundedStatusError) throw new HttpError(500, "Provider refund completed, but the order status could not be updated.");
-  } else if (state === "mixed_terminal" && order.marketplace_resolution_status === "closed_no_refund") {
-    const { error: disputeStatusError } = await db.from("orders").update({ status: "SETTLED", settled_at: new Date().toISOString(), settlement_reason: "dispute_resolved" }).eq("id", orderId);
-    if (disputeStatusError) throw new HttpError(500, "The dispute settlement completed, but the order status could not be updated.");
+  const disputeDecisionPending = order.status === "DISPUTED" && order.marketplace_resolution_seller_percent != null;
+  if (!disputeDecisionPending) {
+    if (state === "pending" && order.status === "FUNDED") {
+      const { error: riskStatusError } = await db.from("orders").update({ risk_state: "at_risk" }).eq("id", orderId).eq("status", "FUNDED");
+      if (riskStatusError) throw new HttpError(500, "Provider funding changed, but the order risk status could not be updated.");
+    }
+    if (state === "funded" && ["SUBMITTED", "APPROVED"].includes(order.status)) {
+      const { error: fundingStatusError } = await db.from("orders").update({ status: "FUNDED" }).eq("id", orderId).in("status", ["SUBMITTED", "APPROVED"]);
+      if (fundingStatusError) throw new HttpError(500, "All payees are funded, but the order status could not be updated.");
+    } else if (state === "settled") {
+      const { error: settledStatusError } = await db.from("orders").update({
+        status: "SETTLED", settled_at: new Date().toISOString(),
+        settlement_reason: order.marketplace_resolution_status === "closed_no_refund" ? "dispute_resolved" : "provider_reconciled_release",
+      }).eq("id", orderId).neq("status", "REFUNDED");
+      if (settledStatusError) throw new HttpError(500, "Provider settlement completed, but the order status could not be updated.");
+    } else if (state === "refunded" || (state === "mixed_terminal" && order.marketplace_resolution_status === "approved_for_provider_refund")) {
+      const { error: refundedStatusError } = await db.from("orders").update({ status: "REFUNDED", marketplace_resolution_status: "provider_refunded" }).eq("id", orderId);
+      if (refundedStatusError) throw new HttpError(500, "Provider refund completed, but the order status could not be updated.");
+    } else if (state === "mixed_terminal" && order.marketplace_resolution_status === "closed_no_refund") {
+      const { error: disputeStatusError } = await db.from("orders").update({ status: "SETTLED", settled_at: new Date().toISOString(), settlement_reason: "dispute_resolved" }).eq("id", orderId);
+      if (disputeStatusError) throw new HttpError(500, "The dispute settlement completed, but the order status could not be updated.");
+    }
+  
   }
   return state;
 }
