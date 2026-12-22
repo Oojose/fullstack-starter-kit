@@ -93,7 +93,7 @@ describe("EscrowPay multi-payee order allocation", () => {
       { status: "refunded", providerLastStatus: "funded", amount: 100, providerFundedAmount: 100, providerRefundedAmount: 100 },
     ])).toBe("refunded");
     expect(aggregateProviderOrderState([
-      { status: "settled", providerLastStatus: "funded", amount: 100, providerFundedAmount: 100, providerReleasedAmount: 100 },
+      { status: "settled", providerLastStatus: "funded", providerSettlementStatus: "settled", amount: 100, providerFundedAmount: 100, providerReleasedAmount: 100 },
     ])).toBe("settled");
     expect(aggregateProviderOrderState([
       { status: "settled", providerLastStatus: "funded", providerSettlementStatus: "settled", amount: 100, providerFundedAmount: 100, providerReleasedAmount: 100 },
