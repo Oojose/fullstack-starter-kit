@@ -528,7 +528,7 @@ async function syncSourcingSettlement(db: Db, requestId: string) {
     } else if (settlementType === "dispute") {
       if (request.status === "DISPUTED") await transitionSourcing(db, request, "RESOLVED", null, String(metadata.find((m) => m.resolution_note)?.resolution_note ?? "Admin resolution recorded."));
       const totalReleased = sourcerMinor + deliveryAgentMinor;
-      if (request.status === "RESOLVED") await transitionSourcing(db, request, totalReleased > 0 ? "SETTLED" : "REFUNDED", null);
+      if (request.status === "RESOLVED") await transitionSourcing(db, request, totalReleased > 0 ? "SETTLED" : "REFUNDED", null, totalReleased > 0 ? undefined : "EscrowPay confirmed the client refund after dispute resolution.");
       if (request.status === "SETTLED" || request.status === "REFUNDED") await transitionSourcing(db, request, "CLOSED", null);
       await issueSourcingRefundReceipts(db, request, totalFunded, sourcerMinor, clientMinor, deliveryAgentMinor, request.transporter_id);
     }
