@@ -351,9 +351,14 @@ async function applyTargets(db: Db, ep: Api, payments: Record<string, unknown>[]
     const metadata = record(payment.provider_metadata);
     const targetRelease = Number(metadata.settlement_release_minor ?? 0);
     const targetRefund = Number(metadata.settlement_refund_minor ?? 0);
+    if (!Number.isSafeInteger(targetRelease) || !Number.isSafeInteger(targetRefund)
+        || targetRelease < 0 || targetRefund < 0 || targetRelease + targetRefund !== Number(payment.amount_minor)) {
+      throw new HttpError(409, "Saved sourcing settlement targets do not conserve the payee amount.");
+    }
     if (!payment.provider_transaction_id) throw new HttpError(409, "A sourcing payee has no provider transaction to settle.");
     const beneficiaryPartyId = await resolvePayeeParty(db, payment);
     let tx = unwrapData(await ep.transaction(String(payment.provider_transaction_id)));
+    await updatePaymentFromTransaction(db, payment, tx);
     const txMetadata = record(tx.metadata);
     const savedMetadata = record(payment.provider_metadata);
     if (String(txMetadata.tes_sourcing_request_id ?? "") !== String(payment.request_id)
