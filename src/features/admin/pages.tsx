@@ -159,7 +159,7 @@ function SourcingResolveForm({ d, onDone }: { d: { id: string; productType: stri
         <div className="flex justify-between"><span className="text-body">Client refunded</span><span className="font-medium">{money(clientMinor / 100, d.currency)}</span></div>
         <p className="text-xs text-muted-foreground">Platform fee of {money(d.platformAmountMinor / 100, d.currency)} is included in the client refund.</p>
         {!allocationValid && <p role="alert" className="text-sm text-destructive">Provider payee totals do not match the recorded escrow. Resolution is disabled until the amounts are reconciled.</p>}
-        {decisionRecorded && <p className="text-xs text-muted-foreground">Saved decision: {money((d.sourcerSettlementMinor ?? sourcerMinor) / 100, d.currency)} to the Sourcer and {money((d.deliverySettlementMinor ?? deliveryMinor) / 100, d.currency)} to the transporter.</p>}
+        {decisionRecorded && !decisionConflict && <p className="text-xs text-muted-foreground">Saved decision: {money((d.sourcerSettlementMinor ?? sourcerMinor) / 100, d.currency)} to the Sourcer and {money((d.deliverySettlementMinor ?? deliveryMinor) / 100, d.currency)} to the transporter.</p>}
       </div>
       <div><label htmlFor="src-note" className="mb-1 block text-[13px] font-medium">Resolution note (sent to both parties and kept in the audit log)</label><input id="src-note" value={noteValue} onChange={(e) => setDraftNote(e.target.value)} disabled={savedDecision || decisionConflict} className="min-h-10 w-full rounded-control border border-border px-3 text-[13.5px] disabled:opacity-70" /></div>
       {decisionConflict ? (
