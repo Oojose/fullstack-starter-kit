@@ -715,14 +715,14 @@ async function preflightSourcingCheckout(
     const platformPayoutId = Deno.env.get("ESCROWPAY_PLATFORM_PAYOUT_ACCOUNT_ID") ?? "";
     if (!platformPartyId || !platformPayoutId) throw new HttpError(503, "The platform payee is not configured for EscrowPay.");
     const [{ data: platformParticipant, error: participantError }, { data: platformPayout, error: payoutError }] = await Promise.all([
-      db.from("marketplace_provider_participants").select("party_id,verification_status")
+      db.from("marketplace_provider_participants").select("user_id,party_id,verification_status")
         .eq("party_id", platformPartyId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle(),
-      db.from("marketplace_provider_payout_accounts").select("provider_party_id,payout_eligible,verification_status,account_name_match")
+      db.from("marketplace_provider_payout_accounts").select("user_id,provider_party_id,payout_eligible,verification_status,account_name_match")
         .eq("payout_account_id", platformPayoutId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle(),
     ]);
     if (participantError || payoutError) throw new HttpError(500, "Could not verify the platform EscrowPay payout destination.");
-    if (!platformParticipant || platformParticipant.verification_status !== "verified" || !platformPayout
-        || platformPayout.provider_party_id !== platformPartyId || platformPayout.verification_status !== "verified"
+    if (!platformParticipant || !platformParticipant.user_id || platformParticipant.verification_status !== "verified" || !platformPayout
+        || platformPayout.user_id !== platformParticipant.user_id || platformPayout.provider_party_id !== platformPartyId || platformPayout.verification_status !== "verified"
         || !platformPayout.payout_eligible || platformPayout.account_name_match !== true) {
       throw new HttpError(409, "The platform payee does not have a verified EscrowPay payout destination.");
     }
