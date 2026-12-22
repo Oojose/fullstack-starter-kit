@@ -480,7 +480,7 @@ async function applyTargets(db: Db, ep: Api, payments: Record<string, unknown>[]
         || currentReleased > target.release || currentRefunded > target.refund) {
       throw new HttpError(409, "EscrowPay has already settled more than the recorded sourcing decision. Manual reconciliation is required.");
     }
-    let releaseDelta = target.release - currentReleased;
+    const releaseDelta = target.release - currentReleased;
     let refundDelta = target.refund - currentRefunded;
     if (releaseDelta + refundDelta > heldMinor(tx)) {
       throw new HttpError(409, "EscrowPay-held funds are insufficient for the approved sourcing settlement. Manual reconciliation is required.");
