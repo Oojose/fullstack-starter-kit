@@ -7,9 +7,8 @@ const fn = (name: string) => readFileSync(`supabase/functions/${name}/index.ts`,
 const sites: [string, string][] = [
   ["execute-dispute-task", "issueDisputeReceipts("],
   ["execute-dispute-task", "issueSourcingRefundReceipts("],
-  ["resolve-sourcing-dispute", "issueSourcingRefundReceipts("],
-  ["confirm-sourcing-receipt", "issueSourcingReceipts("],
-  ["sourcing-progress", "issueSourcingRefundReceipts("],
+  ["escrowpay-sourcing", "issueSourcingRefundReceipts("],
+  ["escrowpay-sourcing", "issueSourcingReceipts("],
 ];
 
 describe("settlement receipts are wired", () => {
