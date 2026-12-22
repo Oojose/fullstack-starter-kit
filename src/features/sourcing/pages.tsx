@@ -337,15 +337,38 @@ export function SourcingDetailPage() {
   return (
     <div className="mx-auto w-full max-w-3xl space-y-5">
       <Link to={`/${routeBase(role)}/sourcing`} className="inline-flex min-h-9 items-center rounded-control px-2 text-[13px] font-medium text-primary hover:bg-primary-subtle">← {role === "sourcer" ? "Requests" : "Sourcing"}</Link>
-      <ScreenHeader eyebrow="SOURCING REQUEST" title={r.productType} description={`${r.quantity}${r.unit ? ` ${r.unit}` : ""} · ${r.marketName ?? "Any market"} · Shared quote, purchase and delivery record`}>
+      <ScreenHeader eyebrow="SOURCING REQUEST" title={r.productType} description={isAssignedTransporter ? `${r.quantity}${r.unit ? ` ${r.unit}` : ""} · ${r.marketName ?? "Market"} · Delivery assignment` : `${r.quantity}${r.unit ? ` ${r.unit}` : ""} · ${r.marketName ?? "Any market"} · Shared quote, purchase and delivery record`}>
         <StatusBadge tone={toneFor(r.status)}>{SOURCING_LABEL[r.status]}</StatusBadge>
       </ScreenHeader>
 
-      {schemasQ.isLoading && <p role="status" className="text-[12.5px] text-body">Checking the current category requirements…</p>}
-      {schemasQ.isError && <ErrorState message="Category-specific field labels could not load. The saved request details remain available; quote actions are paused until the schema can be checked." onRetry={() => void schemasQ.refetch()} />}
-      {!schemasQ.isLoading && !schemasQ.isError && !schemasQ.data?.length && <ErrorState message="No active category definitions are available. Quote actions are paused." onRetry={() => void schemasQ.refetch()} />}
-      <Card className="space-y-2 text-[13.5px]">
-        <div className="flex justify-between"><span className="text-body">Quantity</span><span>{r.quantity}{r.unit ? ` ${r.unit}` : ""}</span></div>
+      {!isAssignedTransporter && schemasQ.isLoading && <p role="status" className="text-[12.5px] text-body">Checking the current category requirements…</p>}
+      {!isAssignedTransporter && schemasQ.isError && <ErrorState message="Category-specific field labels could not load. The saved request details remain available; quote actions are paused until the schema can be checked." onRetry={() => void schemasQ.refetch()} />}
+      {!isAssignedTransporter && !schemasQ.isLoading && !schemasQ.isError && !schemasQ.data?.length && <ErrorState message="No active category definitions are available. Quote actions are paused." onRetry={() => void schemasQ.refetch()} />}
+      {!isAssignedTransporter && (
+        <Card className="space-y-2 text-[13.5px]">
+          <div className="flex justify-between"><span className="text-body">Quantity</span><span>{r.quantity}{r.unit ? ` ${r.unit}` : ""}</span></div>
+          <div className="flex justify-between"><span className="text-body">Market</span><span>{r.marketName ?? "Any"}{r.marketAutoResolved ? " (nearest to your location)" : ""}</span></div>
+          <div className="flex justify-between"><span className="text-body">{isClient ? "Your budget ceiling" : "Client's budget ceiling"}</span><span>{money(major(r.budgetMinor), r.currency)}</span></div>
+          <div className="flex justify-between"><span className="text-body">{isClient ? "Sourcer" : "Client"}</span><span>{(isClient ? r.sourcerName : r.clientName) ?? "Being matched"}</span></div>
+          <div className="flex justify-between"><span className="text-body">Price negotiated by</span><span>{r.bargainingMode === "sourcer" ? "The Sourcer" : r.bargainingMode === "client" ? "The client" : "Either"}</span></div>
+          {Object.entries(r.attributes).filter(([, v]) => v !== "" && v !== false).map(([k, v]) => <div key={k} className="flex justify-between"><span className="text-body">{schema.fields.find((f) => f.key === k)?.label ?? k}</span><span>{String(v)}</span></div>)}
+          {r.instructions && <p className="border-t border-border pt-2 text-body">{r.instructions}</p>}
+        </Card>
+      )}
+      {isAssignedTransporter && (
+        <Card className="space-y-3">
+          <h2>Delivery assignment</h2>
+          <div className="flex justify-between gap-3 text-[13.5px]"><span className="text-body">Item</span><span className="text-right font-medium">{r.productType}</span></div>
+          <div className="flex justify-between gap-3 text-[13.5px]"><span className="text-body">Quantity</span><span>{r.quantity}{r.unit ? ` ${r.unit}` : ""}</span></div>
+          <div className="flex justify-between gap-3 text-[13.5px]"><span className="text-body">Market</span><span className="text-right">{r.marketName ?? "Market"}</span></div>
+          {r.locationText && <div className="flex justify-between gap-3 text-[13.5px]"><span className="text-body">Delivery area</span><span className="text-right">{r.locationText}</span></div>}
+          {r.deliveryDestination && Object.entries(r.deliveryDestination).filter(([, v]) => typeof v === "string" || typeof v === "number").map(([key, value]) => (
+            <div key={key} className="flex justify-between gap-3 text-[13.5px]"><span className="text-body capitalize">{key.replace(/_/g, " ")}</span><span className="max-w-[65%] text-right">{String(value)}</span></div>
+          ))}
+          <div className="flex justify-between gap-3 border-t border-border pt-2 text-[13.5px]"><span className="text-body">Agreed delivery fee</span><span className="font-semibold">{money(major(r.quotedDeliveryFeeMinor), r.currency)}</span></div>
+          <p className="text-[12px] text-body">Client budget, Sourcer pricing, negotiation notes and procurement records are private to the client and Sourcer.</p>
+        </Card>
+      )}
         <div className="flex justify-between"><span className="text-body">Market</span><span>{r.marketName ?? "Any"}{r.marketAutoResolved ? " (nearest to your location)" : ""}</span></div>
         <div className="flex justify-between"><span className="text-body">{isClient ? "Your budget ceiling" : "Client's budget ceiling"}</span><span>{money(major(r.budgetMinor), r.currency)}</span></div>
         <div className="flex justify-between"><span className="text-body">{isClient ? "Sourcer" : "Client"}</span><span>{(isClient ? r.sourcerName : r.clientName) ?? "Being matched"}</span></div>
@@ -384,11 +407,11 @@ export function SourcingDetailPage() {
           <Button variant="secondary" loading={reconcilePayments.isPending} disabled={payments.length === 0} onClick={() => reconcilePayments.mutate()}>Refresh payment status</Button>
         </Card>
       )}
-      {(isClient || isMySourcing) && r.quotedGoodsMinor > 0 && <MoneyBreakdown breakdown={sourcingBreakdown({ ...r, hasDeliveryAgent: Boolean(r.transporterId) })} stage={sourcingStage(r.status)} currency={r.currency} />}
-      {(isClient || isMySourcing) && <SourcingTransporterPanel requestId={r.id} status={r.status} />}
-      {isClient && r.reservedMinor > 0 && <p className="rounded-control bg-canvas px-3 py-2 text-[13px] text-body">{money(major(r.reservedMinor), r.currency)} is provider-funded and mirrored in the internal sourcing reservation and settlement ledger. It remains held for this request and is not available to spend or withdraw.</p>}
+      {!isAssignedTransporter && (isClient || isMySourcing) && r.quotedGoodsMinor > 0 && <MoneyBreakdown breakdown={sourcingBreakdown({ ...r, hasDeliveryAgent: Boolean(r.transporterId) })} stage={sourcingStage(r.status)} currency={r.currency} />}
+      {!isAssignedTransporter && (isClient || isMySourcing) && <SourcingTransporterPanel requestId={r.id} status={r.status} />}
+      {!isAssignedTransporter && isClient && r.reservedMinor > 0 && <p className="rounded-control bg-canvas px-3 py-2 text-[13px] text-body">{money(major(r.reservedMinor), r.currency)} is provider-funded and mirrored in the internal sourcing reservation and settlement ledger. It remains held for this request and is not available to spend or withdraw.</p>}
 
-      {myOffer?.status === "offered" && r.status === "SOURCER_OFFERED" && (
+      {!isAssignedTransporter && myOffer?.status === "offered" && r.status === "SOURCER_OFFERED" && (
         <Card className="space-y-3">
           <h2>Will you take this request?</h2>
           {myOffer.expiresAt && <p className="text-[12.5px] text-warning">Reply by {new Date(myOffer.expiresAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} — then it passes to the next Sourcer.</p>}
@@ -399,9 +422,9 @@ export function SourcingDetailPage() {
         </Card>
       )}
 
-      <VerificationSection requestId={r.id} status={r.status} verifications={verifications} isClient={isClient} isSourcer={isMySourcing} />
+      {!isAssignedTransporter && <VerificationSection requestId={r.id} status={r.status} verifications={verifications} isClient={isClient} isSourcer={isMySourcing} />}
 
-      {quotes.length > 0 && (
+      {!isAssignedTransporter && quotes.length > 0 && (
         <section aria-label="Quotes" className="space-y-2"><h2>Quotes</h2>
           {quotes.map((q, i) => (
             <Card key={q.id} className={i === quotes.length - 1 ? "border-primary/40" : "opacity-70"}>
@@ -419,13 +442,13 @@ export function SourcingDetailPage() {
         </section>
       )}
 
-      {sourcerMayQuote && schemaReady && <QuoteForm requestId={r.id} label={latest ? "Send a revised quote" : "Send your quote"} />}
-      {(clientMayCounter || clientMayProposeFirst) && schemaReady && <QuoteForm requestId={r.id} label={quotes.length ? "Counter with your own price" : "Propose a price"} />}
-      {isMySourcing && <SourcerSteps r={r} />}
+      {!isAssignedTransporter && sourcerMayQuote && schemaReady && <QuoteForm requestId={r.id} label={latest ? "Send a revised quote" : "Send your quote"} />}
+      {!isAssignedTransporter && (clientMayCounter || clientMayProposeFirst) && schemaReady && <QuoteForm requestId={r.id} label={quotes.length ? "Counter with your own price" : "Propose a price"} />}
+      {!isAssignedTransporter && isMySourcing && <SourcerSteps r={r} />}
       {isClient && r.status === "DELIVERED_PENDING_RECEIPT" && <ReceiptPanel requestId={r.id} savingMinor={r.savingMinor} currency={r.currency} />}
       {isMySourcing && r.status === "DELIVERED_PENDING_RECEIPT" && <p role="status" className="rounded-control bg-canvas px-3 py-2 text-[13px] text-body">Delivered — waiting for the client to confirm they received it. You're paid when they do.</p>}
       {isClient && r.status === "FUNDED" && <p role="status" className="rounded-control bg-success-subtle px-3 py-2 text-[13px] text-body">Funded — your payment is in escrow and your Sourcer can start buying.</p>}
-      {r.actualGoodsMinor != null && (
+      {!isAssignedTransporter && r.actualGoodsMinor != null && (
         <Card className="space-y-1 text-[13.5px]"><h2>Purchase</h2>
           {r.purchase && <p><span className="text-body">Bought from </span>{r.purchase.sellerName} <span className="text-body">· paid by {r.purchase.paymentMethod.replace("_", " ")}{r.purchase.receiptNumber ? ` · receipt ${r.purchase.receiptNumber}` : ""}</span></p>}
           <p><span className="text-body">Cost of the goods </span>{money(major(r.actualGoodsMinor), r.currency)} <span className="text-body">(approved up to {money(major(r.quotedGoodsMinor), r.currency)})</span></p>
@@ -441,7 +464,7 @@ export function SourcingDetailPage() {
 
       {(isClient || isMySourcing) && <MessagesPanel requestId={r.id} status={r.status} userId={userId} />}
 
-      <RequestTimeline requestId={r.id} events={events} verifications={verifications} canSeeMessages={isClient || isMySourcing} />
+      {!isAssignedTransporter && <RequestTimeline requestId={r.id} events={events} verifications={verifications} canSeeMessages={isClient || isMySourcing} />}
     </div>
   );
 }
