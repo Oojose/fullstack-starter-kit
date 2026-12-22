@@ -48,10 +48,10 @@ async function createOrReuseCheckout(args: {
 }) {
   const metadata = { payee_role: args.payeeRole, payer_role: args.payerRole };
   const { data: existingPayment, error: lookupError } = await args.db.from("payments").select("*")
-  let payment = existingPayment;
     .eq("order_id", args.orderId).eq("payer_id", args.payerId)
     .eq("provider_name", "escrowpay").eq("provider_environment", "test")
     .eq("payment_model", "escrowpay_marketplace").contains("provider_metadata", metadata).maybeSingle();
+  let payment = existingPayment;
   if (lookupError) throw new HttpError(500, "Could not check the existing payee payment.");
 
   if (payment) {
