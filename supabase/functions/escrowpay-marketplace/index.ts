@@ -642,7 +642,7 @@ Deno.serve(async (req) => {
         throw new HttpError(409, error instanceof Error ? error.message : "Delivery-fee allocation is invalid.");
       }
       const { data: existingFeeRows, error: existingFeeError } = await db.from("payments")
-        .select("payer_id,amount,status,provider_last_status,provider_metadata")
+        .select("payer_id,amount,status,provider_last_status,provider_funded_amount,provider_released_amount,provider_refunded_amount,provider_metadata")
         .eq("order_id", orderId).eq("provider_name", "escrowpay").eq("payment_model", "escrowpay_marketplace");
       if (existingFeeError) throw new HttpError(500, "Could not verify existing delivery-fee transactions.");
       const deliveryRows = (existingFeeRows ?? []).filter((row) =>
