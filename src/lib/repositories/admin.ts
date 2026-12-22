@@ -80,7 +80,7 @@ export const adminRepository = {
     return { settled: Boolean(data?.settled), pending: Boolean(data?.pending), blocked: Boolean(data?.blocked), auditLogIncomplete: Boolean(data?.auditLogIncomplete), providerState: typeof data?.providerState === "string" ? data.providerState : undefined };
   },
 
-  async listSourcingDisputes(): Promise<{ id: string; productType: string; clientName: string; sourcerName: string | null; escrowMinor: number; currency: string; sourcerAmountMinor: number; deliveryAgentAmountMinor: number; platformAmountMinor: number; deliveryCompleted: boolean }[]> {
+  async listSourcingDisputes(): Promise<{ id: string; productType: string; clientName: string; sourcerName: string | null; escrowMinor: number; currency: string; sourcerAmountMinor: number; deliveryAgentAmountMinor: number; platformAmountMinor: number; deliveryCompleted: boolean; sourcerPercent: number | null; resolutionNote: string | null; sourcerSettlementMinor: number | null; deliverySettlementMinor: number | null; decisionConflict: boolean }[]> {
     const db = client();
     const [requests, factsResult] = await Promise.all([
       db.from("sourcing_requests").select("id, product_type, currency, escrow_minor, client_id, sourcer_id").eq("status", "DISPUTED").order("updated_at", { ascending: true }),
@@ -99,6 +99,11 @@ export const adminRepository = {
         deliveryAgentAmountMinor: Number(facts?.delivery_agent_amount_minor ?? 0),
         platformAmountMinor: Number(facts?.platform_amount_minor ?? 0),
         deliveryCompleted: Boolean(facts?.delivery_completed),
+        sourcerPercent: facts?.sourcer_percent == null ? null : Number(facts.sourcer_percent),
+        resolutionNote: facts?.resolution_note ?? null,
+        sourcerSettlementMinor: facts?.sourcer_settlement_minor == null ? null : Number(facts.sourcer_settlement_minor),
+        deliverySettlementMinor: facts?.delivery_settlement_minor == null ? null : Number(facts.delivery_settlement_minor),
+        decisionConflict: Boolean(facts?.decision_conflict),
       };
     });
   },
