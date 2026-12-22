@@ -641,6 +641,29 @@ async function reconcileRequest(db: Db, ep: Api, requestId: string) {
   return { ...funding, settlement, blocked: applied.blocked };
 }
 
+async function openDispute(db: Db, userId: string, requestId: string, reason: string) {
+  if (typeof reason !== "string" || !reason.trim()) throw new HttpError(400, "Tell us what went wrong before opening a dispute.");
+  const { data: request, error } = await db.from("sourcing_requests").select("*").eq("id", requestId).maybeSingle();
+  if (error) throw new HttpError(500, "Could not load the sourcing request.");
+  if (!request || request.client_id !== userId) throw new HttpError(403, "Only the client can open a sourcing dispute.");
+  if (!["DELIVERED_PENDING_RECEIPT", "INSPECTION_PERIOD_ACTIVE", "SETTLEMENT_READY"].includes(request.status)) {
+    throw new HttpError(409, "This sourcing request is not at a stage where a receipt dispute can be opened.");
+  }
+  const { data: payments, error: paymentsError } = await db.from("sourcing_provider_payments").select("id,provider_funded_minor,amount_minor,provider_released_minor,provider_refunded_minor").eq("request_id", requestId);
+  if (paymentsError) throw new HttpError(500, "Could not verify the held sourcing payments.");
+  if (!payments?.length || payments.some((p) => Number(p.provider_funded_minor ?? 0) !== Number(p.amount_minor)
+      || Number(p.provider_released_minor ?? 0) !== 0 || Number(p.provider_refunded_minor ?? 0) !== 0)) {
+    throw new HttpError(409, "A dispute can only be opened while every sourcing payee amount remains fully held by EscrowPay.");
+  }
+  await transitionSourcing(db, request, "DISPUTED", userId, reason.trim().slice(0, 2000));
+  const { error: notifyError } = await db.from("notifications").insert({
+    user_id: request.sourcer_id, event_type: "dispute_opened", title: "Sourcing dispute opened",
+    body: request.product_type + ": the client reported a problem. EscrowPay funds remain held pending review.",
+  });
+  if (notifyError) throw new HttpError(500, "The dispute was recorded, but its notification could not be sent.");
+  return { ok: true, status: "DISPUTED" };
+}
+
 async function confirmReceipt(db: Db, ep: Api, userId: string, requestId: string) {
   const { data: request } = await db.from("sourcing_requests").select("*").eq("id", requestId).maybeSingle();
   if (!request || request.client_id !== userId) throw new HttpError(403, "Only the client can confirm receipt.");
