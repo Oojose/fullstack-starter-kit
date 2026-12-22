@@ -254,6 +254,10 @@ async function syncOrderProviderStatus(db: EscrowPayDb, orderId: string) {
     providerReleasedAmount: row.provider_released_amount == null ? 0 : Number(row.provider_released_amount),
     providerRefundedAmount: row.provider_refunded_amount == null ? 0 : Number(row.provider_refunded_amount),
   })));
+  if (state === "pending" && order.status === "FUNDED") {
+    const { error: riskStatusError } = await db.from("orders").update({ risk_state: "at_risk" }).eq("id", orderId).eq("status", "FUNDED");
+    if (riskStatusError) throw new HttpError(500, "Provider funding changed, but the order risk status could not be updated.");
+  }
   if (state === "funded" && ["SUBMITTED", "APPROVED"].includes(order.status)) {
     const { error: fundingStatusError } = await db.from("orders").update({ status: "FUNDED" }).eq("id", orderId).in("status", ["SUBMITTED", "APPROVED"]);
     if (fundingStatusError) throw new HttpError(500, "All payees are funded, but the order status could not be updated.");
