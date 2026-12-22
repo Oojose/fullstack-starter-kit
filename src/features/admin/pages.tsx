@@ -48,9 +48,11 @@ function ResolveForm({ order, onDone }: { order: Order; onDone: () => void }) {
         onDone();
       } else {
         setConfirming(false);
-        pushToast("warning", result.blocked
-          ? "The decision is saved. Provider settlement is waiting for sandbox verification; no final payout or refund is confirmed."
-          : "The decision is saved. Provider settlement is still processing; no final payout or refund is confirmed.");
+        pushToast("warning", result.auditLogIncomplete
+          ? "The provider state was checked, but the progress audit could not be saved. The order remains open; retry the same recorded decision."
+          : result.blocked
+            ? "The decision is saved. Provider settlement is waiting for sandbox verification; no final payout or refund is confirmed."
+            : "The decision is saved. Provider settlement is still processing; no final payout or refund is confirmed.");
       }
     },
     onError: (e) => pushToast("error", errMsg(e)),
