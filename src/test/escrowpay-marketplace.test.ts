@@ -103,6 +103,9 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(selection).not.toContain('.eq("payment_model", "escrowpay_marketplace").maybeSingle()');
     expect(selection).toContain("A separate EscrowPay transporter-fee transaction already exists");
     expect(selection).toContain("providerDeliveryPaymentError");
+    const buyerAgreement = read("supabase/functions/agree-delivery-agent/index.ts");
+    expect(buyerAgreement).toContain('.contains("provider_metadata", { payee_role: "delivery_agent" })');
+    expect(buyerAgreement).toContain("providerDeliveryPaymentError");
   });
 
   it("does not create a legacy payment row before the EscrowPay checkout is created", () => {
