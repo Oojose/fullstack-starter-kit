@@ -352,21 +352,21 @@ async function resolvePayeeParty(db: Db, payment: Record<string, unknown>) {
   const saved = String(payment.provider_party_id ?? "");
   const payoutId = String(payment.provider_payout_account_id ?? "");
   if (!saved || !payoutId) throw new HttpError(409, "Sourcing payee party or payout identity is missing. Manual provider reconciliation is required.");
-  if (typeof payment.payee_id === "string") {
-    const { data: participant } = await db.from("marketplace_provider_participants").select("party_id,verification_status")
-      .eq("user_id", payment.payee_id).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle();
-    if (!participant || participant.party_id !== saved || participant.verification_status !== "verified") {
-      throw new HttpError(409, "Sourcing payee party no longer matches the verified TES participant.");
-    }
-  } else {
-    const { data: participant } = await db.from("marketplace_provider_participants").select("party_id,verification_status")
-      .eq("party_id", saved).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle();
-    if (!participant || participant.verification_status !== "verified") throw new HttpError(409, "Platform payee party is not verified.");
+  const participantQuery = db.from("marketplace_provider_participants").select("user_id,party_id,verification_status")
+    .eq("provider_name", "escrowpay").eq("provider_environment", "test");
+  const { data: participant } = typeof payment.payee_id === "string"
+    ? await participantQuery.eq("user_id", payment.payee_id).maybeSingle()
+    : await participantQuery.eq("party_id", saved).maybeSingle();
+  if (!participant || participant.party_id !== saved || participant.verification_status !== "verified"
+      || !participant.user_id || (typeof payment.payee_id === "string" && participant.user_id !== payment.payee_id)) {
+    throw new HttpError(409, "Sourcing payee party no longer matches the verified TES participant.");
   }
   const { data: payout } = await db.from("marketplace_provider_payout_accounts")
-    .select("provider_party_id,payout_eligible,verification_status,account_name_match")
-    .eq("payout_account_id", payoutId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle();
-  if (!payout || payout.provider_party_id !== saved || payout.verification_status !== "verified" || !payout.payout_eligible || payout.account_name_match !== true) {
+    .select("user_id,provider_party_id,payout_eligible,verification_status,account_name_match")
+    .eq("payout_account_id", payoutId).eq("user_id", participant.user_id)
+    .eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle();
+  if (!payout || payout.user_id !== participant.user_id || payout.provider_party_id !== saved
+      || payout.verification_status !== "verified" || !payout.payout_eligible || payout.account_name_match !== true) {
     throw new HttpError(409, "The saved sourcing payout destination is no longer verified and eligible for release.");
   }
   return saved;
