@@ -38,7 +38,11 @@ Deno.serve(async (req) => {
       if (!response.ok || result.allFunded !== true || result.needsReview === true) {
         throw new HttpError(409, "Every approved EscrowPay payee transaction must still be fully funded and free of provider holds before procurement can begin.");
       }
-      await transitionSourcing(db, r, "PROCUREMENT_IN_PROGRESS", sourcerId);
+      const { data: latestRequest, error: latestRequestError } = await db.from("sourcing_requests").select("*").eq("id", r.id).maybeSingle();
+      if (latestRequestError || !latestRequest || latestRequest.status !== "FUNDED") {
+        throw new HttpError(409, "The sourcing request is not in the funded state. Refresh before starting procurement.");
+      }
+      await transitionSourcing(db, latestRequest, "PROCUREMENT_IN_PROGRESS", sourcerId);
     }
     else if (action === "record_purchase") {
       const amountMinor = Math.round(Number(b.amountMinor));
