@@ -24,7 +24,22 @@ Deno.serve(async (req) => {
     if (!r) throw new HttpError(404, "Request not found.");
     if (r.sourcer_id !== sourcerId) throw new HttpError(403, "Only the Sourcer on this request can update it.");
 
-    if (action === "start_procurement") { await transitionSourcing(db, r, "PROCUREMENT_IN_PROGRESS", sourcerId); }
+    if (action === "start_procurement") {
+      const authorization = req.headers.get("Authorization");
+      const url = Deno.env.get("SUPABASE_URL");
+      const anon = Deno.env.get("SUPABASE_ANON_KEY");
+      if (!authorization || !url || !anon) throw new HttpError(503, "EscrowPay sourcing reconciliation is not configured.");
+      const response = await fetch(url + "/functions/v1/escrowpay-sourcing", {
+        method: "POST",
+        headers: { Authorization: authorization, apikey: anon, "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "reconcile_request", requestId: r.id }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.allFunded !== true || result.needsReview === true) {
+        throw new HttpError(409, "Every approved EscrowPay payee transaction must still be fully funded and free of provider holds before procurement can begin.");
+      }
+      await transitionSourcing(db, r, "PROCUREMENT_IN_PROGRESS", sourcerId);
+    }
     else if (action === "record_purchase") {
       const amountMinor = Math.round(Number(b.amountMinor));
       if (!Number.isSafeInteger(amountMinor) || amountMinor < 0) throw new HttpError(400, "Enter what you actually paid.");
