@@ -621,7 +621,7 @@ async function createCheckout(db: Db, ep: Api, userId: string, requestId: string
   if (claimError || !claimedRequest || typeof claimedRequest !== "object") {
     throw new HttpError(409, "The quote or transporter assignment changed before checkout could be locked. Refresh and try again.");
   }
-  const request = record(claimedRequest);
+  const request = record(claimedRequest) as typeof initialRequest;
   if (String(request.id ?? "") !== requestId || String(request.client_id ?? "") !== userId
       || String(request.status ?? "") !== "PAYMENT_PENDING") {
     throw new HttpError(409, "The sourcing request could not be locked for this checkout.");
