@@ -303,15 +303,17 @@ async function createOrReuseSourcingCheckout(db: Db, ep: Api, args: {
 }
 
 async function syncSourcingFunding(db: Db, requestId: string) {
-  const { data: request } = await db.from("sourcing_requests").select("*").eq("id", requestId).maybeSingle();
+  const { data: request, error: requestError } = await db.from("sourcing_requests").select("*").eq("id", requestId).maybeSingle();
+  if (requestError) throw new HttpError(500, "Could not load the sourcing request for funding reconciliation.");
   if (!request) throw new HttpError(404, "Sourcing request not found.");
-  const { data: rows } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
+  const { data: rows, error: rowsError } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
+  if (rowsError) throw new HttpError(500, "Could not load sourcing payee payments for funding reconciliation.");
   if (!rows?.length) return { allFunded: false, fundedCount: 0, paymentCount: 0, needsReview: false };
   const quoteIds = [...new Set(rows.map((row) => String(row.quote_id)))];
   if (quoteIds.length !== 1) throw new HttpError(409, "Multiple sourcing quotes have provider payments. Manual reconciliation is required.");
   const quoteId = quoteIds[0];
-  const { data: quote } = await db.from("sourcing_quotes").select("*").eq("id", quoteId).eq("request_id", requestId).maybeSingle();
-  if (!quote) throw new HttpError(409, "The approved sourcing quote is missing.");
+  const { data: quote, error: quoteError } = await db.from("sourcing_quotes").select("*").eq("id", quoteId).eq("request_id", requestId).maybeSingle();
+  if (quoteError || !quote) throw new HttpError(409, "The approved sourcing quote is missing or could not be verified.");
   const plan = sourcingPlan(quote, Boolean(request.transporter_id));
   const expected = assertSourcingPaymentRows(request, quote, rows);
   const underfunded = expected.some((row) => row && (
@@ -322,7 +324,9 @@ async function syncSourcingFunding(db: Db, requestId: string) {
   if (underfunded) {
     for (const row of expected) {
       if (row && (row.status === "funding_review" || record(row.provider_metadata).provider_compliance_hold === true || (["refunded", "settled"].includes(String(row.status ?? "")) && !exactProviderFunding(row)) || (String(row.provider_last_status ?? "") === "funded" && !exactProviderFunding(row)))) {
-        await db.from("sourcing_provider_payments").update({ status: "funding_review", updated_at: new Date().toISOString() }).eq("id", row.id);
+        const { error: reviewUpdateError } = await db.from("sourcing_provider_payments")
+          .update({ status: "funding_review", updated_at: new Date().toISOString() }).eq("id", row.id);
+        if (reviewUpdateError) throw new HttpError(500, "A sourcing payee needs funding review, but the review state could not be saved.");
       }
     }
     const fundedCount = expected.filter((row) => row && exactProviderFunding(row) && String(row.provider_last_status ?? "") === "funded" && Number(row.provider_released_minor ?? 0) === 0 && Number(row.provider_refunded_minor ?? 0) === 0).length;
