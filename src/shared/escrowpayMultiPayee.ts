@@ -130,9 +130,14 @@ export function deliveryFeeSharesFunded(input: {
   payer: FeePayer;
   buyerId: string;
   sellerId: string;
-  payments: Array<{ payerId: string; amount: number; payeeRole?: string | null; providerLastStatus?: string | null; status?: string | null }>;
+  payments: Array<{
+    payerId: string; amount: number; payeeRole?: string | null;
+    providerLastStatus?: string | null; providerFundedAmount?: number | null;
+    providerReleasedAmount?: number | null; providerRefundedAmount?: number | null;
+  }>;
 }): boolean {
   if (input.feeMinor === 0) return true;
+  if (!input.buyerId || !input.sellerId) return false;
   const shares = feeShares(input.feeMinor, input.payer);
   if (shares.platformMinor > 0) return false;
   const expected = [
@@ -143,7 +148,9 @@ export function deliveryFeeSharesFunded(input: {
     payment.payeeRole === "delivery_agent"
       && payment.payerId === share.payerId
       && Math.round(Number(payment.amount) * 100) === share.amountMinor
-      && (FUNDED_PROVIDER_STATES.has(String(payment.providerLastStatus ?? "").toLowerCase())
-        || payment.status === "settled")
+      && String(payment.providerLastStatus ?? "").toLowerCase() === "funded"
+      && Number(payment.providerFundedAmount ?? 0) >= payment.amount
+      && Number(payment.providerReleasedAmount ?? 0) === 0
+      && Number(payment.providerRefundedAmount ?? 0) === 0
   ));
 }
