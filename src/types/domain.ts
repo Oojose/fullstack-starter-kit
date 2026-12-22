@@ -119,6 +119,9 @@ export const PaymentIntentSchema = z.object({
   payeeId: z.string().nullable().optional(),
   providerStatus: z.string().nullable().optional(),
   providerSettlementStatus: z.string().nullable().optional(),
+  providerFundedAmount: z.number().nullable().optional(),
+  providerReleasedAmount: z.number().nullable().optional(),
+  providerRefundedAmount: z.number().nullable().optional(),
 });
 export type PaymentIntent = z.infer<typeof PaymentIntentSchema>;
 
