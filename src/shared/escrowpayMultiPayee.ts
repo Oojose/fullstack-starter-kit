@@ -98,9 +98,8 @@ export function buildDeliveryFeePaymentPlan(input: {
   return { totalMinor: input.feeMinor, payments };
 }
 
-const FUNDED_PROVIDER_STATES = new Set([
-  "funded", "partially_released", "released", "settled",
-]);
+// A payment is fully funded only while the provider still holds the full amount.
+const FUNDED_PROVIDER_STATES = new Set(["funded"]);
 
 export function aggregateProviderOrderState(rows: Array<{
   status?: string | null;
@@ -115,7 +114,8 @@ export function aggregateProviderOrderState(rows: Array<{
   if (allRefunded) return "refunded";
   const allFunded = rows.every((row) =>
     FUNDED_PROVIDER_STATES.has(String(row.providerLastStatus ?? "").toLowerCase())
-      || row.status === "settled" || row.status === "refunded"
+      && row.providerSettlementStatus !== "settled"
+      && row.refundStatus !== "succeeded"
   );
   if (allFunded) return "funded";
   const allTerminal = rows.every((row) =>
