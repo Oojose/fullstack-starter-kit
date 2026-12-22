@@ -140,12 +140,22 @@ Deno.serve(async (req: Request) => {
       if (!res.ok) throw new Error("provider transaction lookup failed");
       const { data: order } = await db.from("orders").select("*")
         .eq("id", payment.order_id).maybeSingle();
-      const metadata = tx.metadata && typeof tx.metadata === "object" ? tx.metadata : {};
+      const metadata = tx.metadata && typeof tx.metadata === "object" ? tx.metadata as Record<string, unknown> : {};
+      const savedMetadata = payment.provider_metadata && typeof payment.provider_metadata === "object"
+        ? payment.provider_metadata as Record<string, unknown> : {};
       const reference = String(metadata.tes_order_id ?? tx.external_reference ?? "");
       const expectedMinor = Math.round(Number(payment.amount) * 100);
       const actualMinor = Number(tx.amount_minor ?? 0);
-      if (!order || (reference && reference !== payment.order_id) ||
-          (Number.isSafeInteger(actualMinor) && actualMinor > 0 && actualMinor !== expectedMinor) ||
+      const multiPayeeMismatch = typeof savedMetadata.payee_role === "string" && (
+        String(metadata.tes_payee_role ?? "") !== savedMetadata.payee_role
+        || String(metadata.tes_payer_role ?? "") !== String(savedMetadata.payer_role ?? "")
+        || String(metadata.tes_payer_party_id ?? "") !== String(savedMetadata.payer_party_id ?? "")
+        || String(metadata.tes_payee_party_id ?? "") !== String(savedMetadata.payee_party_id ?? "")
+        || String(metadata.tes_payout_account_id ?? "") !== String(savedMetadata.payout_account_id ?? "")
+        || String(tx.external_reference ?? "") !== `${payment.order_id}:${String(savedMetadata.payee_role)}:${String(savedMetadata.payer_role ?? "")}`
+      );
+      if (!order || (reference && reference !== payment.order_id) || multiPayeeMismatch ||
+          !Number.isSafeInteger(actualMinor) || actualMinor !== expectedMinor ||
           String(tx.currency ?? "NGN").toUpperCase() !== String(payment.currency).toUpperCase()) {
         await db.from("marketplace_provider_webhook_events").update({
           processing_status: "dead_letter", dead_lettered_at: new Date().toISOString(),
@@ -163,11 +173,13 @@ Deno.serve(async (req: Request) => {
       const status = String(tx.status ?? "").toLowerCase();
       const hold = ["under_review","compliance_hold","administrative_hold","on_hold","held"].includes(status) ||
         tx.compliance_hold === true || tx.administrative_hold === true || tx.hold_active === true;
-      const valid = [funded,released,refunded,held].every(Number.isSafeInteger) && funded >= 0 && released >= 0 && refunded >= 0 && held >= 0 && released + refunded + held <= funded;
+      const valid = [funded,released,refunded,held].every(Number.isSafeInteger) && funded >= 0 && released >= 0 && refunded >= 0 && held >= 0 && released + refunded + held === funded;
       if (!valid) throw new Error("provider balance fields inconsistent");
-      const fullyReleased = funded > 0 && released >= funded - refunded;
-      const fullyRefunded = funded > 0 && refunded >= funded - released;
-      await db.from("payments").update({
+      const fullyReleased = funded > 0 && released === funded && refunded === 0;
+      const fullyRefunded = funded > 0 && refunded === funded && released === 0;
+      const fullySettled = funded > 0 && released + refunded === funded;
+      const fullyFundedAndHeld = status === "funded" && funded === expectedMinor && released === 0 && refunded === 0;
+      const { error: paymentUpdateError } = await db.from("payments").update({
         provider_last_status: status,
         provider_funded_amount: funded / 100,
         provider_released_amount: released / 100,
@@ -175,11 +187,12 @@ Deno.serve(async (req: Request) => {
         provider_funded_at: funded > 0 ? (tx.funded_at ?? new Date().toISOString()) : null,
         provider_released_at: fullyReleased ? (tx.released_at ?? new Date().toISOString()) : null,
         provider_refunded_at: fullyRefunded ? (tx.refunded_at ?? new Date().toISOString()) : null,
-        provider_settlement_status: hold ? "pending" : fullyReleased ? "settled" : "pending",
+        provider_settlement_status: hold ? "pending" : fullySettled ? "settled" : "pending",
         refund_status: fullyRefunded ? "succeeded" : refunded > 0 ? "processing" : "not_requested",
         provider_metadata: { ...(payment.provider_metadata && typeof payment.provider_metadata === "object" ? payment.provider_metadata as Record<string, unknown> : {}), last_reconciled_at: new Date().toISOString(), compliance_hold: hold, held_minor: held },
-        ...(fullyReleased ? { status: "settled", settled_at: new Date().toISOString() } : fullyRefunded ? { status: "refunded" } : funded > 0 ? { status: "processing" } : {}),
+        ...(fullyRefunded ? { status: "refunded" } : fullySettled ? { status: "settled", settled_at: new Date().toISOString() } : fullyFundedAndHeld ? { status: "funded" } : funded > 0 ? { status: "processing" } : {}),
       }).eq("id", payment.id);
+      if (paymentUpdateError) throw new Error("could not save reconciled provider payment state");
       const { data: pendingOperations } = await db.from("marketplace_provider_operations")
         .select("id,operation,status,amount_minor,response_summary")
         .eq("payment_id", payment.id).in("status", ["processing", "unknown", "under_review"]).limit(50);
