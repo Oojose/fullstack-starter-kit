@@ -274,6 +274,14 @@ async function syncSourcingFunding(db: Db, requestId: string) {
   const totalFunded = expected.reduce((sum, row) => sum + Number(row?.provider_funded_minor ?? 0), 0);
   if (totalFunded !== plan.totalMinor) throw new HttpError(409, "Provider-held sourcing funds do not match the approved allocation. Procurement is blocked for reconciliation.");
   if (request.status === "PAYMENT_PENDING") {
+    const expectedReservationReference = "escrowpay:" + requestId + ":" + quoteId;
+    const { data: existingReservation, error: reservationLookupError } = await db.from("wallet_reservations")
+      .select("reservation_source,provider_reference,status").eq("sourcing_request_id", requestId).maybeSingle();
+    if (reservationLookupError) throw new HttpError(500, "Could not verify the existing sourcing reservation.");
+    if (existingReservation && (existingReservation.reservation_source !== "escrowpay"
+        || existingReservation.provider_reference !== expectedReservationReference || existingReservation.status !== "consumed")) {
+      throw new HttpError(409, "An existing wallet reservation belongs to a different funding path. Manual reconciliation is required.");
+    }
     const { error: ledgerError } = await db.rpc("ledger_post_transfer", {
       p_from: "escrowpay_clearing:" + requestId, p_to: "escrow:" + requestId, p_amount: totalFunded,
       p_currency: request.currency, p_type: "escrowpay_sourcing_funding",
