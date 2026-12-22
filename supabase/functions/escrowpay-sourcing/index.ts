@@ -31,6 +31,13 @@ const fundedMinor = (tx: Record<string, unknown>) => Number(tx.funded_minor ?? 0
 const releasedMinor = (tx: Record<string, unknown>) => Number(tx.released_minor ?? 0);
 const refundedMinor = (tx: Record<string, unknown>) => Number(tx.refunded_minor ?? 0);
 const heldMinor = (tx: Record<string, unknown>) => Number(tx.escrow_held_minor ?? (fundedMinor(tx) - releasedMinor(tx) - refundedMinor(tx)));
+const exactProviderFunding = (payment: Record<string, unknown>) => {
+  const metadata = record(payment.provider_metadata);
+  const fee = Number(metadata.funding_fee_deducted_minor ?? 0);
+  return payment.status !== "funding_review" && metadata.provider_compliance_hold !== true
+    && Number.isSafeInteger(fee) && fee === 0
+    && Number(payment.provider_funded_minor ?? 0) + fee === Number(payment.amount_minor);
+};
 
 type Db = ReturnType<typeof serviceClient>;
 type Api = ReturnType<typeof createEscrowPayClient>;
@@ -285,8 +292,7 @@ async function syncSourcingFunding(db: Db, requestId: string) {
     throw new HttpError(409, "Unexpected sourcing payee payment rows exist for this quote. Manual reconciliation is required.");
   }
   const underfunded = expected.some((row) => row && (
-    row.status === "funding_review" || record(row.provider_metadata).provider_compliance_hold === true
-    || (String(row.provider_last_status ?? "") === "funded" && (
+    !exactProviderFunding(row) || (String(row.provider_last_status ?? "") === "funded" && (
       Number(row.provider_funded_minor ?? 0) !== Number(row.amount_minor)
       || Number(row.provider_released_minor ?? 0) !== 0
       || Number(row.provider_refunded_minor ?? 0) !== 0
@@ -294,7 +300,7 @@ async function syncSourcingFunding(db: Db, requestId: string) {
   ));
   if (underfunded) {
     for (const row of expected) {
-      if (row && (row.status === "funding_review" || record(row.provider_metadata).provider_compliance_hold === true || (String(row.provider_last_status ?? "") === "funded" && (Number(row.provider_funded_minor ?? 0) !== Number(row.amount_minor) || Number(row.provider_released_minor ?? 0) !== 0 || Number(row.provider_refunded_minor ?? 0) !== 0)))) {
+      if (row && (!exactProviderFunding(row) || (String(row.provider_last_status ?? "") === "funded" && (Number(row.provider_funded_minor ?? 0) !== Number(row.amount_minor) || Number(row.provider_released_minor ?? 0) !== 0 || Number(row.provider_refunded_minor ?? 0) !== 0)))) {
         await db.from("sourcing_provider_payments").update({ status: "funding_review", updated_at: new Date().toISOString() }).eq("id", row.id);
       }
     }
@@ -302,14 +308,11 @@ async function syncSourcingFunding(db: Db, requestId: string) {
     return { allFunded: false, fundedCount, paymentCount: plan.payees.length, needsReview: true };
   }
   const allFunded = rows.length === plan.payees.length && expected.every((row) =>
-    row && row.status !== "funding_review" && record(row.provider_metadata).provider_compliance_hold !== true
-    && FUNDED.includes(String(row.provider_last_status ?? ""))
-    && Number(row.provider_funded_minor ?? 0) + Number(record(row.provider_metadata).funding_fee_deducted_minor ?? 0) === Number(row.amount_minor)
-    && Number(record(row.provider_metadata).funding_fee_deducted_minor ?? 0) === 0
+    row && exactProviderFunding(row) && FUNDED.includes(String(row.provider_last_status ?? ""))
     && Number(row.provider_released_minor ?? 0) === 0
     && Number(row.provider_refunded_minor ?? 0) === 0
   );
-  const fundedCount = expected.filter((row) => row && row.status !== "funding_review" && record(row.provider_metadata).provider_compliance_hold !== true && FUNDED.includes(String(row.provider_last_status ?? "")) && Number(row.provider_funded_minor ?? 0) + Number(record(row.provider_metadata).funding_fee_deducted_minor ?? 0) === Number(row.amount_minor) && Number(record(row.provider_metadata).funding_fee_deducted_minor ?? 0) === 0 && Number(row.provider_released_minor ?? 0) === 0 && Number(row.provider_refunded_minor ?? 0) === 0).length;
+  const fundedCount = expected.filter((row) => row && exactProviderFunding(row) && FUNDED.includes(String(row.provider_last_status ?? "")) && Number(row.provider_released_minor ?? 0) === 0 && Number(row.provider_refunded_minor ?? 0) === 0).length;
   if (!allFunded) return { allFunded: false, fundedCount, paymentCount: plan.payees.length, needsReview: false };
   const totalFunded = expected.reduce((sum, row) => sum + Number(row?.provider_funded_minor ?? 0), 0);
   if (totalFunded !== plan.totalMinor) throw new HttpError(409, "Provider-held sourcing funds do not match the approved allocation. Procurement is blocked for reconciliation.");
@@ -714,7 +717,7 @@ async function openDispute(db: Db, userId: string, requestId: string, reason: st
   }
   const { data: payments, error: paymentsError } = await db.from("sourcing_provider_payments").select("id,provider_funded_minor,amount_minor,provider_released_minor,provider_refunded_minor").eq("request_id", requestId);
   if (paymentsError) throw new HttpError(500, "Could not verify the held sourcing payments.");
-  if (!payments?.length || payments.some((p) => Number(p.provider_funded_minor ?? 0) !== Number(p.amount_minor)
+  if (!payments?.length || payments.some((p) => !exactProviderFunding(p)
       || Number(p.provider_released_minor ?? 0) !== 0 || Number(p.provider_refunded_minor ?? 0) !== 0)) {
     throw new HttpError(409, "A dispute can only be opened while every sourcing payee amount remains fully held by EscrowPay.");
   }
@@ -750,7 +753,7 @@ async function confirmReceipt(db: Db, ep: Api, userId: string, requestId: string
     payment.payee_role === payee.role && Number(payment.amount_minor) === payee.amountMinor
   ));
   const allFunded = expected.length === plan.payees.length && expected.every((payment) => {
-    if (!payment || Number(payment.provider_funded_minor ?? 0) !== Number(payment.amount_minor)) return false;
+    if (!payment || !exactProviderFunding(payment)) return false;
     const released = Number(payment.provider_released_minor ?? 0);
     const refunded = Number(payment.provider_refunded_minor ?? 0);
     if (released < 0 || refunded < 0 || released + refunded > Number(payment.amount_minor)) return false;
@@ -802,7 +805,7 @@ async function refundAll(db: Db, ep: Api, userId: string, requestId: string) {
   if (existingType && existingType !== "procurement_failed") throw new HttpError(409, "A different sourcing settlement decision is already recorded.");
   const settlementRetry = existingType === "procurement_failed";
   if (payments.some((p) =>
-    Number(p.provider_funded_minor ?? 0) !== Number(p.amount_minor)
+    !exactProviderFunding(p)
     || Number(p.provider_released_minor ?? 0) !== 0
     || Number(p.provider_refunded_minor ?? 0) > Number(p.amount_minor)
     || (!settlementRetry && String(p.provider_last_status ?? "") !== "funded")
@@ -847,7 +850,7 @@ async function resolveDispute(db: Db, ep: Api, req: Request, adminId: string, re
     const funded = Number(payment.provider_funded_minor ?? 0);
     const released = Number(payment.provider_released_minor ?? 0);
     const refunded = Number(payment.provider_refunded_minor ?? 0);
-    return !target || funded !== Number(payment.amount_minor) || released < 0 || refunded < 0
+    return !target || !exactProviderFunding(payment) || released < 0 || refunded < 0
       || released > target.release || refunded > target.refund
       || (!settlementRetry && (String(payment.provider_last_status ?? "") !== "funded" || released !== 0 || refunded !== 0));
   })) throw new HttpError(409, "Every sourcing payee transaction must be fully funded and within its saved dispute settlement target.");
