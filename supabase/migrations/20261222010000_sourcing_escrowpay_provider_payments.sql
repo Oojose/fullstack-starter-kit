@@ -308,3 +308,169 @@ $function$;
 
 revoke all on function public.transition_sourcing_request(uuid, text, text, uuid, text, jsonb, jsonb) from public, anon, authenticated;
 grant execute on function public.transition_sourcing_request(uuid, text, text, uuid, text, jsonb, jsonb) to service_role;
+
+-- Serialize quote creation and checkout approval on the sourcing request row.
+-- This prevents a new quote or transporter change from racing the approved payee allocation.
+create or replace function public.submit_sourcing_quote_atomic(
+  p_request_id uuid,
+  p_actor_id uuid,
+  p_proposer_role text,
+  p_goods_cost_minor bigint,
+  p_sourcer_fee_minor bigint,
+  p_delivery_fee_minor bigint,
+  p_platform_fee_minor bigint,
+  p_charges_minor bigint,
+  p_quantity numeric default null,
+  p_delivery_terms text default null,
+  p_quality_terms text default null,
+  p_seller_terms text default null,
+  p_expires_at timestamptz default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path to 'public', 'pg_temp'
+as $function$
+declare
+  v_request public.sourcing_requests%rowtype;
+  v_last public.sourcing_quotes%rowtype;
+  v_quote public.sourcing_quotes%rowtype;
+  v_version integer;
+begin
+  if coalesce(auth.role(), '') <> 'service_role' then
+    raise exception 'Service role required.' using errcode = '42501';
+  end if;
+  if p_proposer_role not in ('sourcer', 'client')
+      or p_goods_cost_minor < 0 or p_sourcer_fee_minor < 0
+      or p_delivery_fee_minor < 0 or p_platform_fee_minor < 0 or p_charges_minor < 0
+      or (p_quantity is not null and p_quantity <= 0) then
+    raise exception 'Quote values are invalid.' using errcode = '22023';
+  end if;
+  select * into v_request from public.sourcing_requests where id = p_request_id for update;
+  if not found then raise exception 'Request not found.' using errcode = 'P0002'; end if;
+  if p_actor_id is null or not exists (select 1 from auth.users where id = p_actor_id) then
+    raise exception 'Quote actor does not exist.' using errcode = '42501';
+  end if;
+  if (p_proposer_role = 'sourcer' and v_request.sourcer_id is distinct from p_actor_id)
+      or (p_proposer_role = 'client' and v_request.client_id is distinct from p_actor_id) then
+    raise exception 'You are not authorized to propose this quote.' using errcode = '42501';
+  end if;
+  if (p_proposer_role = 'client' and v_request.bargaining_mode = 'sourcer')
+      or (p_proposer_role = 'sourcer' and v_request.bargaining_mode = 'client') then
+    raise exception 'The other party controls negotiation for this request.' using errcode = '42501';
+  end if;
+  if v_request.status not in ('SOURCER_ACCEPTED', 'VERIFYING', 'NEGOTIATING', 'QUOTE_READY') then
+    raise exception 'A quote cannot be proposed after checkout begins or at this request stage.' using errcode = 'check_violation';
+  end if;
+
+  select * into v_last from public.sourcing_quotes
+    where request_id = p_request_id order by version desc limit 1;
+  v_version := coalesce(v_last.version, 0) + 1;
+
+  insert into public.sourcing_quotes (
+    request_id, version, proposed_by, proposer_role,
+    goods_cost_minor, sourcer_fee_minor, delivery_fee_minor,
+    platform_fee_minor, charges_minor, quantity,
+    delivery_terms, quality_terms, seller_terms, expires_at, parent_quote_id
+  ) values (
+    p_request_id, v_version, p_actor_id, p_proposer_role,
+    p_goods_cost_minor, p_sourcer_fee_minor, p_delivery_fee_minor,
+    p_platform_fee_minor, p_charges_minor, p_quantity,
+    p_delivery_terms, p_quality_terms, p_seller_terms, p_expires_at, v_last.id
+  ) returning * into v_quote;
+
+  if p_proposer_role = 'sourcer' and v_request.status <> 'QUOTE_READY' then
+    perform public.transition_sourcing_request(
+      p_request_id, v_request.status, 'QUOTE_READY', p_actor_id, null,
+      jsonb_build_object('quote_id', v_quote.id, 'quote_version', v_quote.version), '{}'::jsonb
+    );
+  elsif p_proposer_role = 'client' and v_request.status = 'QUOTE_READY' then
+    perform public.transition_sourcing_request(
+      p_request_id, 'QUOTE_READY', 'NEGOTIATING', p_actor_id, null,
+      jsonb_build_object('quote_id', v_quote.id, 'quote_version', v_quote.version), '{}'::jsonb
+    );
+  end if;
+
+  return jsonb_build_object('quote_id', v_quote.id, 'version', v_quote.version);
+end;
+$function$;
+
+revoke all on function public.submit_sourcing_quote_atomic(uuid, uuid, text, bigint, bigint, bigint, bigint, bigint, numeric, text, text, text, timestamptz) from public, anon, authenticated;
+grant execute on function public.submit_sourcing_quote_atomic(uuid, uuid, text, bigint, bigint, bigint, bigint, bigint, numeric, text, text, text, timestamptz) to service_role;
+
+create or replace function public.claim_sourcing_quote_for_payment(
+  p_request_id uuid,
+  p_quote_id uuid,
+  p_client_id uuid
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path to 'public', 'pg_temp'
+as $function$
+declare
+  v_request public.sourcing_requests%rowtype;
+  v_quote public.sourcing_quotes%rowtype;
+  v_latest_id uuid;
+  v_snapshot jsonb;
+begin
+  if coalesce(auth.role(), '') <> 'service_role' then
+    raise exception 'Service role required.' using errcode = '42501';
+  end if;
+  select * into v_request from public.sourcing_requests where id = p_request_id for update;
+  if not found or v_request.client_id is distinct from p_client_id then
+    raise exception 'Only the client can approve and fund this sourcing quote.' using errcode = '42501';
+  end if;
+  if v_request.status not in ('QUOTE_READY', 'CLIENT_APPROVAL_REQUIRED', 'PAYMENT_PENDING') then
+    raise exception 'This sourcing request is not ready for quote approval.' using errcode = 'check_violation';
+  end if;
+  select * into v_quote from public.sourcing_quotes
+    where id = p_quote_id and request_id = p_request_id;
+  if not found or v_quote.proposer_role <> 'sourcer' or v_quote.proposed_by is distinct from v_request.sourcer_id then
+    raise exception 'Only the assigned Sourcer quote can be approved.' using errcode = '42501';
+  end if;
+  select id into v_latest_id from public.sourcing_quotes
+    where request_id = p_request_id order by version desc limit 1;
+  if v_latest_id is distinct from p_quote_id then
+    raise exception 'Only the latest sourcing quote can be approved.' using errcode = '40001';
+  end if;
+  if v_quote.expires_at is not null and v_quote.expires_at <= now() then
+    raise exception 'This sourcing quote has expired.' using errcode = 'check_violation';
+  end if;
+
+  v_snapshot := jsonb_build_object(
+    'quoted_goods_minor', v_quote.goods_cost_minor,
+    'quoted_sourcer_fee_minor', v_quote.sourcer_fee_minor,
+    'quoted_delivery_fee_minor', v_quote.delivery_fee_minor,
+    'quoted_platform_fee_minor', v_quote.platform_fee_minor + v_quote.charges_minor
+  );
+  if v_request.status = 'PAYMENT_PENDING' then
+    if v_request.quoted_goods_minor is distinct from v_quote.goods_cost_minor
+       or v_request.quoted_sourcer_fee_minor is distinct from v_quote.sourcer_fee_minor
+       or v_request.quoted_delivery_fee_minor is distinct from v_quote.delivery_fee_minor
+       or v_request.quoted_platform_fee_minor is distinct from (v_quote.platform_fee_minor + v_quote.charges_minor) then
+      raise exception 'The payment-pending quote snapshot does not match the approved quote.' using errcode = '40001';
+    end if;
+  elsif v_request.status = 'QUOTE_READY' then
+    perform public.transition_sourcing_request(
+      p_request_id, 'QUOTE_READY', 'CLIENT_APPROVAL_REQUIRED', p_client_id, null,
+      jsonb_build_object('quote_id', v_quote.id, 'quote_version', v_quote.version), v_snapshot
+    );
+    perform public.transition_sourcing_request(
+      p_request_id, 'CLIENT_APPROVAL_REQUIRED', 'PAYMENT_PENDING', p_client_id, null,
+      jsonb_build_object('quote_id', v_quote.id, 'quote_version', v_quote.version), '{}'::jsonb
+    );
+  else
+    perform public.transition_sourcing_request(
+      p_request_id, 'CLIENT_APPROVAL_REQUIRED', 'PAYMENT_PENDING', p_client_id, null,
+      jsonb_build_object('quote_id', v_quote.id, 'quote_version', v_quote.version), v_snapshot
+    );
+  end if;
+
+  select * into v_request from public.sourcing_requests where id = p_request_id;
+  return to_jsonb(v_request);
+end;
+$function$;
+
+revoke all on function public.claim_sourcing_quote_for_payment(uuid, uuid, uuid) from public, anon, authenticated;
+grant execute on function public.claim_sourcing_quote_for_payment(uuid, uuid, uuid) to service_role;
