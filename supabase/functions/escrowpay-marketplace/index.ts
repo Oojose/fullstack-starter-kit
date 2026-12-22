@@ -305,7 +305,7 @@ async function syncDeliveryFeePaidAt(db: EscrowPayDb, order: Record<string, unkn
     buyerId: String(order.buyer_id), sellerId: String(order.seller_id),
     payments: deliveryRows.map((row) => ({
       payerId: String(row.payer_id), amount: Number(row.amount),
-      payeeRole: String((row.provider_metadata as Record<string, unknown>).payee_role ?? ""),
+      payeeRole: String((row.provider_metadata as Record<string, unknown>).payee_role ?? ""), status: row.status,
       providerLastStatus: row.provider_last_status, providerFundedAmount: row.provider_funded_amount == null ? null : Number(row.provider_funded_amount),
       providerFundingFeeDeductedAmount: Number((row.provider_metadata as Record<string, unknown> | null)?.funding_fee_deducted_minor ?? 0) / 100,
       providerReleasedAmount: Number(row.provider_released_amount ?? 0), providerRefundedAmount: Number(row.provider_refunded_amount ?? 0),
