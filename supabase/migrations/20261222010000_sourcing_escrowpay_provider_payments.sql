@@ -519,10 +519,13 @@ $function$;
 revoke all on function public.submit_sourcing_quote_atomic(uuid, uuid, text, bigint, bigint, bigint, bigint, bigint, numeric, text, text, text, timestamptz) from public, anon, authenticated;
 grant execute on function public.submit_sourcing_quote_atomic(uuid, uuid, text, bigint, bigint, bigint, bigint, bigint, numeric, text, text, text, timestamptz) to service_role;
 
+drop function if exists public.claim_sourcing_quote_for_payment(uuid, uuid, uuid);
+
 create or replace function public.claim_sourcing_quote_for_payment(
   p_request_id uuid,
   p_quote_id uuid,
-  p_client_id uuid
+  p_client_id uuid,
+  p_expected_transporter_id uuid
 )
 returns jsonb
 language plpgsql
@@ -543,6 +546,9 @@ begin
   select * into v_request from public.sourcing_requests where id = p_request_id for update;
   if not found or v_request.client_id is distinct from p_client_id then
     raise exception 'Only the client can approve and fund this sourcing quote.' using errcode = '42501';
+  end if;
+  if v_request.transporter_id is distinct from p_expected_transporter_id then
+    raise exception 'The transporter assignment changed before checkout. Refresh and approve the quote again.' using errcode = '40001';
   end if;
   if v_request.status not in ('QUOTE_READY', 'CLIENT_APPROVAL_REQUIRED', 'PAYMENT_PENDING') then
     raise exception 'This sourcing request is not ready for quote approval.' using errcode = 'check_violation';
@@ -625,8 +631,8 @@ begin
 end;
 $function$;
 
-revoke all on function public.claim_sourcing_quote_for_payment(uuid, uuid, uuid) from public, anon, authenticated;
-grant execute on function public.claim_sourcing_quote_for_payment(uuid, uuid, uuid) to service_role;
+revoke all on function public.claim_sourcing_quote_for_payment(uuid, uuid, uuid, uuid) from public, anon, authenticated;
+grant execute on function public.claim_sourcing_quote_for_payment(uuid, uuid, uuid, uuid) to service_role;
 
 create unique index if not exists sourcing_quote_responses_quote_responder_uidx
   on public.sourcing_quote_responses (quote_id, responder_id);
