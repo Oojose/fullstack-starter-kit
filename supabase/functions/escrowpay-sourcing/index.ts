@@ -75,6 +75,19 @@ async function updatePaymentFromTransaction(db: Db, payment: Record<string, unkn
   const funded = fundedMinor(tx), released = releasedMinor(tx), refunded = refundedMinor(tx);
   const amount = Number(payment.amount_minor ?? 0);
   const actualAmount = Number(tx.amount_minor ?? 0);
+  const savedMetadata = record(payment.provider_metadata);
+  const transactionMetadata = record(tx.metadata);
+  const externalReference = "SRC-" + String(payment.request_id).slice(0, 8) + "-" + String(payment.quote_id).slice(0, 8) + "-" + String(payment.payee_role);
+  if (String(transactionMetadata.tes_sourcing_request_id ?? "") !== String(payment.request_id)
+      || String(transactionMetadata.tes_quote_id ?? "") !== String(payment.quote_id)
+      || String(transactionMetadata.tes_payee_role ?? "") !== String(payment.payee_role)
+      || String(transactionMetadata.tes_payer_role ?? "") !== "client"
+      || String(transactionMetadata.tes_payer_party_id ?? "") !== String(savedMetadata.payer_party_id ?? "")
+      || String(transactionMetadata.tes_payee_party_id ?? "") !== String(payment.provider_party_id ?? "")
+      || String(transactionMetadata.tes_payout_account_id ?? "") !== String(payment.provider_payout_account_id ?? "")
+      || String(tx.external_reference ?? "") !== externalReference) {
+    throw new HttpError(409, "EscrowPay sourcing transaction parties or reference do not match the saved payee payment.");
+  }
   const held = heldMinor(tx);
   if (![funded, released, refunded, held, actualAmount].every(Number.isSafeInteger)
       || funded < 0 || released < 0 || refunded < 0 || held < 0
@@ -152,7 +165,7 @@ async function createOrReuseSourcingCheckout(db: Db, ep: Api, args: {
       provider_payout_account_id: args.payoutAccountId, status: "pending",
       provider_metadata: {
         tes_sourcing_request_id: args.requestId, tes_quote_id: args.quoteId, payee_role: args.payeeRole,
-        payer_role: "client", payee_party_id: args.payeePartyId, payout_account_id: args.payoutAccountId,
+        payer_role: "client", payer_party_id: args.payerPartyId, payee_party_id: args.payeePartyId, payout_account_id: args.payoutAccountId,
         allocation_minor: args.amountMinor,
       },
     }).select("*").single();
@@ -176,7 +189,8 @@ async function createOrReuseSourcingCheckout(db: Db, ep: Api, args: {
         description: "TES sourcing — " + args.productType + " — " + args.payeeRole,
         metadata: {
           tes_sourcing_request_id: args.requestId, tes_quote_id: args.quoteId,
-          tes_payee_role: args.payeeRole, payer_role: "client",
+          tes_payee_role: args.payeeRole, payer_role: "client", tes_payer_party_id: args.payerPartyId,
+          tes_payee_party_id: args.payeePartyId, tes_payout_account_id: args.payoutAccountId,
         },
       },
     }));
@@ -209,7 +223,7 @@ async function createOrReuseSourcingCheckout(db: Db, ep: Api, args: {
     status: "processing",
     provider_metadata: {
       ...metadata, external_reference: externalReference, payee_party_id: args.payeePartyId,
-      payout_account_id: args.payoutAccountId, allocation_minor: args.amountMinor,
+      payer_party_id: args.payerPartyId, payout_account_id: args.payoutAccountId, allocation_minor: args.amountMinor,
     },
     updated_at: new Date().toISOString(),
   }).eq("id", payment.id).select("*").single();
@@ -328,8 +342,15 @@ async function applyTargets(db: Db, ep: Api, payments: Record<string, unknown>[]
     const beneficiaryPartyId = await resolvePayeeParty(db, payment);
     let tx = unwrapData(await ep.transaction(String(payment.provider_transaction_id)));
     const txMetadata = record(tx.metadata);
-    if (String(txMetadata.tes_sourcing_request_id ?? "") !== String(payment.request_id) || String(txMetadata.tes_quote_id ?? "") !== String(payment.quote_id)) {
-      throw new HttpError(409, "EscrowPay beneficiary transaction metadata does not match this sourcing request.");
+    const savedMetadata = record(payment.provider_metadata);
+    if (String(txMetadata.tes_sourcing_request_id ?? "") !== String(payment.request_id)
+        || String(txMetadata.tes_quote_id ?? "") !== String(payment.quote_id)
+        || String(txMetadata.tes_payee_role ?? "") !== String(payment.payee_role)
+        || String(txMetadata.tes_payer_role ?? "") !== "client"
+        || String(txMetadata.tes_payer_party_id ?? "") !== String(savedMetadata.payer_party_id ?? "")
+        || String(txMetadata.tes_payee_party_id ?? "") !== String(payment.provider_party_id)
+        || String(txMetadata.tes_payout_account_id ?? "") !== String(payment.provider_payout_account_id)) {
+      throw new HttpError(409, "EscrowPay beneficiary transaction metadata does not match this sourcing request and payee destination.");
     }
     const currentFunded = fundedMinor(tx);
     const currentReleased = releasedMinor(tx); let currentRefunded = refundedMinor(tx);
