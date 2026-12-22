@@ -190,7 +190,7 @@ async function createOrReuseCheckout(args: {
 
 async function syncOrderProviderStatus(db: EscrowPayDb, orderId: string) {
   const [{ data: rows, error: rowsError }, { data: order, error: orderError }] = await Promise.all([
-    db.from("payments").select("status,provider_last_status,provider_settlement_status,refund_status")
+    db.from("payments").select("amount,status,provider_last_status,provider_settlement_status,refund_status,provider_funded_amount,provider_released_amount,provider_refunded_amount")
       .eq("order_id", orderId).eq("provider_name", "escrowpay").eq("payment_model", "escrowpay_marketplace"),
     db.from("orders").select("status,marketplace_resolution_status").eq("id", orderId).maybeSingle(),
   ]);
@@ -198,6 +198,9 @@ async function syncOrderProviderStatus(db: EscrowPayDb, orderId: string) {
   const state = aggregateProviderOrderState(rows.map((row) => ({
     status: row.status, providerLastStatus: row.provider_last_status,
     providerSettlementStatus: row.provider_settlement_status, refundStatus: row.refund_status,
+    amount: Number(row.amount), providerFundedAmount: row.provider_funded_amount == null ? null : Number(row.provider_funded_amount),
+    providerReleasedAmount: row.provider_released_amount == null ? 0 : Number(row.provider_released_amount),
+    providerRefundedAmount: row.provider_refunded_amount == null ? 0 : Number(row.provider_refunded_amount),
   })));
   if (state === "funded" && ["SUBMITTED", "APPROVED"].includes(order.status)) {
     await db.from("orders").update({ status: "FUNDED" }).eq("id", orderId).in("status", ["SUBMITTED", "APPROVED"]);
@@ -217,7 +220,7 @@ async function syncOrderProviderStatus(db: EscrowPayDb, orderId: string) {
 async function syncDeliveryFeePaidAt(db: EscrowPayDb, order: Record<string, unknown>) {
   const feeMinor = Math.round(Number(order.delivery_fee ?? 0) * 100);
   if (!Number.isSafeInteger(feeMinor) || feeMinor <= 0) return false;
-  const { data: rows, error } = await db.from("payments").select("payer_id,amount,status,provider_last_status,provider_metadata")
+  const { data: rows, error } = await db.from("payments").select("payer_id,amount,status,provider_last_status,provider_funded_amount,provider_released_amount,provider_refunded_amount,provider_metadata")
     .eq("order_id", String(order.id)).eq("provider_name", "escrowpay").eq("payment_model", "escrowpay_marketplace");
   if (error) return false;
   const deliveryRows = (rows ?? []).filter((row) =>
@@ -230,11 +233,13 @@ async function syncDeliveryFeePaidAt(db: EscrowPayDb, order: Record<string, unkn
     payments: deliveryRows.map((row) => ({
       payerId: String(row.payer_id), amount: Number(row.amount),
       payeeRole: String((row.provider_metadata as Record<string, unknown>).payee_role ?? ""),
-      providerLastStatus: row.provider_last_status, status: row.status,
+      providerLastStatus: row.provider_last_status, providerFundedAmount: row.provider_funded_amount == null ? null : Number(row.provider_funded_amount),
+      providerReleasedAmount: Number(row.provider_released_amount ?? 0), providerRefundedAmount: Number(row.provider_refunded_amount ?? 0),
     })),
   });
   if (funded) {
-    await db.from("orders").update({ fee_share_paid_at: new Date().toISOString() }).eq("id", String(order.id)).is("fee_share_paid_at", null);
+    const { error: feeUpdateError } = await db.from("orders").update({ fee_share_paid_at: new Date().toISOString() }).eq("id", String(order.id)).is("fee_share_paid_at", null);
+    if (feeUpdateError) return false;
   }
   return funded;
 }
