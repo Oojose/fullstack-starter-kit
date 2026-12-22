@@ -23,51 +23,81 @@ const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went
 
 // ------------------------------------------------------------------ Disputes
 function ResolveForm({ order, onDone }: { order: Order; onDone: () => void }) {
-  const [sellerPct, setSellerPct] = useState(50);
+  const qc = useQueryClient();
+  const [choice, setChoice] = useState<0 | 100 | null>(null);
   const [note, setNote] = useState("");
   const [confirming, setConfirming] = useState(false);
-  const qc = useQueryClient();
-  const fee = toMinor(order.deliveryFee ?? 0);
-  const buyerShare = order.feePayer === "buyer_pays" ? fee : order.feePayer === "split" ? Math.floor(fee / 2) : 0;
-  const escrow = toMinor(order.total) + buyerShare;
-  const commissionBps = order.platformCommissionPct != null
-    ? Math.round(order.platformCommissionPct * 100)
-    : order.platformCommissionAmount != null
-      ? Math.round((order.platformCommissionAmount / Math.max(order.total, 1)) * 10_000)
-      : 500; // Legacy orders without either locked commission field retain the historical 5% rule.
-  const a = useMemo(() => allocateDisputeResolution({ escrowMinor: escrow, deliveryFeeMinor: order.agentId ? fee : 0, sellerBps: Math.round(sellerPct * 100), commissionBps }), [escrow, fee, sellerPct, commissionBps, order.agentId]);
+  const { data: decision, isLoading: decisionLoading, isError: decisionError, refetch: refetchDecision } = useQuery({
+    queryKey: ["admin-order-dispute-decision", order.id],
+    queryFn: () => adminRepository.getOrderDisputeDecision(order.id),
+  });
+  const sellerPct = decision?.sellerPercent ?? choice;
+  const decisionRecorded = decision?.sellerPercent === 0 || decision?.sellerPercent === 100;
+  const noteValue = decisionRecorded ? (decision?.note ?? "") : note;
   const resolve = useMutation({
-    mutationFn: () => adminRepository.resolveDispute(order.id, sellerPct, note),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["admin-disputes"] }); pushToast("success", sellerPct === 0 ? "Dispute resolved — buyer refunded." : "Dispute resolved."); onDone(); },
+    mutationFn: () => {
+      if (sellerPct !== 0 && sellerPct !== 100) throw new Error("Choose a supported dispute outcome.");
+      if (!noteValue.trim()) throw new Error("A resolution note is required.");
+      return adminRepository.resolveDispute(order.id, sellerPct, noteValue);
+    },
+    onSuccess: (result) => {
+      qc.invalidateQueries({ queryKey: ["admin-disputes"] });
+      qc.invalidateQueries({ queryKey: ["admin-order-dispute-decision", order.id] });
+      if (result.settled) {
+        pushToast("success", sellerPct === 0 ? "EscrowPay confirmed the buyer refund and any completed delivery fee." : "EscrowPay confirmed the seller-side release.");
+        onDone();
+      } else {
+        setConfirming(false);
+        pushToast("warning", result.blocked
+          ? "The decision is saved. Provider settlement is waiting for sandbox verification; no final payout or refund is confirmed."
+          : "The decision is saved. Provider settlement is still processing; no final payout or refund is confirmed.");
+      }
+    },
     onError: (e) => pushToast("error", errMsg(e)),
   });
-  const line = (label: string, minor: number) => <div className="flex justify-between"><span className="text-body">{label}</span><span className="font-medium">{money(minor / 100, order.currency)}</span></div>;
+
+  if (decisionLoading) return <Skeleton className="h-48" />;
+  if (decisionError) return <ErrorState message="The saved dispute decision could not be checked. No new settlement action was started." onRetry={() => void refetchDecision()} />;
+
+  const outcomeText = sellerPct === 0
+    ? "Refund buyer: seller, deal-agent and platform payee transactions are returned to the buyer. A transporter is paid only if delivery was completed."
+    : sellerPct === 100
+      ? "Release seller: seller, deal-agent and platform payee transactions are released. A transporter is paid only if delivery was completed; otherwise the delivery fee is returned to the buyer."
+      : "Choose an outcome. Order disputes currently support a full buyer refund or a full seller-side release; partial order splits remain disabled until EscrowPay sandbox behavior is verified.";
+
   return (
     <Card className="space-y-4">
-      <div><p className="text-[15px] font-semibold text-ink">{order.itemSummary}</p><p className="text-[13px] text-body">{order.buyerName} ↔ {order.sellerName} · escrow {money(escrow / 100, order.currency)}</p></div>
+      <div><p className="text-[15px] font-semibold text-ink">{order.itemSummary}</p><p className="text-[13px] text-body">{order.buyerName} ↔ {order.sellerName} · order value {money(order.total, order.currency)}{order.deliveryFee != null ? ` · delivery ${money(order.deliveryFee, order.currency)}` : ""}</p></div>
       <HandoverSummary order={order} viewer="admin" />
       <ReportsComparison order={order} />
       <DisputeThread subject={{ id: order.id, kind: "order", status: order.status, hasAgent: Boolean(order.agentId) }} viewer="admin" />
-      <div>
-        <label htmlFor="seller-pct" className="mb-1 block text-[13px] font-medium">Seller receives {sellerPct}% of the amount left after the transporter's fee</label>
-        <input id="seller-pct" type="range" min={0} max={100} step={5} value={sellerPct} onChange={(e) => setSellerPct(Number(e.target.value))} className="w-full" />
-        <div className="mt-2 flex flex-wrap gap-2">
-          {[[100, "Full release to seller"], [50, "Split 50/50"], [0, "Full refund to buyer"]].map(([v, l]) => (
-            <button key={v} onClick={() => setSellerPct(v as number)} aria-pressed={sellerPct === v} className={`min-h-10 rounded-full border px-3.5 text-[13px] font-medium ${sellerPct === v ? "border-primary bg-primary-subtle text-primary" : "border-border bg-surface text-body hover:bg-canvas"}`}>{l}</button>
-          ))}
+      <div className="space-y-2">
+        <p className="text-[13px] font-medium">Dispute outcome</p>
+        <div role="group" aria-label="Choose dispute outcome" className="grid grid-cols-2 gap-2">
+          <button type="button" disabled={decisionRecorded} onClick={() => setChoice(0)} aria-pressed={sellerPct === 0} className={`min-h-11 rounded-control border px-3 text-[13px] font-medium transition-colors ${sellerPct === 0 ? "border-primary bg-primary-subtle text-primary" : "border-border bg-surface text-body hover:bg-canvas"}`}>Refund buyer</button>
+          <button type="button" disabled={decisionRecorded} onClick={() => setChoice(100)} aria-pressed={sellerPct === 100} className={`min-h-11 rounded-control border px-3 text-[13px] font-medium transition-colors ${sellerPct === 100 ? "border-primary bg-primary-subtle text-primary" : "border-border bg-surface text-body hover:bg-canvas"}`}>Release seller</button>
         </div>
-      </div>
-      <div className="space-y-1 rounded-control bg-canvas p-3 text-[13.5px]" aria-live="polite">
-        {line("Buyer refunded", a.buyerMinor)}{line("Seller paid", a.sellerMinor)}{line("Transporter fee", a.agentMinor)}{line("Platform commission", a.platformMinor)}
+        <p className="text-[13px] text-body" aria-live="polite">{outcomeText}</p>
+        <p className="text-xs text-muted-foreground">Deal-agent and platform shares follow the selected seller outcome. Partial order splits are intentionally unavailable until provider sandbox verification.</p>
       </div>
       <div>
         <label htmlFor="res-note" className="mb-1 block text-[13px] font-medium">Resolution note (sent to both parties and kept in the audit log)</label>
-        <input id="res-note" value={note} onChange={(e) => setNote(e.target.value)} className="min-h-10 w-full rounded-control border border-border px-3 text-[13.5px]" placeholder="e.g. Photos confirm 15 of 120 crates spoiled" />
+        <input id="res-note" value={noteValue} onChange={(e) => setNote(e.target.value)} disabled={decisionRecorded} className="min-h-10 w-full rounded-control border border-border px-3 text-[13.5px] disabled:opacity-70" placeholder="Explain the evidence and outcome" />
       </div>
-      {!confirming ? <div className="flex gap-2"><Button disabled={!note.trim() || !allocationValid} onClick={() => setConfirming(true)}>Review resolution</Button><Button variant="ghost" onClick={onDone}>Close</Button></div> : (
+      {decisionRecorded ? (
+        <div className="space-y-2 rounded-control bg-warning-subtle p-3 text-[13px]">
+          <p className="font-medium text-ink">The {sellerPct === 0 ? "buyer-refund" : "seller-release"} decision is saved and cannot be changed.</p>
+          <p>Retrying applies the same recorded decision. TES will not mark funds as settled until EscrowPay confirms each payee transaction.</p>
+          <Button loading={resolve.isPending} onClick={() => resolve.mutate()}>Retry provider settlement</Button>
+          <Button variant="ghost" onClick={onDone}>Close</Button>
+        </div>
+      ) : !confirming ? (
+        <div className="flex gap-2"><Button disabled={sellerPct === null || !noteValue.trim()} onClick={() => setConfirming(true)}>Review resolution</Button><Button variant="ghost" onClick={onDone}>Close</Button></div>
+      ) : (
         <div role="alert" className="space-y-2 rounded-control bg-warning-subtle p-3 text-[13px]">
-          <p className="font-medium text-ink">This moves money and cannot be undone.</p>
-          <div className="flex gap-2"><Button variant="destructive" loading={resolve.isPending} onClick={() => resolve.mutate()}>Confirm and settle</Button><Button variant="ghost" onClick={() => setConfirming(false)}>Back</Button></div>
+          <p className="font-medium text-ink">This decision is immutable and may trigger separate provider transactions. It cannot be changed after submission.</p>
+          <p>{outcomeText}</p>
+          <div className="flex gap-2"><Button variant="destructive" loading={resolve.isPending} onClick={() => resolve.mutate()}>Confirm and record decision</Button><Button variant="ghost" onClick={() => setConfirming(false)}>Back</Button></div>
         </div>
       )}
     </Card>
