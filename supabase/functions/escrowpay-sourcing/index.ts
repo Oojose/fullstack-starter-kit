@@ -656,9 +656,9 @@ async function createCheckout(db: Db, ep: Api, userId: string, requestId: string
   const { data: initialRequest, error: requestError } = await db.from("sourcing_requests").select("*").eq("id", requestId).maybeSingle();
   if (requestError) throw new HttpError(500, "Could not load the sourcing request.");
   if (!initialRequest || initialRequest.client_id !== userId) throw new HttpError(403, "Only the client can approve and fund this sourcing quote.");
-  const { data: quote, error: quoteError } = await db.from("sourcing_quotes").select("*").eq("id", quoteId).eq("request_id", requestId).maybeSingle();
+  const { data: candidateQuote, error: quoteError } = await db.from("sourcing_quotes").select("id").eq("id", quoteId).eq("request_id", requestId).maybeSingle();
   if (quoteError) throw new HttpError(500, "Could not load the selected sourcing quote.");
-  if (!quote) throw new HttpError(404, "The selected sourcing quote was not found.");
+  if (!candidateQuote) throw new HttpError(404, "The selected sourcing quote was not found.");
 
   // This RPC locks the request row, verifies the latest quote, snapshots its allocation,
   // and moves the request to PAYMENT_PENDING in one transaction. Quote submission and
@@ -674,6 +674,9 @@ async function createCheckout(db: Db, ep: Api, userId: string, requestId: string
       || String(request.status ?? "") !== "PAYMENT_PENDING") {
     throw new HttpError(409, "The sourcing request could not be locked for this checkout.");
   }
+  const { data: quote, error: approvedQuoteError } = await db.from("sourcing_quotes").select("*")
+    .eq("id", quoteId).eq("request_id", requestId).maybeSingle();
+  if (approvedQuoteError || !quote) throw new HttpError(409, "The locked approved quote could not be reloaded.");
   const hasTransporter = Boolean(request.transporter_id);
   const plan = sourcingPlan(quote, hasTransporter);
   if (plan.totalMinor <= 0 || plan.totalMinor > Number(request.max_budget_minor ?? request.budget_minor ?? 0)) {
