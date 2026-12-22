@@ -7,11 +7,18 @@ type Db = any;
 /** Every status change goes through here: validated by the pure state machine, logged to sourcing_events + audit_log. */
 export async function transitionSourcing(db: Db, req: { id: string; status: string }, to: SourcingStatus, actorId: string | null, reason?: string, metadata: Record<string, unknown> = {}, patch: Record<string, unknown> = {}) {
   const ev = buildSourcingTransition({ from: req.status as SourcingStatus, to, actorId, reason, metadata });
-  const { error } = await db.from("sourcing_requests").update({ status: to, updated_at: ev.at, ...patch }).eq("id", req.id).eq("status", req.status); // optimistic: loses cleanly to a concurrent move
-  if (error) throw new Error("Could not update the request.");
-  await db.from("sourcing_events").insert({ request_id: req.id, actor_id: actorId, from_status: ev.from, to_status: ev.to, reason: ev.reason, metadata });
-  await db.from("audit_log").insert({ actor_user_id: actorId, action: `SOURCING_${to}`, entity_type: "sourcing_request", entity_id: req.id, before_state: { status: ev.from }, after_state: { status: to } });
+  const { error } = await db.rpc("transition_sourcing_request", {
+    p_request_id: req.id,
+    p_expected_status: ev.from,
+    p_to_status: ev.to,
+    p_actor_id: actorId,
+    p_reason: ev.reason,
+    p_metadata: ev.metadata,
+    p_patch: patch,
+  });
+  if (error) throw new Error("The sourcing transition, event and audit record could not be committed.");
   req.status = to;
+  Object.assign(req, patch);
 }
 
 export async function loadWeights(db: Db): Promise<SourcerWeights> {
