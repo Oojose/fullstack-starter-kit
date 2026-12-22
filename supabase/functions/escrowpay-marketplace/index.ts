@@ -159,7 +159,7 @@ async function createOrReuseCheckout(args: {
     const refundedMinor = Number(tx.refunded_minor ?? 0);
     const heldMinor = Number(tx.escrow_held_minor ?? tx.available_minor ?? fundedMinor - releasedMinor - refundedMinor);
     if (![fundedMinor, fundingFeeDeductedMinor, releasedMinor, refundedMinor, heldMinor].every(Number.isSafeInteger)
-        || fundingFeeDeductedMinor < 0 || fundedMinor + fundingFeeDeductedMinor !== args.amountMinor || releasedMinor !== 0 || refundedMinor !== 0 || heldMinor !== fundedMinor) {
+        || fundingFeeDeductedMinor < 0 || fundingFeeDeductedMinor !== 0 || fundedMinor + fundingFeeDeductedMinor !== args.amountMinor || releasedMinor !== 0 || refundedMinor !== 0 || heldMinor !== fundedMinor) {
       const { error: reviewError } = await args.db.from("payments").update({
         provider_last_status: providerStatus, provider_funded_amount: fundedMinor / 100,
         provider_metadata: { ...record(payment.provider_metadata), funding_fee_deducted_minor: fundingFeeDeductedMinor },
@@ -656,6 +656,9 @@ Deno.serve(async (req) => {
           payerId: row.payer_id, amount: Number(row.amount),
           payeeRole: String((row.provider_metadata as Record<string, unknown>).payee_role ?? ""),
           providerLastStatus: row.provider_last_status, status: row.status,
+          providerFundedAmount: row.provider_funded_amount == null ? null : Number(row.provider_funded_amount),
+          providerFundingFeeDeductedAmount: Number((row.provider_metadata as Record<string, unknown>).funding_fee_deducted_minor ?? 0) / 100,
+          providerReleasedAmount: Number(row.provider_released_amount ?? 0), providerRefundedAmount: Number(row.provider_refunded_amount ?? 0),
         })),
       });
       if (providerFeeFunded) {
