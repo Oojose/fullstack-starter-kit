@@ -126,6 +126,10 @@ begin
   from public.sourcing_provider_payments p
   join public.sourcing_requests r on r.id = p.request_id
   where p.request_id = p_request_id
+    and (
+      public.is_sourcing_party(p_request_id)
+      or (r.transporter_id = auth.uid() and p.payee_id = auth.uid() and p.payee_role = 'delivery_agent')
+    )
   order by p.created_at;
 end
 $function$;
