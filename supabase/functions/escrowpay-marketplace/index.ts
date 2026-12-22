@@ -162,7 +162,7 @@ async function createOrReuseCheckout(args: {
     const { error: fundingUpdateError } = await args.db.from("payments").update({
       provider_last_status: providerStatus, provider_funded_amount: fundedMinor / 100,
       provider_released_amount: 0, provider_refunded_amount: 0,
-      provider_funded_at: new Date().toISOString(), provider_released_amount: 0, provider_refunded_amount: 0,
+      provider_funded_at: new Date().toISOString(),
       provider_settlement_status: "pending", refund_status: "not_requested", status: "funded",
     }).eq("id", payment.id);
     if (fundingUpdateError) throw new HttpError(500, "Provider funding was confirmed but the payment record could not be updated.");
