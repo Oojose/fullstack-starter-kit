@@ -88,6 +88,19 @@ describe("EscrowPay multi-payee order allocation", () => {
     expect(deliveryFeeSharesFunded({ ...base, payments: [{ ...base.payments[0], status: "funding_review" }] })).toBe(false);
   });
 
+  it("never treats a refunded or settled row with a stale funded provider status as funded", () => {
+    expect(aggregateProviderOrderState([
+      { status: "refunded", providerLastStatus: "funded", amount: 100, providerFundedAmount: 100, providerRefundedAmount: 100 },
+    ])).toBe("refunded");
+    expect(aggregateProviderOrderState([
+      { status: "settled", providerLastStatus: "funded", amount: 100, providerFundedAmount: 100, providerReleasedAmount: 100 },
+    ])).toBe("settled");
+    expect(aggregateProviderOrderState([
+      { status: "settled", providerLastStatus: "funded", providerSettlementStatus: "settled", amount: 100, providerFundedAmount: 100, providerReleasedAmount: 100 },
+      { status: "refunded", providerLastStatus: "funded", amount: 100, providerFundedAmount: 100, providerRefundedAmount: 100 },
+    ])).toBe("mixed_terminal");
+  });
+
   it("classifies fully refunded and fully released orders separately", () => {
     expect(aggregateProviderOrderState([
       { status: "refunded", providerSettlementStatus: "settled", refundStatus: "succeeded" },
