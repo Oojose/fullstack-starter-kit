@@ -111,16 +111,22 @@ function SourcingResolveForm({ d, onDone }: { d: { id: string; productType: stri
   const [draftNote, setDraftNote] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [settlementPending, setSettlementPending] = useState(false);
-  const decisionConflict = d.decisionConflict || (d.sourcerPercent !== null && !d.resolutionNote);
-  const decisionRecorded = d.sourcerPercent !== null && !decisionConflict;
-  const savedDecision = decisionRecorded || settlementPending;
+  const decisionRecorded = d.sourcerPercent !== null;
   const pct = decisionRecorded ? Number(d.sourcerPercent) : draftPct;
   const noteValue = decisionRecorded ? (d.resolutionNote ?? "") : draftNote;
-  const sourcerMinor = Math.floor((d.sourcerAmountMinor * Math.round(pct * 100)) / 10_000);
-  const deliveryMinor = d.deliveryCompleted ? d.deliveryAgentAmountMinor : 0;
+  const computedSourcerMinor = Math.floor((d.sourcerAmountMinor * Math.round(pct * 100)) / 10_000);
+  const computedDeliveryMinor = d.deliveryCompleted ? d.deliveryAgentAmountMinor : 0;
+  const savedTargetsConflict = decisionRecorded && (
+    (d.sourcerSettlementMinor != null && Number(d.sourcerSettlementMinor) !== computedSourcerMinor)
+    || (d.deliverySettlementMinor != null && Number(d.deliverySettlementMinor) !== computedDeliveryMinor)
+  );
+  const decisionConflict = d.decisionConflict || (decisionRecorded && !noteValue.trim()) || savedTargetsConflict;
+  const savedDecision = (decisionRecorded && !decisionConflict) || settlementPending;
+  const sourcerMinor = decisionRecorded && d.sourcerSettlementMinor != null ? Number(d.sourcerSettlementMinor) : computedSourcerMinor;
+  const deliveryMinor = decisionRecorded && d.deliverySettlementMinor != null ? Number(d.deliverySettlementMinor) : computedDeliveryMinor;
   const clientMinor = Math.max(0, d.escrowMinor - sourcerMinor - deliveryMinor);
   const providerTotal = d.sourcerAmountMinor + d.deliveryAgentAmountMinor + d.platformAmountMinor;
-  const allocationValid = providerTotal === d.escrowMinor && clientMinor >= 0;
+  const allocationValid = providerTotal === d.escrowMinor && clientMinor >= 0 && !decisionConflict;
   const resolve = useMutation({
     mutationFn: () => adminRepository.resolveSourcingDispute(d.id, pct, noteValue),
     onSuccess: (result) => {
