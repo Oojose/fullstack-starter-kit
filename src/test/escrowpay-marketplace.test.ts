@@ -191,6 +191,13 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(edge).toContain('["approved_for_provider_refund", "provider_pending", "provider_failed", "refunded"]');
   });
 
+  it("does not display synthetic transporter accounts in the production admin workspace", () => {
+    const adminPages = read("src/features/admin/pages.tsx");
+    expect(adminPages).toContain("No sample or seeded transporter accounts are shown in this workspace.");
+    expect(adminPages).not.toContain("Reliable veteran");
+    expect(adminPages).not.toContain("Brand-new transporter");
+  });
+
   it("blocks all historical provider payments from internal settlement and dispute tasks", () => {
     const settle = read("supabase/functions/_shared/settleOrder.ts");
     expect(settle).toContain("p.provider_name === \"paystack\"");
