@@ -511,6 +511,9 @@ async function applyTargets(db: Db, ep: Api, payments: Record<string, unknown>[]
     if (currentReleased > target.release || currentRefunded > target.refund) {
       throw new HttpError(409, "EscrowPay settlement exceeds the recorded sourcing decision. Manual reconciliation is required.");
     }
+    if (currentReleased < target.release) {
+      throw new HttpError(409, "EscrowPay release is still processing. The related refund will wait until the payee release is confirmed.");
+    }
     refundDelta = target.refund - currentRefunded;
     if (refundDelta > heldMinor(tx)) {
       throw new HttpError(409, "EscrowPay-held funds are insufficient for the approved sourcing refund. Manual reconciliation is required.");
@@ -540,19 +543,26 @@ async function syncSourcingSettlement(db: Db, requestId: string) {
   if (quoteError || !approvedQuote) throw new HttpError(409, "The approved sourcing quote is missing during settlement.");
   assertSourcingPaymentRows(request, approvedQuote, payments);
   const metadata = payments.map((p) => record(p.provider_metadata));
-  const settlementType = String(metadata.find((m) => m.settlement_type)?.settlement_type ?? "");
-  if (!settlementType) return { settled: false, pending: true };
-  const complete = payments.every((p) => {
-    const m = record(p.provider_metadata);
+  const settlementTypes = metadata.map((m) => String(m.settlement_type ?? ""));
+  if (settlementTypes.every((type) => !type)) return { settled: false, pending: true };
+  if (settlementTypes.some((type) => !type) || new Set(settlementTypes).size !== 1
+      || !["receipt", "procurement_failed", "dispute"].includes(settlementTypes[0])) {
+    throw new HttpError(409, "Sourcing settlement instructions are incomplete or inconsistent. The internal ledger remains unchanged.");
+  }
+  const settlementType = settlementTypes[0];
+  const complete = payments.every((p, index) => {
+    const m = metadata[index];
     const released = Number(p.provider_released_minor ?? 0);
     const refunded = Number(p.provider_refunded_minor ?? 0);
-    const targetRelease = Number(m.settlement_release_minor ?? 0);
-    const targetRefund = Number(m.settlement_refund_minor ?? 0);
-    if (![released, refunded, targetRelease, targetRefund].every(Number.isSafeInteger)
-        || released < 0 || refunded < 0 || targetRelease < 0 || targetRefund < 0
+    const targetRelease = Number(m.settlement_release_minor);
+    const targetRefund = Number(m.settlement_refund_minor);
+    const amount = Number(p.amount_minor);
+    if (![released, refunded, targetRelease, targetRefund, amount].every(Number.isSafeInteger)
+        || released < 0 || refunded < 0 || targetRelease < 0 || targetRefund < 0 || amount <= 0
+        || targetRelease + targetRefund !== amount
         || released > targetRelease || refunded > targetRefund
-        || released + refunded > Number(p.amount_minor)) {
-      throw new HttpError(409, "Provider settlement balances exceed the recorded sourcing decision. Manual reconciliation is required.");
+        || released + refunded > amount) {
+      throw new HttpError(409, "Provider settlement balances exceed or do not match the recorded sourcing decision. Manual reconciliation is required.");
     }
     return released === targetRelease && refunded === targetRefund;
   });
