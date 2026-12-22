@@ -47,7 +47,7 @@ async function syncOrderProviderStatus(db: ReturnType<typeof createClient<any>>,
 async function syncDeliveryFeePaidAt(db: ReturnType<typeof createClient<any>>, order: Record<string, unknown>) {
   const feeMinor = Math.round(Number(order.delivery_fee ?? 0) * 100);
   if (!Number.isSafeInteger(feeMinor) || feeMinor <= 0) return false;
-  const { data: rows } = await db.from("payments").select("payer_id,amount,status,provider_last_status,provider_metadata")
+  const { data: rows } = await db.from("payments").select("payer_id,amount,status,provider_last_status,provider_funded_amount,provider_released_amount,provider_refunded_amount,provider_metadata")
     .eq("order_id", String(order.id)).eq("provider_name", "escrowpay").eq("payment_model", "escrowpay_marketplace");
   const deliveryRows = (rows ?? []).filter((row: Record<string, unknown>) =>
     row.provider_metadata && typeof row.provider_metadata === "object"
@@ -59,7 +59,10 @@ async function syncDeliveryFeePaidAt(db: ReturnType<typeof createClient<any>>, o
     payments: deliveryRows.map((row: Record<string, unknown>) => ({
       payerId: String(row.payer_id), amount: Number(row.amount),
       payeeRole: String((row.provider_metadata as Record<string, unknown>).payee_role ?? ""),
-      providerLastStatus: row.provider_last_status as string, status: row.status as string,
+      providerLastStatus: row.provider_last_status as string,
+      providerFundedAmount: Number(row.provider_funded_amount ?? 0),
+      providerReleasedAmount: Number(row.provider_released_amount ?? 0),
+      providerRefundedAmount: Number(row.provider_refunded_amount ?? 0),
     })),
   });
   if (funded) await db.from("orders").update({ fee_share_paid_at: new Date().toISOString() })
