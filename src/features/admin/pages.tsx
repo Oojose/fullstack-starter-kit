@@ -30,7 +30,9 @@ function ResolveForm({ order, onDone }: { order: Order; onDone: () => void }) {
   const fee = toMinor(order.deliveryFee ?? 0);
   const buyerShare = order.feePayer === "buyer_pays" ? fee : order.feePayer === "split" ? Math.floor(fee / 2) : 0;
   const escrow = toMinor(order.total) + buyerShare;
-  const commissionBps = Math.round(((order.platformCommissionAmount ?? 0) / Math.max(order.total, 1)) * 10_000) || 500;
+  const commissionBps = order.platformCommissionAmount == null
+    ? 500 // Legacy orders without a locked commission retain the historical 5% rule.
+    : Math.round((order.platformCommissionAmount / Math.max(order.total, 1)) * 10_000);
   const a = useMemo(() => allocateDisputeResolution({ escrowMinor: escrow, deliveryFeeMinor: order.agentId ? fee : 0, sellerBps: Math.round(sellerPct * 100), commissionBps }), [escrow, fee, sellerPct, commissionBps, order.agentId]);
   const resolve = useMutation({
     mutationFn: () => adminRepository.resolveDispute(order.id, sellerPct, note),
