@@ -534,7 +534,7 @@ Deno.serve(async (req) => {
       await enforceRateLimit(db, userId, "escrowpay:checkout:daily", { limit: 20, windowMs: 86_400_000 }, "starting checkouts today");
       const orderId = body.orderId;
       if (typeof orderId !== "string") throw new HttpError(400, "orderId is required.");
-      const { data: order } = await db.from("orders").select("id,buyer_id,seller_id,status,total,currency,fulfillment_type,terms_accepted_at,buyer_purchase_terms_accepted_at,platform_commission_pct,marketplace_resolution_status,deal_agent_id").eq("id", orderId).maybeSingle();
+      const { data: order } = await db.from("orders").select("id,buyer_id,seller_id,status,total,currency,fulfillment_type,terms_accepted_at,buyer_purchase_terms_accepted_at,platform_commission_pct,marketplace_resolution_status,marketplace_resolution_seller_percent,delivered_at,receipt_confirmed_at,deal_agent_id").eq("id", orderId).maybeSingle();
       if (!order) throw new HttpError(404, "Order not found.");
       if (order.buyer_id === order.seller_id) throw new HttpError(409, "A buyer cannot purchase their own order.");
       if (!["pickup", "seller_delivery"].includes(String(order.fulfillment_type ?? ""))) throw new HttpError(409, "EscrowPay checkout is available only for orders explicitly agreed as pickup or seller delivery.");
@@ -858,11 +858,18 @@ Deno.serve(async (req) => {
           const { data: admin } = await db.from("profiles").select("is_platform_admin").eq("id", userId).maybeSingle();
           if (!admin?.is_platform_admin) throw new HttpError(403, "Only a platform administrator can execute a dispute release.");
           await requireMfa(req, db, userId, parseAdminRequirement(Deno.env.get("MFA_ADMIN_POLICY")));
-          const resolvedStatus = ["closed_no_refund", "approved_for_provider_refund", "provider_refunded"].includes(order.marketplace_resolution_status);
-          if (!alreadyReleased && (order.status !== "DISPUTED" || !resolvedStatus)) {
-            throw new HttpError(409, "Dispute release requires a recorded admin resolution.");
+          const role = String(savedPaymentMetadata.payee_role ?? "");
+          const sellerPercent = Number(order.marketplace_resolution_seller_percent);
+          const resolutionStatus = String(order.marketplace_resolution_status ?? "");
+          const deliveryCompleted = Boolean(order.delivered_at || order.receipt_confirmed_at);
+          const releaseAuthorized =
+            (sellerPercent === 100 && resolutionStatus === "closed_no_refund" && (role !== "delivery_agent" || deliveryCompleted))
+            || (sellerPercent === 0 && resolutionStatus === "approved_for_provider_refund" && role === "delivery_agent" && deliveryCompleted);
+          if (!releaseAuthorized) throw new HttpError(409, "This payee is not eligible for release under the immutable dispute decision.");
+          if (!alreadyReleased && order.status !== "DISPUTED") {
+            throw new HttpError(409, "Dispute release requires an open dispute with a recorded admin decision.");
           }
-          if (alreadyReleased && !["SETTLED", "REFUNDED", "DISPUTED"].includes(order.status)) {
+          if (alreadyReleased && !["SETTLED", "REFUNDED", "DISPUTED", "CLOSED"].includes(order.status)) {
             throw new HttpError(409, "The order is not in a state that can confirm this completed release.");
           }
         } else {
@@ -890,7 +897,7 @@ Deno.serve(async (req) => {
         const fingerprint = await digest(`${payment.provider_transaction_id}:${operation}:${amountMinor}:NGN`);
         const { data: prior } = await db.from("marketplace_provider_operations").select("id,status,response_summary")
           .eq("idempotency_key", idempotencyKey).maybeSingle();
-        if (prior?.status === "succeeded") return jsonResponse({ ok: true, reused: true, operation: prior.response_summary });
+        
         const priorSummary = prior?.response_summary && typeof prior.response_summary === "object" ? prior.response_summary as Record<string, unknown> : {};
         const baselineReleased = Number(priorSummary.baseline_released_minor ?? releasedMinor);
         if (prior && releasedMinor >= baselineReleased + amountMinor) {
@@ -960,10 +967,16 @@ Deno.serve(async (req) => {
       }
       const paymentMetadata = payment.provider_metadata && typeof payment.provider_metadata === "object"
         ? payment.provider_metadata as Record<string, unknown> : {};
-      const deliveryFeeRefund = paymentMetadata.payee_role === "delivery_agent" && order.marketplace_resolution_status === "closed_no_refund";
-      const refundApproved = order.marketplace_resolution_status === "approved_for_provider_refund" || deliveryFeeRefund;
-      if (!alreadyRefunded && (!refundApproved || !["DISPUTED", "CANCELLED"].includes(order.status))) {
-        throw new HttpError(409, "Refund requires an approved dispute outcome for this payee payment.");
+      const role = String(paymentMetadata.payee_role ?? "");
+      const sellerPercent = Number(order.marketplace_resolution_seller_percent);
+      const resolutionStatus = String(order.marketplace_resolution_status ?? "");
+      const deliveryCompleted = Boolean(order.delivered_at || order.receipt_confirmed_at);
+      const buyerRefundDecision = sellerPercent === 0 && resolutionStatus === "approved_for_provider_refund";
+      const deliveryFeeRefund = role === "delivery_agent" && sellerPercent === 100
+        && resolutionStatus === "closed_no_refund" && !deliveryCompleted;
+      const refundApproved = (buyerRefundDecision && (role !== "delivery_agent" || !deliveryCompleted)) || deliveryFeeRefund;
+      if (!refundApproved || !["DISPUTED", "CANCELLED", "SETTLED", "REFUNDED", "CLOSED"].includes(order.status)) {
+        throw new HttpError(409, "Refund requires the matching immutable dispute decision for this payee payment.");
       }
       if (alreadyRefunded) {
         await db.from("payments").update({
@@ -977,7 +990,7 @@ Deno.serve(async (req) => {
         return jsonResponse({ ok: true, reused: true, fully_refunded: true, refunded_minor: refundedMinor });
       }
       const { data: refundRequest } = await db.from("marketplace_refund_requests").select("id,reason,status")
-        .eq("order_id", orderId).eq("payment_id", payment.id).eq("status", "approved_for_provider_refund")
+        .eq("order_id", orderId).eq("payment_id", payment.id).in("status", ["approved_for_provider_refund", "provider_pending", "provider_failed", "refunded"])
         .order("requested_at", { ascending: false }).limit(1).maybeSingle();
       if (!refundRequest) throw new HttpError(409, "No approved refund request exists for this order.");
       const amountMinor = Number(body.amountMinor ?? availableMinor);
@@ -1023,7 +1036,7 @@ Deno.serve(async (req) => {
       try {
         const result = unwrapData(await ep.request<Record<string, unknown>>(
           `/transactions/${encodeURIComponent(payment.provider_transaction_id)}/refunds`,
-          { method: "POST", idempotencyKey, body: { amount_minor: amountMinor, source: "escrow_held", beneficiary_party_id: await resolvePaymentPayeePartyId(db, payment), reason: String(refundRequest.reason ?? "TES approved refund") } },
+          { method: "POST", idempotencyKey, body: { amount_minor: amountMinor, source: "escrow_held", beneficiary_party_id: String(savedPaymentMetadata.payee_party_id ?? ""), reason: String(refundRequest.reason ?? "TES approved refund") } },
         ));
         const confirmed = unwrapData(await ep.transaction(payment.provider_transaction_id));
         const nowRefunded = Number(confirmed.refunded_minor ?? confirmed.refunded_amount_minor ?? 0);
@@ -1036,7 +1049,7 @@ Deno.serve(async (req) => {
         await db.from("payments").update({
           provider_refunded_amount: nowRefunded / 100, provider_refunded_at: allRefunded ? new Date().toISOString() : null,
           provider_last_status: String(confirmed.status ?? txStatus), refund_status: allRefunded ? "succeeded" : "processing",
-          provider_settlement_status: allRefunded && releasedMinor > 0 ? "settled" : "pending",
+          provider_settlement_status: allRefunded ? "settled" : "pending",
           status: allRefunded ? "refunded" : "processing",
         }).eq("id", payment.id);
         if (allRefunded) await syncOrderProviderStatus(db, orderId);
