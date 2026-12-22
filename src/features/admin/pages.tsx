@@ -74,7 +74,7 @@ function ResolveForm({ order, onDone }: { order: Order; onDone: () => void }) {
   );
 }
 
-function SourcingResolveForm({ d, onDone }: { d: { id: string; productType: string; clientName: string; sourcerName: string | null; escrowMinor: number; currency: string }; onDone: () => void }) {
+function SourcingResolveForm({ d, onDone }: { d: { id: string; productType: string; clientName: string; sourcerName: string | null; escrowMinor: number; currency: string; sourcerAmountMinor: number; deliveryAgentAmountMinor: number; platformAmountMinor: number; deliveryCompleted: boolean }; onDone: () => void }) {
   const qc = useQueryClient();
   const [pct, setPct] = useState(50);
   const [note, setNote] = useState("");
