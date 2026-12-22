@@ -33,8 +33,9 @@ export function TransporterPayoutPanel({
   const allSharesFunded = !shares.platformMinor && deliveryFeeSharesFunded({
     feeMinor, payer: feePayer, buyerId, sellerId,
     payments: rows.map((payment) => ({
-      payerId: payment.payerId ?? "", amount: payment.amount, payeeRole: payment.payeeRole,
+      payerId: payment.payerId ?? "", amount: payment.amount, payeeRole: payment.payeeRole, status: payment.status,
       providerLastStatus: payment.providerStatus, providerFundedAmount: payment.providerFundedAmount,
+      providerFundingFeeDeductedAmount: payment.providerFundingFeeDeductedAmount,
       providerReleasedAmount: payment.providerReleasedAmount, providerRefundedAmount: payment.providerRefundedAmount,
     })),
   });
