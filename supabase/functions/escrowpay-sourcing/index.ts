@@ -209,6 +209,19 @@ async function createOrReuseSourcingCheckout(db: Db, ep: Api, args: {
       body: { version },
     }));
   }
+  active = unwrapData(await ep.transaction(transactionId));
+  const activeMetadata = record(active.metadata);
+  if (Number(active.amount_minor) !== args.amountMinor || String(active.currency ?? "").toUpperCase() !== args.currency.toUpperCase()
+      || String(activeMetadata.tes_sourcing_request_id ?? "") !== args.requestId
+      || String(activeMetadata.tes_quote_id ?? "") !== args.quoteId
+      || String(activeMetadata.tes_payee_role ?? "") !== args.payeeRole
+      || String(activeMetadata.tes_payer_role ?? "") !== "client"
+      || String(activeMetadata.tes_payer_party_id ?? "") !== args.payerPartyId
+      || String(activeMetadata.tes_payee_party_id ?? "") !== args.payeePartyId
+      || String(activeMetadata.tes_payout_account_id ?? "") !== args.payoutAccountId
+      || String(active.external_reference ?? "") !== externalReference) {
+    throw new HttpError(409, "EscrowPay did not preserve the exact sourcing payee transaction allocation. No checkout was opened.");
+  }
   const session = unwrapData(await ep.request<Record<string, unknown>>("/transactions/" + transactionId + "/checkout-sessions", {
     method: "POST", idempotencyKey: await stableUuid("tes:sourcing-checkout:" + args.requestId + ":" + args.quoteId + ":" + args.payeeRole),
     body: { allowed_channels: ["bank_transfer"] },
