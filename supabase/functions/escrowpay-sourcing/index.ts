@@ -108,8 +108,9 @@ async function updatePaymentFromTransaction(db: Db, payment: Record<string, unkn
     throw new HttpError(409, "EscrowPay transaction amount, currency or balance fields do not match the saved sourcing payment.");
   }
   const fundingFeeValid = Number.isSafeInteger(fundingFeeDeducted) && fundingFeeDeducted >= 0;
-  const underfunded = FUNDED.includes(status) && (!fundingFeeValid || funded + fundingFeeDeducted !== amount || fundingFeeDeducted !== 0);
+  const fundingAmountMismatch = !fundingFeeValid || fundingFeeDeducted !== 0 || funded + fundingFeeDeducted !== amount;
   const onHold = providerOnHold(tx);
+  const fundingReview = onHold || ((FUNDED.includes(status) || isFullyRefunded || isFullySettled) && fundingAmountMismatch);
   const isFullySettled = funded > 0 && released + refunded >= funded;
   const isFullyRefunded = refunded >= funded && released === 0 && funded > 0;
   const savedMeta = record(payment.provider_metadata);
@@ -127,7 +128,7 @@ async function updatePaymentFromTransaction(db: Db, payment: Record<string, unkn
     provider_settlement_status: isFullySettled ? "settled" : "pending",
     settled_at: isFullySettled ? (payment.settled_at ?? new Date().toISOString()) : payment.settled_at ?? null,
     refund_status: isFullyRefunded ? "succeeded" : refunded > 0 ? "partial" : "not_requested",
-    status: onHold || underfunded ? "funding_review" : isFullyRefunded ? "refunded" : isFullySettled ? "settled" : FUNDED.includes(status) ? "funded" : TERMINAL_FAILURE.includes(status) ? "failed" : "processing",
+    status: fundingReview ? "funding_review" : isFullyRefunded ? "refunded" : isFullySettled ? "settled" : FUNDED.includes(status) ? "funded" : TERMINAL_FAILURE.includes(status) ? "failed" : "processing",
     provider_metadata: updateMeta,
     updated_at: new Date().toISOString(),
   };
@@ -293,11 +294,12 @@ async function syncSourcingFunding(db: Db, requestId: string) {
   }
   const underfunded = expected.some((row) => row && (
     row.status === "funding_review" || record(row.provider_metadata).provider_compliance_hold === true
+    || (["refunded", "settled"].includes(String(row.status ?? "")) && !exactProviderFunding(row))
     || (String(row.provider_last_status ?? "") === "funded" && !exactProviderFunding(row))
   ));
   if (underfunded) {
     for (const row of expected) {
-      if (row && (row.status === "funding_review" || record(row.provider_metadata).provider_compliance_hold === true || (String(row.provider_last_status ?? "") === "funded" && !exactProviderFunding(row)))) {
+      if (row && (row.status === "funding_review" || record(row.provider_metadata).provider_compliance_hold === true || (["refunded", "settled"].includes(String(row.status ?? "")) && !exactProviderFunding(row)) || (String(row.provider_last_status ?? "") === "funded" && !exactProviderFunding(row)))) {
         await db.from("sourcing_provider_payments").update({ status: "funding_review", updated_at: new Date().toISOString() }).eq("id", row.id);
       }
     }
