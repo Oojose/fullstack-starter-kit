@@ -40,6 +40,7 @@ export function EscrowPaySetupPanel({ role }: Props) {
       }
       if (bankResult.data && Array.isArray(bankResult.data.banks)) setBanks(bankResult.data.banks as Bank[]);
       if (statusResult.error) setError("EscrowPay setup status could not be loaded. Please try again.");
+      else if (role !== "buyer" && bankResult.error) setError("The sandbox bank list could not be loaded. Refresh the page and try again.");
       setLoading(false);
     })();
     return () => { active = false; };
@@ -92,7 +93,7 @@ export function EscrowPaySetupPanel({ role }: Props) {
     <Card className="space-y-3">
       <div>
         <h3 className="font-semibold">EscrowPay test setup</h3>
-        <p className="mt-1 text-[12.5px] text-body">Test environment only. Identity numbers and full bank account numbers are sent directly to EscrowPay and are not stored in TES.</p>
+        <p className="mt-1 text-[12.5px] text-body">Test environment only. Use EscrowPay sandbox test fixtures; never enter real NIN/BVN or bank details here. Values are sent to EscrowPay and are not stored in TES.</p>
       </div>
       <div className="flex flex-wrap gap-2 text-[12px]">
         <span className={participantVerified ? "rounded-full bg-success-subtle px-2 py-1 text-success" : "rounded-full bg-warning-subtle px-2 py-1"}>Identity: {participantVerified ? "verified" : "required"}</span>
