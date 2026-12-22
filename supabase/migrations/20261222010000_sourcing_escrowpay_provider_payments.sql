@@ -458,7 +458,13 @@ begin
       or p_delivery_fee_minor is null or p_platform_fee_minor is null or p_charges_minor is null
       or p_goods_cost_minor < 0 or p_sourcer_fee_minor < 0
       or p_delivery_fee_minor < 0 or p_platform_fee_minor < 0 or p_charges_minor < 0
-      or (p_quantity is not null and p_quantity <= 0) then
+      or (p_goods_cost_minor::numeric + p_sourcer_fee_minor::numeric + p_delivery_fee_minor::numeric
+          + p_platform_fee_minor::numeric + p_charges_minor::numeric) <= 0
+      or (p_quantity is not null and p_quantity <= 0)
+      or length(coalesce(p_delivery_terms, '')) > 1000
+      or length(coalesce(p_quality_terms, '')) > 1000
+      or length(coalesce(p_seller_terms, '')) > 1000
+      or (p_expires_at is not null and p_expires_at <= now()) then
     raise exception 'Quote values are invalid.' using errcode = '22023';
   end if;
   select * into v_request from public.sourcing_requests where id = p_request_id for update;
