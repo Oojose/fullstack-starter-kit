@@ -134,13 +134,22 @@ async function createOrReuseCheckout(args: {
     throw new HttpError(409, "This payee transaction is not reusable. Support reconciliation is required before another attempt.");
   }
 
-  if (["funded", "partially_released", "released", "settled"].includes(providerStatus)) {
+  if (["partially_released", "released", "partially_refunded", "settled"].includes(providerStatus)) {
+    throw new HttpError(409, "This payee transaction is already in settlement. It cannot be reused as a funding checkout; support reconciliation is required.");
+  }
+  if (providerStatus === "funded") {
     const fundedMinor = Number(tx.funded_minor ?? 0);
-    await args.db.from("payments").update({
-      provider_last_status: providerStatus,
-      provider_funded_amount: Number.isSafeInteger(fundedMinor) ? fundedMinor / 100 : null,
+    const releasedMinor = Number(tx.released_minor ?? 0);
+    const refundedMinor = Number(tx.refunded_minor ?? 0);
+    if (!Number.isSafeInteger(fundedMinor) || fundedMinor !== args.amountMinor || releasedMinor !== 0 || refundedMinor !== 0) {
+      throw new HttpError(409, "EscrowPay-held funds do not exactly match this payee allocation. Manual reconciliation is required.");
+    }
+    const { error: fundingUpdateError } = await args.db.from("payments").update({
+      provider_last_status: providerStatus, provider_funded_amount: fundedMinor / 100,
+      provider_released_amount: 0, provider_refunded_amount: 0,
       provider_funded_at: new Date().toISOString(), status: "processing",
     }).eq("id", payment.id);
+    if (fundingUpdateError) throw new HttpError(500, "Provider funding was confirmed but the payment record could not be updated.");
     return { paymentId: payment.id, transactionId, checkoutUrl: null as string | null, funded: true, status: providerStatus, amountMinor: args.amountMinor };
   }
 
