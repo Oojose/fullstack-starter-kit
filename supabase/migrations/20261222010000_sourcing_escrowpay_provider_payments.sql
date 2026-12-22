@@ -128,12 +128,12 @@ begin
     'quoted_platform_fee_minor', 0,
     'escrow_minor', 0,
     'actual_goods_minor', null,
-    'location_text', r.location_text,
-    'location_lat', r.location_lat,
-    'location_lng', r.location_lng,
+    'location_text', case when r.status = any(array['DELIVERY_PENDING','IN_TRANSIT','DELIVERED_PENDING_RECEIPT','RECEIPT_CONFIRMED','INSPECTION_PERIOD_ACTIVE','SETTLEMENT_READY','SETTLED','CLOSED','DISPUTED','RESOLVED','REFUNDED']) then r.location_text else null end,
+    'location_lat', case when r.status = any(array['DELIVERY_PENDING','IN_TRANSIT','DELIVERED_PENDING_RECEIPT','RECEIPT_CONFIRMED','INSPECTION_PERIOD_ACTIVE','SETTLEMENT_READY','SETTLED','CLOSED','DISPUTED','RESOLVED','REFUNDED']) then r.location_lat else null end,
+    'location_lng', case when r.status = any(array['DELIVERY_PENDING','IN_TRANSIT','DELIVERED_PENDING_RECEIPT','RECEIPT_CONFIRMED','INSPECTION_PERIOD_ACTIVE','SETTLEMENT_READY','SETTLED','CLOSED','DISPUTED','RESOLVED','REFUNDED']) then r.location_lng else null end,
     'market_auto_resolved', r.market_auto_resolved,
     'transporter_id', r.transporter_id,
-    'delivery_destination', r.delivery_destination
+    'delivery_destination', case when r.status = any(array['DELIVERY_PENDING','IN_TRANSIT','DELIVERED_PENDING_RECEIPT','RECEIPT_CONFIRMED','INSPECTION_PERIOD_ACTIVE','SETTLEMENT_READY','SETTLED','CLOSED','DISPUTED','RESOLVED','REFUNDED']) then r.delivery_destination else '{}'::jsonb end
   )
   from public.sourcing_requests r
   where r.transporter_id = auth.uid()
@@ -199,12 +199,12 @@ begin
     'quoted_platform_fee_minor', 0,
     'escrow_minor', 0,
     'actual_goods_minor', null,
-    'location_text', v_request.location_text,
-    'location_lat', v_request.location_lat,
-    'location_lng', v_request.location_lng,
+    'location_text', case when v_request.status = any(array['DELIVERY_PENDING','IN_TRANSIT','DELIVERED_PENDING_RECEIPT','RECEIPT_CONFIRMED','INSPECTION_PERIOD_ACTIVE','SETTLEMENT_READY','SETTLED','CLOSED','DISPUTED','RESOLVED','REFUNDED']) then v_request.location_text else null end,
+    'location_lat', case when v_request.status = any(array['DELIVERY_PENDING','IN_TRANSIT','DELIVERED_PENDING_RECEIPT','RECEIPT_CONFIRMED','INSPECTION_PERIOD_ACTIVE','SETTLEMENT_READY','SETTLED','CLOSED','DISPUTED','RESOLVED','REFUNDED']) then v_request.location_lat else null end,
+    'location_lng', case when v_request.status = any(array['DELIVERY_PENDING','IN_TRANSIT','DELIVERED_PENDING_RECEIPT','RECEIPT_CONFIRMED','INSPECTION_PERIOD_ACTIVE','SETTLEMENT_READY','SETTLED','CLOSED','DISPUTED','RESOLVED','REFUNDED']) then v_request.location_lng else null end,
     'market_auto_resolved', v_request.market_auto_resolved,
     'transporter_id', v_request.transporter_id,
-    'delivery_destination', v_request.delivery_destination
+    'delivery_destination', case when v_request.status = any(array['DELIVERY_PENDING','IN_TRANSIT','DELIVERED_PENDING_RECEIPT','RECEIPT_CONFIRMED','INSPECTION_PERIOD_ACTIVE','SETTLEMENT_READY','SETTLED','CLOSED','DISPUTED','RESOLVED','REFUNDED']) then v_request.delivery_destination else '{}'::jsonb end
   );
 end
 $function$;
