@@ -46,7 +46,7 @@ export function PaymentsHomePage({ embedded = false }: { embedded?: boolean } = 
   const currency = rows[0]?.currency ?? "NGN";
   const sameCcy = rows.filter((p) => p.currency === currency);
   const otherCurrencies = rows.length > sameCcy.length;
-  const pendingTotal = sameCcy.filter((p) => p.status === "pending" || p.status === "processing").reduce((t, p) => t + p.amount, 0);
+  const pendingTotal = sameCcy.filter((p) => p.status === "pending" || p.status === "processing" || p.status === "funding_review").reduce((t, p) => t + p.amount, 0);
   const monthStart = new Date();
   monthStart.setDate(1);
   monthStart.setHours(0, 0, 0, 0);
@@ -85,7 +85,7 @@ export function PaymentsHomePage({ embedded = false }: { embedded?: boolean } = 
                 </div>
                 <div className="text-right">
                   <p className="text-[13.5px] font-medium">{money(p.amount, p.currency)}</p>
-                  <StatusBadge tone={p.status === "settled" ? "success" : p.status === "refunded" ? "info" : p.status === "failed" ? "danger" : "pending"}>{p.providerStatus === "funded" ? "Held in EscrowPay" : p.status}</StatusBadge>
+                  <StatusBadge tone={p.status === "funding_review" ? "warning" : p.status === "settled" ? "success" : p.status === "refunded" ? "info" : p.status === "failed" ? "danger" : "pending"}>{p.status === "funding_review" ? "Needs review" : p.providerStatus === "funded" ? "Held in EscrowPay" : p.status}</StatusBadge>
                 </div>
               </Card>
             ))}
