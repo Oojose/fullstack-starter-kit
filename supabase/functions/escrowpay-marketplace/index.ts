@@ -301,6 +301,7 @@ Deno.serve(async (req) => {
       await enforceRateLimit(db, userId, "escrowpay:onboard:10m", { limit: 1, windowMs: 600_000 }, "starting identity verification");
       await enforceRateLimit(db, userId, "escrowpay:onboard:daily", { limit: 3, windowMs: 86_400_000 }, "starting identity verification today");
       const { type, identifier, date_of_birth, company_type, consent } = body;
+      const providerEmail = type === "business_registration" ? String(body.email ?? "").trim().toLowerCase() : "";
       if (!["nin", "bvn", "business_registration"].includes(type) || typeof identifier !== "string" || !identifier.trim() ||
           consent !== true || typeof body.idempotencyKey !== "string" || !/^[0-9a-f-]{36}$/i.test(body.idempotencyKey)) {
         throw new HttpError(400, "Valid identity details and explicit consent are required.");
@@ -325,14 +326,14 @@ Deno.serve(async (req) => {
       if (type !== "business_registration" && !/^\d{4}-\d{2}-\d{2}$/.test(String(date_of_birth ?? ""))) {
         throw new HttpError(400, "Date of birth must use YYYY-MM-DD.");
       }
-      if (type === "business_registration" && !["rc", "bn", "it", "lp", "llp"].includes(company_type)) {
+      if (type === "business_registration" && (!["rc", "bn", "it", "lp", "llp"].includes(company_type) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(providerEmail))) {
         throw new HttpError(400, "A valid CAC company type is required.");
       }
       const { data: existing } = await db.from("marketplace_provider_participants").select("party_id,verification_status")
         .eq("provider_name", "escrowpay").eq("provider_environment", "test").eq("user_id", userId).maybeSingle();
       if (existing?.verification_status === "verified") return jsonResponse({ verified: true, partyId: existing.party_id, reused: true });
       const requestBody = {
-        type, identifier: identifier.trim(), email: authUser.email, external_reference: userId,
+        type, identifier: identifier.trim(), email: type === "business_registration" ? providerEmail : authUser.email, external_reference: userId,
         consent: true, consent_reference: consentReference, country_code: "NG",
         ...(type === "business_registration" ? { company_type } : { date_of_birth }),
       };
