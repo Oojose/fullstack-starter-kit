@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Gavel } from "lucide-react";
 import { Card } from "@/components/ui/Card";
@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { adminRepository, weightsValid, type FeeRuleVersion } from "@/lib/repositories";
 import { computeDeliveryFee, DEFAULT_FEE_RULES, type FeeRule, type VehicleMode } from "@/lib/delivery/calc";
-import { rankCandidates, type CandidateStats, type DispatchWeights } from "@/lib/dispatch";
+import { type DispatchWeights } from "@/lib/dispatch";
 import { DisputeThread } from "@/features/orders/DisputeThread";
 import { HandoverSummary, ReportsComparison } from "@/features/orders/DeliveryProtocol";
 import { money } from "@/lib/format";
@@ -310,19 +310,11 @@ const WEIGHT_FIELDS: { key: keyof DispatchWeights; label: string; hint: string }
   { key: "activeWorkloadPenalty", label: "Workload penalty", hint: "Subtracted per job in progress" },
   { key: "recentFailurePenalty", label: "Recent-failure penalty", hint: "Subtracted after a recent failed job" },
 ];
-const SAMPLE: (CandidateStats & { name: string })[] = [
-  { name: "Reliable veteran", isAvailable: true, serviceAreaMatches: true, categoryMatches: true, totalOffered: 80, totalAccepted: 72, totalDeclined: 6, totalExpired: 2, totalCompleted: 70, totalFailed: 2, rating: 4.8, activeWorkload: 1, lastFailureAt: null },
-  { name: "Fast but flaky", isAvailable: true, serviceAreaMatches: true, categoryMatches: true, totalOffered: 40, totalAccepted: 38, totalDeclined: 1, totalExpired: 1, totalCompleted: 28, totalFailed: 10, rating: 4.1, activeWorkload: 0, lastFailureAt: new Date(Date.now() - 86_400_000).toISOString() },
-  { name: "Brand-new transporter", isAvailable: true, serviceAreaMatches: true, categoryMatches: true, totalOffered: 0, totalAccepted: 0, totalDeclined: 0, totalExpired: 0, totalCompleted: 0, totalFailed: 0, rating: 0, activeWorkload: 0, lastFailureAt: null },
-  { name: "Busy top performer", isAvailable: true, serviceAreaMatches: true, categoryMatches: true, totalOffered: 120, totalAccepted: 115, totalDeclined: 3, totalExpired: 2, totalCompleted: 113, totalFailed: 2, rating: 4.9, activeWorkload: 4, lastFailureAt: null },
-];
-
 export function AdminDispatchPage() {
   const qc = useQueryClient();
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["admin-weights"], queryFn: () => adminRepository.getActiveWeights() });
   const [w, setW] = useState<DispatchWeights | null>(null);
   useEffect(() => { if (data) setW(data); }, [data]);
-  const ranked = useMemo(() => (w && weightsValid(w) ? rankCandidates(SAMPLE, w) : []), [w]);
   if (isError) return <ErrorState message="Dispatch weights couldn't load." onRetry={() => void refetch()} />;
   if (isLoading || !w) return <Skeleton className="h-64" />;
   const valid = weightsValid(w);
@@ -335,13 +327,10 @@ export function AdminDispatchPage() {
         <NumberField id="timeout" label="Offer timeout" value={w.offerTimeoutMinutes} onChange={(n) => setW({ ...w, offerTimeoutMinutes: n })} suffix="min" />
       </Card>
       {!valid && <p role="alert" className="text-[13px] text-danger">Weights must be non-negative numbers and the timeout at least 1 minute.</p>}
-      <div><h2 className="mb-2">Who would be offered first</h2>
-        <ol className="space-y-1.5" aria-live="polite">{ranked.map((r) => (
-          <li key={r.name} className="flex items-center justify-between rounded-control border border-border bg-surface px-3 py-2 text-[13.5px]">
-            <span><b className="mr-2 text-primary">#{r.rank}</b>{r.name}</span><span className="text-body">score {r.score.toFixed(1)}</span>
-          </li>))}</ol>
-        <p className="mt-1.5 text-[12px] text-body">Previewed against four sample transporters using the same scoring code dispatch runs.</p>
-      </div>
+      <Card className="space-y-2">
+        <h2 className="text-[15px] font-semibold">Live dispatch evaluation</h2>
+        <p className="text-[13.5px] text-body">These weights are applied to real eligible transporter records when a delivery offer is created. Rankings depend on each request's service area, vehicle requirements, availability, workload and recorded performance. No sample or seeded transporter accounts are shown in this workspace.</p>
+      </Card>
       <PublishBar label="Publish dispatch weights" disabled={!valid} onPublish={async (note) => { try { await adminRepository.publishWeights(w, note); await qc.invalidateQueries({ queryKey: ["admin-weights"] }); pushToast("success", "Dispatch weights published."); } catch (e) { pushToast("error", errMsg(e)); } }} />
     </div>
   );
