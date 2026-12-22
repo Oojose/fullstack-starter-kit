@@ -15,6 +15,7 @@ function mapPayment(r: Record<string, unknown>): PaymentIntent {
     providerStatus: typeof r.provider_last_status === "string" ? r.provider_last_status : null,
     providerSettlementStatus: typeof r.provider_settlement_status === "string" ? r.provider_settlement_status : null,
     providerFundedAmount: typeof r.provider_funded_amount === "number" ? r.provider_funded_amount : Number(r.provider_funded_amount ?? 0),
+    providerFundingFeeDeductedAmount: Number(metadata.funding_fee_deducted_minor ?? 0) / 100,
     providerReleasedAmount: typeof r.provider_released_amount === "number" ? r.provider_released_amount : Number(r.provider_released_amount ?? 0),
     providerRefundedAmount: typeof r.provider_refunded_amount === "number" ? r.provider_refunded_amount : Number(r.provider_refunded_amount ?? 0),
   };
