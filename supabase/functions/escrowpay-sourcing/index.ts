@@ -241,6 +241,10 @@ async function createOrReuseSourcingCheckout(db: Db, ep: Api, args: {
       || String(active.external_reference ?? "") !== externalReference) {
     throw new HttpError(409, "EscrowPay did not preserve the exact sourcing payee transaction allocation. No checkout was opened.");
   }
+  payment = await updatePaymentFromTransaction(db, payment, active);
+  if (payment.status === "funding_review") {
+    throw new HttpError(409, "EscrowPay has flagged this sourcing payee transaction for review. No checkout was opened.");
+  }
   const session = unwrapData(await ep.request<Record<string, unknown>>("/transactions/" + transactionId + "/checkout-sessions", {
     method: "POST", idempotencyKey: await stableUuid("tes:sourcing-checkout:" + args.requestId + ":" + args.quoteId + ":" + args.payeeRole),
     body: { allowed_channels: ["bank_transfer"] },
