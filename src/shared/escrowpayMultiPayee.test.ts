@@ -53,6 +53,18 @@ describe("EscrowPay multi-payee order allocation", () => {
     ])).toBe("funded");
   });
 
+  it("requires exact provider-held amounts before aggregating order funding", () => {
+    expect(aggregateProviderOrderState([
+      { providerLastStatus: "funded", amount: 100, providerFundedAmount: 99.99, providerReleasedAmount: 0, providerRefundedAmount: 0 },
+    ])).toBe("pending");
+    expect(aggregateProviderOrderState([
+      { providerLastStatus: "funded", amount: 100, providerFundedAmount: 100, providerReleasedAmount: 0, providerRefundedAmount: 0 },
+    ])).toBe("funded");
+    expect(aggregateProviderOrderState([
+      { providerLastStatus: "funded", amount: 100, providerFundedAmount: 100, providerReleasedAmount: 1, providerRefundedAmount: 0 },
+    ])).toBe("pending");
+  });
+
   it("does not accept released, refunded or underfunded delivery-fee transactions", () => {
     const base = {
       feeMinor: 100, payer: "buyer_pays" as const, buyerId: "buyer-1", sellerId: "seller-1",
