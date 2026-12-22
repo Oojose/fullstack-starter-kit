@@ -160,13 +160,30 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(edge).toContain('Deno.env.get("ESCROWPAY_REFUND_SANDBOX_VERIFIED") !== "true"');
   });
 
-  it("limits admin dispute resolution to explicit full refund or full seller release outcomes", () => {
+  it("locks order dispute outcomes to immutable full refund or full seller release decisions", () => {
     const dispute = read("supabase/functions/resolve-dispute/index.ts");
-    expect(dispute).toContain("[0,100].includes(sellerPercent)");
+    const adminPages = read("src/features/admin/pages.tsx");
+    expect(dispute).toContain("sellerPercent !== 0 && sellerPercent !== 100");
+    expect(dispute).toContain("marketplace_resolution_seller_percent");
+    expect(dispute).toContain("ESCROWPAY_DISPUTE_DECISION_RECORDED");
+    expect(dispute).toContain('body: JSON.stringify({ action: "reconcile", transactionId: payment.provider_transaction_id })');
     expect(dispute).toContain('const action = shouldRefundPayment(payment) ? "refund" : "admin_release"');
     expect(dispute).toContain("const deliveryCompleted = Boolean(order.delivered_at || order.receipt_confirmed_at)");
     expect(dispute).toContain('requireMfa(req, db, adminId, "always")');
     expect(dispute).toContain("approved_for_provider_refund");
+    expect(adminPages).toContain("Refund buyer");
+    expect(adminPages).toContain("Release seller");
+    expect(adminPages).toContain("Partial order splits are intentionally unavailable until provider sandbox verification.");
+    expect(adminPages).not.toContain('type="range" min={0} max={100} step={5}');
+  });
+
+  it("revalidates payout ownership before release but refunds only to the original payer", () => {
+    expect(edge).toContain("payout.user_id) !== participantUserId");
+    expect(edge).toContain("payout.payout_eligible !== true");
+    expect(edge).toContain("The saved payee payout destination is no longer verified and eligible for release.");
+    expect(edge).toContain('beneficiary_party_id: String(savedPaymentMetadata.payee_party_id ?? "")');
+    expect(edge).toContain('provider_settlement_status: allRefunded ? "settled" : "pending"');
+    expect(edge).toContain('["approved_for_provider_refund", "provider_pending", "provider_failed", "refunded"]');
   });
 
   it("blocks all historical provider payments from internal settlement and dispute tasks", () => {
