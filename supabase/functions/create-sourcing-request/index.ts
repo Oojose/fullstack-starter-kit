@@ -44,7 +44,7 @@ Deno.serve(idempotent("create-sourcing-request", async (req) => {
     const { error: itemError } = await db.from("sourcing_items").insert({ request_id: r.id, description: b.description ?? b.productType, quantity: b.quantity, unit: b.unit ?? null, attributes: b.attributes ?? {} });
     if (itemError) throw new HttpError(500, "The sourcing request was created but its item details could not be saved. Support reconciliation is required.");
     await transitionSourcing(db, r, "SUBMITTED", clientId);
-    await transitionSourcing(db, r, "MATCHING", null);
+    await transitionSourcing(db, r, "MATCHING", null, "Request submitted for Sourcer matching.");
     const queued = await startSourcerMatching(db, r);
     if (queued === 0) await transitionSourcing(db, r, "REJECTED", null, "No eligible Sourcer serves this market and category yet.");
     else await transitionSourcing(db, r, "SOURCER_OFFERED", null);
