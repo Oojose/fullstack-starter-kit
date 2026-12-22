@@ -73,7 +73,7 @@ async function createOrReuseCheckout(args: {
       provider: "escrowpay", provider_name: "escrowpay", provider_environment: "test",
       payment_model: "escrowpay_marketplace", status: "pending",
       provider_settlement_status: "pending", refund_status: "not_requested",
-      provider_metadata: { order_reference: args.orderId, ...metadata, allocation_minor: args.amountMinor, payee_party_id: args.payeePartyId, payout_account_id: args.payoutAccountId },
+      provider_metadata: { order_reference: args.orderId, ...metadata, allocation_minor: args.amountMinor, payer_party_id: args.payerPartyId, payee_party_id: args.payeePartyId, payout_account_id: args.payoutAccountId },
     }).select("*").single();
     if (insertError?.code === "23505") {
       const retry = await args.db.from("payments").select("*")
@@ -96,7 +96,7 @@ async function createOrReuseCheckout(args: {
     const existingMetadata = payment.provider_metadata && typeof payment.provider_metadata === "object"
       ? payment.provider_metadata as Record<string, unknown> : {};
     const { error: metadataError } = await args.db.from("payments").update({
-      provider_metadata: { ...existingMetadata, ...metadata, allocation_minor: args.amountMinor, payee_party_id: args.payeePartyId, payout_account_id: args.payoutAccountId },
+      provider_metadata: { ...existingMetadata, ...metadata, allocation_minor: args.amountMinor, payer_party_id: args.payerPartyId, payee_party_id: args.payeePartyId, payout_account_id: args.payoutAccountId },
     }).eq("id", payment.id);
     if (metadataError) throw new HttpError(500, "Could not save the verified payee identity on the payment record.");
   }
@@ -114,7 +114,7 @@ async function createOrReuseCheckout(args: {
         payout_preference: "manual", release_policy: "manual_only", refund_policy: "manual_only",
         marketplace_commission_bps: 0, external_reference: `${args.orderId}:${args.payeeRole}:${args.payerRole}`,
         description: args.description,
-        metadata: { tes_order_id: args.orderId, tes_payee_role: args.payeeRole, tes_payer_role: args.payerRole },
+        metadata: { tes_order_id: args.orderId, tes_payee_role: args.payeeRole, tes_payer_role: args.payerRole, tes_payer_party_id: args.payerPartyId, tes_payee_party_id: args.payeePartyId, tes_payout_account_id: args.payoutAccountId },
       },
     }));
     transactionId = typeof created.id === "string" ? created.id : typeof created.transaction_id === "string" ? created.transaction_id : null;
@@ -129,6 +129,19 @@ async function createOrReuseCheckout(args: {
   let providerStatus = String(tx.status ?? "").toLowerCase();
   const underReview = ["under_review", "compliance_hold", "administrative_hold", "on_hold", "held"].includes(providerStatus)
     || tx.compliance_hold === true || tx.administrative_hold === true || tx.hold_active === true;
+  const transactionMetadata = tx.metadata && typeof tx.metadata === "object"
+    ? tx.metadata as Record<string, unknown> : {};
+  const expectedExternalReference = `${args.orderId}:${args.payeeRole}:${args.payerRole}`;
+  if (Number(tx.amount_minor) !== args.amountMinor || String(tx.currency ?? "").toUpperCase() !== "NGN"
+      || String(transactionMetadata.tes_order_id ?? "") !== args.orderId
+      || String(transactionMetadata.tes_payee_role ?? "") !== args.payeeRole
+      || String(transactionMetadata.tes_payer_role ?? "") !== args.payerRole
+      || String(transactionMetadata.tes_payer_party_id ?? "") !== args.payerPartyId
+      || String(transactionMetadata.tes_payee_party_id ?? "") !== args.payeePartyId
+      || String(transactionMetadata.tes_payout_account_id ?? "") !== args.payoutAccountId
+      || String(tx.external_reference ?? "") !== expectedExternalReference) {
+    throw new HttpError(409, "EscrowPay transaction amount, currency, parties or payee reference do not match the saved TES allocation. Manual reconciliation is required.", "reference_mismatch");
+  }
   if (underReview) throw new HttpError(409, "EscrowPay has placed this payee transaction under review. No new checkout was opened.", "compliance_hold");
   if (["expired", "cancelled", "failed", "refunded", "overpaid", "partially_refunded"].includes(providerStatus)) {
     throw new HttpError(409, "This payee transaction is not reusable. Support reconciliation is required before another attempt.");
@@ -155,7 +168,7 @@ async function createOrReuseCheckout(args: {
 
   if (["created", "draft"].includes(providerStatus)) {
     const version = Number(tx.version);
-    if (!Number.isInteger(version)) throw new HttpError(502, "EscrowPay transaction version is unavailable; activation was not attempted.");
+    if (!Number.isSafeInteger(version) || version < 1) throw new HttpError(502, "EscrowPay transaction version is unavailable; activation was not attempted.");
     await args.ep.request(`/transactions/${encodeURIComponent(transactionId)}/activate`, {
       method: "POST", idempotencyKey: await stableUuid(`order:${args.orderId}:payee:${args.payeeRole}:${args.payerRole}:activate`), body: { version },
     });
