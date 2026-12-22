@@ -32,6 +32,7 @@ function ResolveForm({ order, onDone }: { order: Order; onDone: () => void }) {
   });
   const sellerPct = decision?.sellerPercent ?? choice;
   const decisionRecorded = decision?.sellerPercent === 0 || decision?.sellerPercent === 100;
+  const legacyDecision = !decisionRecorded && ["approved_for_provider_refund", "closed_no_refund", "provider_refunded"].includes(String(decision?.resolutionStatus ?? ""));
   const noteValue = decisionRecorded ? (decision?.note ?? "") : note;
   const resolve = useMutation({
     mutationFn: () => {
@@ -72,11 +73,12 @@ function ResolveForm({ order, onDone }: { order: Order; onDone: () => void }) {
       <HandoverSummary order={order} viewer="admin" />
       <ReportsComparison order={order} />
       <DisputeThread subject={{ id: order.id, kind: "order", status: order.status, hasAgent: Boolean(order.agentId) }} viewer="admin" />
+      {legacyDecision && <p role="alert" className="rounded-control bg-danger-subtle p-3 text-sm text-danger">A legacy dispute outcome exists without an immutable decision snapshot. This case is locked for manual reconciliation; no new provider action can be started.</p>}
       <div className="space-y-2">
         <p className="text-[13px] font-medium">Dispute outcome</p>
         <div role="group" aria-label="Choose dispute outcome" className="grid grid-cols-2 gap-2">
-          <button type="button" disabled={decisionRecorded} onClick={() => setChoice(0)} aria-pressed={sellerPct === 0} className={`min-h-11 rounded-control border px-3 text-[13px] font-medium transition-colors ${sellerPct === 0 ? "border-primary bg-primary-subtle text-primary" : "border-border bg-surface text-body hover:bg-canvas"}`}>Refund buyer</button>
-          <button type="button" disabled={decisionRecorded} onClick={() => setChoice(100)} aria-pressed={sellerPct === 100} className={`min-h-11 rounded-control border px-3 text-[13px] font-medium transition-colors ${sellerPct === 100 ? "border-primary bg-primary-subtle text-primary" : "border-border bg-surface text-body hover:bg-canvas"}`}>Release seller</button>
+          <button type="button" disabled={decisionRecorded || legacyDecision} onClick={() => setChoice(0)} aria-pressed={sellerPct === 0} className={`min-h-11 rounded-control border px-3 text-[13px] font-medium transition-colors ${sellerPct === 0 ? "border-primary bg-primary-subtle text-primary" : "border-border bg-surface text-body hover:bg-canvas"}`}>Refund buyer</button>
+          <button type="button" disabled={decisionRecorded || legacyDecision} onClick={() => setChoice(100)} aria-pressed={sellerPct === 100} className={`min-h-11 rounded-control border px-3 text-[13px] font-medium transition-colors ${sellerPct === 100 ? "border-primary bg-primary-subtle text-primary" : "border-border bg-surface text-body hover:bg-canvas"}`}>Release seller</button>
         </div>
         <p className="text-[13px] text-body" aria-live="polite">{outcomeText}</p>
         <p className="text-xs text-muted-foreground">Deal-agent and platform shares follow the selected seller outcome. Partial order splits are intentionally unavailable until provider sandbox verification.</p>
@@ -85,7 +87,7 @@ function ResolveForm({ order, onDone }: { order: Order; onDone: () => void }) {
         <label htmlFor="res-note" className="mb-1 block text-[13px] font-medium">Resolution note (sent to both parties and kept in the audit log)</label>
         <input id="res-note" value={noteValue} onChange={(e) => setNote(e.target.value)} disabled={decisionRecorded} className="min-h-10 w-full rounded-control border border-border px-3 text-[13.5px] disabled:opacity-70" placeholder="Explain the evidence and outcome" />
       </div>
-      {decisionRecorded ? (
+      {legacyDecision ? <Button variant="ghost" onClick={onDone}>Close</Button> : decisionRecorded ? (
         <div className="space-y-2 rounded-control bg-warning-subtle p-3 text-[13px]">
           <p className="font-medium text-ink">The {sellerPct === 0 ? "buyer-refund" : "seller-release"} decision is saved and cannot be changed.</p>
           <p>Retrying applies the same recorded decision. TES will not mark funds as settled until EscrowPay confirms each payee transaction.</p>
@@ -93,7 +95,7 @@ function ResolveForm({ order, onDone }: { order: Order; onDone: () => void }) {
           <Button variant="ghost" onClick={onDone}>Close</Button>
         </div>
       ) : !confirming ? (
-        <div className="flex gap-2"><Button disabled={sellerPct === null || !noteValue.trim()} onClick={() => setConfirming(true)}>Review resolution</Button><Button variant="ghost" onClick={onDone}>Close</Button></div>
+        <div className="flex gap-2"><Button disabled={sellerPct === null || !noteValue.trim() || legacyDecision} onClick={() => setConfirming(true)}>Review resolution</Button><Button variant="ghost" onClick={onDone}>Close</Button></div>
       ) : (
         <div role="alert" className="space-y-2 rounded-control bg-warning-subtle p-3 text-[13px]">
           <p className="font-medium text-ink">This decision is immutable and may trigger separate provider transactions. It cannot be changed after submission.</p>
