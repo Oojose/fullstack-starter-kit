@@ -727,8 +727,17 @@ Deno.serve(async (req) => {
         .eq("provider_name", "escrowpay").eq("provider_transaction_id", transactionId).maybeSingle();
       if (paymentError) throw new HttpError(500, "Could not load the saved provider payment.");
       if (!payment) throw new HttpError(404, "EscrowPay payment not found.");
-      const { data: order } = await db.from("orders").select("*").eq("id", payment.order_id).single();
-      if (!order || (order.buyer_id !== userId && order.seller_id !== userId && order.agent_id !== userId && order.deal_agent_id !== userId)) throw new HttpError(403, "Only order participants can view reconciliation.");
+      const { data: order, error: orderError } = await db.from("orders").select("*").eq("id", payment.order_id).maybeSingle();
+      if (orderError) throw new HttpError(500, "Could not load the order for reconciliation.");
+      if (!order) throw new HttpError(404, "The order for this provider payment was not found.");
+      const { data: admin, error: adminError } = await db.from("profiles").select("is_platform_admin").eq("id", userId).maybeSingle();
+      if (adminError) throw new HttpError(500, "Could not verify administrator access.");
+      const isPlatformAdmin = admin?.is_platform_admin === true;
+      if (isPlatformAdmin) {
+        await requireMfa(req, db, userId, parseAdminRequirement(Deno.env.get("MFA_ADMIN_POLICY")));
+      } else if (order.buyer_id !== userId && order.seller_id !== userId && order.agent_id !== userId && order.deal_agent_id !== userId) {
+        throw new HttpError(403, "Only order participants or an AAL2 platform administrator can view reconciliation.");
+      }
       const tx = unwrapData(await ep.transaction(transactionId));
       const transactionMetadata = tx.metadata && typeof tx.metadata === "object"
         ? tx.metadata as Record<string, unknown> : {};
