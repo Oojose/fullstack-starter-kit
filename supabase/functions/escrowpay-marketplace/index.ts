@@ -864,7 +864,7 @@ Deno.serve(async (req) => {
           const deliveryCompleted = Boolean(order.delivered_at || order.receipt_confirmed_at);
           const releaseAuthorized =
             (sellerPercent === 100 && resolutionStatus === "closed_no_refund" && (role !== "delivery_agent" || deliveryCompleted))
-            || (sellerPercent === 0 && resolutionStatus === "approved_for_provider_refund" && role === "delivery_agent" && deliveryCompleted);
+            || (sellerPercent === 0 && ["approved_for_provider_refund", "provider_refunded"].includes(resolutionStatus) && role === "delivery_agent" && deliveryCompleted);
           if (!releaseAuthorized) throw new HttpError(409, "This payee is not eligible for release under the immutable dispute decision.");
           if (!alreadyReleased && order.status !== "DISPUTED") {
             throw new HttpError(409, "Dispute release requires an open dispute with a recorded admin decision.");
@@ -971,7 +971,7 @@ Deno.serve(async (req) => {
       const sellerPercent = Number(order.marketplace_resolution_seller_percent);
       const resolutionStatus = String(order.marketplace_resolution_status ?? "");
       const deliveryCompleted = Boolean(order.delivered_at || order.receipt_confirmed_at);
-      const buyerRefundDecision = sellerPercent === 0 && resolutionStatus === "approved_for_provider_refund";
+      const buyerRefundDecision = sellerPercent === 0 && ["approved_for_provider_refund", "provider_refunded"].includes(resolutionStatus);
       const deliveryFeeRefund = role === "delivery_agent" && sellerPercent === 100
         && resolutionStatus === "closed_no_refund" && !deliveryCompleted;
       const refundApproved = (buyerRefundDecision && (role !== "delivery_agent" || !deliveryCompleted)) || deliveryFeeRefund;
