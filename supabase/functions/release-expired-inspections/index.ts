@@ -186,7 +186,7 @@ Deno.serve(async (req: Request) => {
       const fullyReleased = funded > 0 && released === funded && refunded === 0;
       const fullyRefunded = funded > 0 && refunded === funded && released === 0;
       const fullySettled = funded > 0 && released + refunded === funded;
-      const fundingMismatch = status === "funded" && (!fundingFeeValid || fundingFeeDeducted !== 0 || funded + fundingFeeDeducted !== expectedMinor);
+      const fundingMismatch = (status === "funded" || fullyRefunded || fullySettled) && (!fundingFeeValid || fundingFeeDeducted !== 0 || funded + fundingFeeDeducted !== expectedMinor);
       const fullyFundedAndHeld = status === "funded" && !fundingMismatch && released === 0 && refunded === 0;
       const { error: paymentUpdateError } = await db.from("payments").update({
         provider_last_status: status,
@@ -310,7 +310,7 @@ Deno.serve(async (req: Request) => {
       const fundingFeeValid = Number.isSafeInteger(fundingFeeDeducted) && fundingFeeDeducted >= 0;
       const fullyRefunded = funded > 0 && refunded === funded && released === 0;
       const fullySettled = funded > 0 && released + refunded === funded;
-      const fundingMismatch = status === "funded" && (!fundingFeeValid || fundingFeeDeducted !== 0 || funded + fundingFeeDeducted !== expected);
+      const fundingMismatch = (status === "funded" || fullyRefunded || fullySettled) && (!fundingFeeValid || fundingFeeDeducted !== 0 || funded + fundingFeeDeducted !== expected);
       const fullyFundedAndHeld = status === "funded" && !fundingMismatch && !hold && released === 0 && refunded === 0;
       const { error: paymentUpdateError } = await db.from("payments").update({
         provider_last_status: status, provider_funded_amount: funded / 100,
