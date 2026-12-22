@@ -155,6 +155,8 @@ begin
         count(distinct p.provider_metadata->>'settlement_type') filter (where p.provider_metadata->>'settlement_type' is not null) > 1
         or count(distinct p.provider_metadata->>'sourcer_percent') filter (where p.provider_metadata->>'settlement_type' = 'dispute') > 1
         or count(distinct p.provider_metadata->>'resolution_note') filter (where p.provider_metadata->>'settlement_type' = 'dispute') > 1
+        or count(distinct p.provider_metadata->>'sourcer_settlement_minor') filter (where p.provider_metadata->>'settlement_type' = 'dispute') > 1
+        or count(distinct p.provider_metadata->>'delivery_settlement_minor') filter (where p.provider_metadata->>'settlement_type' = 'dispute') > 1
       )
     from public.sourcing_requests r
     left join public.sourcing_provider_payments p on p.request_id = r.id
