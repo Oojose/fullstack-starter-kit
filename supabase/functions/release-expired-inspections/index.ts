@@ -20,14 +20,18 @@ async function callSourcingEscrow(url: string, service: string, body: Record<str
 
 async function syncOrderProviderStatus(db: ReturnType<typeof createClient<any>>, orderId: string) {
   const [{ data: rows }, { data: order }] = await Promise.all([
-    db.from("payments").select("status,provider_last_status,provider_settlement_status,refund_status")
+    db.from("payments").select("status,amount,provider_last_status,provider_settlement_status,refund_status,provider_funded_amount,provider_released_amount,provider_refunded_amount,provider_metadata")
       .eq("order_id", orderId).eq("provider_name", "escrowpay").eq("payment_model", "escrowpay_marketplace"),
     db.from("orders").select("status,marketplace_resolution_status").eq("id", orderId).maybeSingle(),
   ]);
   if (!order || !rows?.length) return "pending";
   const state = aggregateProviderOrderState(rows.map((row: Record<string, unknown>) => ({
-    status: row.status as string, providerLastStatus: row.provider_last_status as string,
+    status: row.status as string, amount: Number(row.amount),
+    providerLastStatus: row.provider_last_status as string,
     providerSettlementStatus: row.provider_settlement_status as string, refundStatus: row.refund_status as string,
+    providerFundedAmount: row.provider_funded_amount == null ? null : Number(row.provider_funded_amount),
+    providerFundingFeeDeductedAmount: Number(((row.provider_metadata as Record<string, unknown> | null)?.funding_fee_deducted_minor) ?? 0) / 100,
+    providerReleasedAmount: Number(row.provider_released_amount ?? 0), providerRefundedAmount: Number(row.provider_refunded_amount ?? 0),
   })));
   if (state === "funded" && ["SUBMITTED", "APPROVED"].includes(order.status)) {
     await db.from("orders").update({ status: "FUNDED" }).eq("id", orderId).in("status", ["SUBMITTED", "APPROVED"]);
@@ -59,8 +63,10 @@ async function syncDeliveryFeePaidAt(db: ReturnType<typeof createClient<any>>, o
     payments: deliveryRows.map((row: Record<string, unknown>) => ({
       payerId: String(row.payer_id), amount: Number(row.amount),
       payeeRole: String((row.provider_metadata as Record<string, unknown>).payee_role ?? ""),
+      status: row.status as string,
       providerLastStatus: row.provider_last_status as string,
       providerFundedAmount: Number(row.provider_funded_amount ?? 0),
+      providerFundingFeeDeductedAmount: Number(((row.provider_metadata as Record<string, unknown> | null)?.funding_fee_deducted_minor) ?? 0) / 100,
       providerReleasedAmount: Number(row.provider_released_amount ?? 0),
       providerRefundedAmount: Number(row.provider_refunded_amount ?? 0),
     })),
@@ -167,6 +173,8 @@ Deno.serve(async (req: Request) => {
         continue;
       }
       const funded = Number(tx.funded_minor ?? 0);
+      const fundingFeeDeducted = Number(tx.funding_fee_deducted_minor ?? savedMetadata.funding_fee_deducted_minor ?? 0);
+      const fundingFeeValid = Number.isSafeInteger(fundingFeeDeducted) && fundingFeeDeducted >= 0;
       const released = Number(tx.released_minor ?? tx.released_amount_minor ?? 0);
       const refunded = Number(tx.refunded_minor ?? tx.refunded_amount_minor ?? 0);
       const held = Number(tx.escrow_held_minor ?? tx.available_minor ?? funded - released - refunded);
@@ -178,10 +186,11 @@ Deno.serve(async (req: Request) => {
       const fullyReleased = funded > 0 && released === funded && refunded === 0;
       const fullyRefunded = funded > 0 && refunded === funded && released === 0;
       const fullySettled = funded > 0 && released + refunded === funded;
-      const fullyFundedAndHeld = status === "funded" && funded === expectedMinor && released === 0 && refunded === 0;
-      const fundingMismatch = status === "funded" && !fullyFundedAndHeld;
+      const fundingMismatch = status === "funded" && (!fundingFeeValid || fundingFeeDeducted !== 0 || funded + fundingFeeDeducted !== expectedMinor);
+      const fullyFundedAndHeld = status === "funded" && !fundingMismatch && released === 0 && refunded === 0;
       const { error: paymentUpdateError } = await db.from("payments").update({
         provider_last_status: status,
+        provider_metadata: { ...savedMetadata, funding_fee_deducted_minor: fundingFeeValid ? fundingFeeDeducted : null },
         provider_funded_amount: funded / 100,
         provider_released_amount: released / 100,
         provider_refunded_amount: refunded / 100,
