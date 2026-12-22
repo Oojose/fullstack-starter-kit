@@ -9484,6 +9484,18 @@ export type Database = {
           status: string
         }[]
       }
+      transition_sourcing_request: {
+        Args: {
+          p_actor_id: string | null
+          p_expected_status: string
+          p_metadata?: Json
+          p_patch?: Json
+          p_reason?: string | null
+          p_request_id: string
+          p_to_status: string
+        }
+        Returns: undefined
+      }
       sourcing_transporter: { Args: { p_request: string }; Returns: Json }
       staff_has_any_role: { Args: { p_roles: string[] }; Returns: boolean }
       staff_has_role: { Args: { p_role: string }; Returns: boolean }
