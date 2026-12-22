@@ -9,6 +9,8 @@ import { buildOrderPaymentPlan, buildDeliveryFeePaymentPlan, aggregateProviderOr
 import type { FeePayer } from "../_shared/feeShare.ts";
 
 const apiKey = () => Deno.env.get("ESCROWPAY_SECRET_KEY") ?? Deno.env.get("ESCROWPAY_API_KEY") ?? "";
+const record = (value: unknown): Record<string, unknown> =>
+  value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const stableUuid = async (value: string) => {
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   const hex = [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 32).split("");
@@ -157,8 +159,14 @@ async function createOrReuseCheckout(args: {
     const refundedMinor = Number(tx.refunded_minor ?? 0);
     const heldMinor = Number(tx.escrow_held_minor ?? tx.available_minor ?? fundedMinor - releasedMinor - refundedMinor);
     if (![fundedMinor, fundingFeeDeductedMinor, releasedMinor, refundedMinor, heldMinor].every(Number.isSafeInteger)
-        || fundingFeeDeductedMinor !== 0 || fundedMinor + fundingFeeDeductedMinor !== args.amountMinor || releasedMinor !== 0 || refundedMinor !== 0 || heldMinor !== fundedMinor) {
-      throw new HttpError(409, "EscrowPay-held funds do not exactly match this payee allocation. Manual reconciliation is required.");
+        || fundingFeeDeductedMinor < 0 || fundedMinor + fundingFeeDeductedMinor !== args.amountMinor || releasedMinor !== 0 || refundedMinor !== 0 || heldMinor !== fundedMinor) {
+      const { error: reviewError } = await args.db.from("payments").update({
+        provider_last_status: providerStatus, provider_funded_amount: fundedMinor / 100,
+        provider_metadata: { ...record(payment.provider_metadata), funding_fee_deducted_minor: fundingFeeDeductedMinor },
+        status: "funding_review",
+      }).eq("id", payment.id);
+      if (reviewError) throw new HttpError(500, "Provider funding requires review, but the payment record could not be updated.");
+      throw new HttpError(409, "EscrowPay reports a funding fee or held balance that does not match this payee allocation. Manual reconciliation is required.");
     }
     const { error: fundingUpdateError } = await args.db.from("payments").update({
       provider_last_status: providerStatus, provider_funded_amount: fundedMinor / 100,
@@ -778,14 +786,15 @@ Deno.serve(async (req) => {
       const txStatus = String(tx.status ?? "").toLowerCase();
       const underReview = ["under_review", "compliance_hold", "administrative_hold", "on_hold", "held"].includes(txStatus) ||
         tx.compliance_hold === true || tx.administrative_hold === true || tx.hold_active === true;
-      const fundingFeeDeductedMinor = Number(tx.funding_fee_deducted_minor ?? (payment.provider_metadata as Record<string, unknown> | null)?.funding_fee_deducted_minor ?? 0);
-      const expectedMinor = Math.round(Number(payment.amount) * 100);
-      if (!Number.isSafeInteger(fundingFeeDeductedMinor) || fundingFeeDeductedMinor !== 0 || fundedMinor + fundingFeeDeductedMinor !== expectedMinor) {
-        throw new HttpError(409, "Provider-held funds do not match the agreed payee allocation after funding fees. No release or refund was sent.", "funding_review");
-      }
       if (underReview) throw new HttpError(409, "EscrowPay has placed this transaction under review. No funds operation was sent.", "compliance_hold");
       const releaseOperation = ["release", "system_release", "admin_release"].includes(action);
       const fundedMinor = Number(tx.funded_minor ?? 0);
+      const fundingFeeDeductedMinor = Number(tx.funding_fee_deducted_minor ?? record(payment.provider_metadata).funding_fee_deducted_minor ?? 0);
+      const expectedMinor = Math.round(Number(payment.amount) * 100);
+      if (!Number.isSafeInteger(fundingFeeDeductedMinor) || fundingFeeDeductedMinor < 0
+          || fundingFeeDeductedMinor !== 0 || fundedMinor + fundingFeeDeductedMinor !== expectedMinor) {
+        throw new HttpError(409, "Provider-held funds do not match the agreed payee allocation after funding fees. No release or refund was sent.", "funding_review");
+      }
       const releasedMinor = Number(tx.released_minor ?? tx.released_amount_minor ?? 0);
       const refundedMinor = Number(tx.refunded_minor ?? tx.refunded_amount_minor ?? 0);
       const alreadyReleased = releaseOperation && fundedMinor > 0 && releasedMinor > 0 && releasedMinor >= fundedMinor - refundedMinor;
