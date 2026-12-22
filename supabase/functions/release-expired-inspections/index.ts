@@ -179,6 +179,7 @@ Deno.serve(async (req: Request) => {
       const fullyRefunded = funded > 0 && refunded === funded && released === 0;
       const fullySettled = funded > 0 && released + refunded === funded;
       const fullyFundedAndHeld = status === "funded" && funded === expectedMinor && released === 0 && refunded === 0;
+      const fundingMismatch = status === "funded" && !fullyFundedAndHeld;
       const { error: paymentUpdateError } = await db.from("payments").update({
         provider_last_status: status,
         provider_funded_amount: funded / 100,
@@ -190,7 +191,7 @@ Deno.serve(async (req: Request) => {
         provider_settlement_status: hold ? "pending" : fullySettled ? "settled" : "pending",
         refund_status: fullyRefunded ? "succeeded" : refunded > 0 ? "processing" : "not_requested",
         provider_metadata: { ...(payment.provider_metadata && typeof payment.provider_metadata === "object" ? payment.provider_metadata as Record<string, unknown> : {}), last_reconciled_at: new Date().toISOString(), compliance_hold: hold, held_minor: held },
-        ...(fullyRefunded ? { status: "refunded" } : fullySettled ? { status: "settled", settled_at: new Date().toISOString() } : fullyFundedAndHeld ? { status: "funded" } : funded > 0 ? { status: "processing" } : {}),
+        ...(fullyRefunded ? { status: "refunded" } : fullySettled ? { status: "settled", settled_at: new Date().toISOString() } : fullyFundedAndHeld ? { status: "funded" } : fundingMismatch ? { status: "funding_review" } : funded > 0 ? { status: "processing" } : {}),
       }).eq("id", payment.id);
       if (paymentUpdateError) throw new Error("could not save reconciled provider payment state");
       const { data: pendingOperations } = await db.from("marketplace_provider_operations")
@@ -300,6 +301,7 @@ Deno.serve(async (req: Request) => {
       const fullyRefunded = funded > 0 && refunded === funded && released === 0;
       const fullySettled = funded > 0 && released + refunded === funded;
       const fullyFundedAndHeld = status === "funded" && funded === expected && released === 0 && refunded === 0;
+      const fundingMismatch = status === "funded" && !fullyFundedAndHeld;
       const { error: paymentUpdateError } = await db.from("payments").update({
         provider_last_status: status, provider_funded_amount: funded / 100,
         provider_released_amount: released / 100, provider_refunded_amount: refunded / 100,
@@ -310,7 +312,7 @@ Deno.serve(async (req: Request) => {
         refund_status: fullyRefunded ? "succeeded" : refunded > 0 ? "processing" : "not_requested",
         provider_metadata: { ...savedMetadata, last_reconciled_at: new Date().toISOString(), compliance_hold: hold, held_minor: held },
         ...(fullyRefunded ? { status: "refunded" } : fullySettled ? { status: "settled", settled_at: new Date().toISOString() } :
-          fullyFundedAndHeld ? { status: "funded" } : funded > 0 ? { status: "processing" } : {}),
+          fullyFundedAndHeld ? { status: "funded" } : fundingMismatch ? { status: "funding_review" } : funded > 0 ? { status: "processing" } : {}),
       }).eq("id", payment.id);
       if (paymentUpdateError) throw new Error("payment reconciliation update failed");
       const { data: reconciledOrder } = await db.from("orders").select("*").eq("id", payment.order_id).maybeSingle();
