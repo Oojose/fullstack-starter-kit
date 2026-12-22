@@ -47,7 +47,8 @@ async function createOrReuseCheckout(args: {
   description: string;
 }) {
   const metadata = { payee_role: args.payeeRole, payer_role: args.payerRole };
-  let { data: payment, error: lookupError } = await args.db.from("payments").select("*")
+  const { data: existingPayment, error: lookupError } = await args.db.from("payments").select("*")
+  let payment = existingPayment;
     .eq("order_id", args.orderId).eq("payer_id", args.payerId)
     .eq("provider_name", "escrowpay").eq("provider_environment", "test")
     .eq("payment_model", "escrowpay_marketplace").contains("provider_metadata", metadata).maybeSingle();
