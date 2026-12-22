@@ -113,7 +113,7 @@ function SourcingResolveForm({ d, onDone }: { d: { id: string; productType: stri
   const [settlementPending, setSettlementPending] = useState(false);
   const sourcerMinor = Math.floor((d.sourcerAmountMinor * Math.round(pct * 100)) / 10_000);
   const deliveryMinor = d.deliveryCompleted ? d.deliveryAgentAmountMinor : 0;
-  const clientMinor = d.escrowMinor - sourcerMinor - deliveryMinor;
+  const clientMinor = Math.max(0, d.escrowMinor - sourcerMinor - deliveryMinor);
   const providerTotal = d.sourcerAmountMinor + d.deliveryAgentAmountMinor + d.platformAmountMinor;
   const allocationValid = providerTotal === d.escrowMinor && clientMinor >= 0;
   const resolve = useMutation({
@@ -147,7 +147,7 @@ function SourcingResolveForm({ d, onDone }: { d: { id: string; productType: stri
         {!allocationValid && <p role="alert" className="text-sm text-destructive">Provider payee totals do not match the recorded escrow. Resolution is disabled until the amounts are reconciled.</p>}
       </div>
       <div><label htmlFor="src-note" className="mb-1 block text-[13px] font-medium">Resolution note (sent to both parties and kept in the audit log)</label><input id="src-note" value={note} onChange={(e) => setNote(e.target.value)} className="min-h-10 w-full rounded-control border border-border px-3 text-[13.5px]" /></div>
-      {!confirming ? <div className="flex gap-2"><Button disabled={!note.trim()} onClick={() => setConfirming(true)}>Review resolution</Button><Button variant="ghost" onClick={onDone}>Close</Button></div> : (
+      {!confirming ? <div className="flex gap-2"><Button disabled={!note.trim() || !allocationValid} onClick={() => setConfirming(true)}>Review resolution</Button><Button variant="ghost" onClick={onDone}>Close</Button></div> : (
         <div role="alert" className="space-y-2 rounded-control bg-warning-subtle p-3 text-[13px]"><p className="font-medium text-ink">{settlementPending ? "The decision is saved, but provider settlement is not complete." : "This moves money and cannot be undone."}</p>
           {settlementPending && <p>No funds are treated as released or refunded until EscrowPay confirms the final amounts. Retry this same decision after the sandbox release/refund checks are completed.</p>}
 
