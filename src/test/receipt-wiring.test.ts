@@ -24,9 +24,10 @@ describe("settlement receipts are wired", () => {
 describe("provider dispute resolution", () => {
   it("uses guarded EscrowPay operations instead of internal wallet receipts", () => {
     const src = fn("resolve-dispute");
-    expect(src).toContain("ESCROWPAY_DISPUTE_RESOLUTION_REQUESTED");
+    expect(src).toContain("ESCROWPAY_DISPUTE_DECISION_RECORDED");
     expect(src).toContain("/functions/v1/escrowpay-marketplace");
     expect(src).toContain("approved_for_provider_refund");
+    expect(src).toContain("ESCROWPAY_DISPUTE_PROVIDER_SETTLEMENT_PROGRESS");
     expect(src).not.toContain("execute_settlement(");
   });
 });
@@ -34,8 +35,9 @@ describe("provider dispute resolution", () => {
 describe("provider-held dispute resolution", () => {
   it("records a provider decision without using the internal ledger receipt issuer", () => {
     const src = fn("resolve-dispute");
-    expect(src).toContain("ESCROWPAY_DISPUTE_RESOLUTION_REQUESTED");
+    expect(src).toContain("ESCROWPAY_DISPUTE_DECISION_RECORDED");
     expect(src).toContain("functions/v1/escrowpay-marketplace");
+    expect(src).toContain("marketplace_resolution_seller_percent");
     expect(src).not.toContain("execute_settlement");
   });
 });
