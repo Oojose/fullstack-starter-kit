@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFixture } from "./readFixture";
 
-const migration = readFixture("../../supabase/migrations/20261218170000_unify_admin_identity_rls.sql");
+const migration = readFixture("../../supabase/migrations/20261218161627_unify_admin_identity_rls.sql");
 
 describe("authoritative admin identity in database access", () => {
   it("uses the current platform-admin identity and AAL2 gate for back-office reads", () => {
