@@ -8,10 +8,15 @@ const migration = readFileSync(
 );
 
 describe("zero-percent pilot commission safeguards", () => {
-  it("honors an explicitly locked 0% order commission in dispute previews", () => {
-    expect(admin).toContain("order.platformCommissionPct != null");
-    expect(admin).toContain("Math.round(order.platformCommissionPct * 100)");
-    expect(admin).toContain(": 500; // Legacy orders without either locked commission field retain the historical 5% rule.");
+  it("keeps the 0% pilot as an explicit draft and does not recalculate provider dispute settlements", () => {
+    const dispute = readFileSync("supabase/functions/resolve-dispute/index.ts", "utf8");
+    expect(admin).toContain("Prepare the 0% launch pilot");
+    expect(admin).toContain("0% launch pilot for the initial 90 days");
+    expect(admin).toContain("adminRepository.publishCommission(pct, note)");
+    expect(dispute).toContain("provider_transaction_id");
+    expect(dispute).toContain("provider_metadata");
+    expect(dispute).not.toContain("platform_commission_pct");
+    expect(dispute).not.toContain("commissionBps");
   });
 
   it("keeps publishing behind the platform-admin AAL2 RPC and an audit record", () => {
