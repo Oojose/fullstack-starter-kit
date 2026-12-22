@@ -154,7 +154,9 @@ async function createOrReuseCheckout(args: {
     const fundedMinor = Number(tx.funded_minor ?? 0);
     const releasedMinor = Number(tx.released_minor ?? 0);
     const refundedMinor = Number(tx.refunded_minor ?? 0);
-    if (!Number.isSafeInteger(fundedMinor) || fundedMinor !== args.amountMinor || releasedMinor !== 0 || refundedMinor !== 0) {
+    const heldMinor = Number(tx.escrow_held_minor ?? tx.available_minor ?? fundedMinor - releasedMinor - refundedMinor);
+    if (![fundedMinor, releasedMinor, refundedMinor, heldMinor].every(Number.isSafeInteger)
+        || fundedMinor !== args.amountMinor || releasedMinor !== 0 || refundedMinor !== 0 || heldMinor !== fundedMinor) {
       throw new HttpError(409, "EscrowPay-held funds do not exactly match this payee allocation. Manual reconciliation is required.");
     }
     const { error: fundingUpdateError } = await args.db.from("payments").update({
