@@ -381,7 +381,8 @@ export function SourcingDetailPage() {
         <Card className="space-y-3">
           <div className="flex items-center justify-between gap-2"><h2>Provider settlement</h2><StatusBadge tone="warning">Awaiting confirmation</StatusBadge></div>
           <p className="text-[13px] text-body">{r.status === "DISPUTED" ? "A dispute is open. Provider funds remain held until an admin records a decision; refresh to check the latest provider funding state." : "EscrowPay settlement instructions are recorded. Release and refund execution remains gated on sandbox verification; TES updates the internal ledger only after provider confirmation."}</p>
-          <Button variant="secondary" loading={reconcilePayments.isPending} onClick={() => reconcilePayments.mutate()}>{r.status === "DISPUTED" ? "Refresh provider status" : "Refresh settlement status"}</Button>
+          {!isAssignedTransporter && <Button variant="secondary" loading={reconcilePayments.isPending} onClick={() => reconcilePayments.mutate()}>{r.status === "DISPUTED" ? "Refresh provider status" : "Refresh settlement status"}</Button>}
+          {isAssignedTransporter && <p className="text-[12px] text-body">TES will update this status after the provider confirms the settlement.</p>}
         </Card>
       )}
       {isClient && r.status === "PAYMENT_PENDING" && (
