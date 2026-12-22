@@ -880,10 +880,11 @@ Deno.serve(async (req) => {
           }
         }
         if (alreadyReleased) {
-          await db.from("payments").update({
+          const { error: paymentUpdateError } = await db.from("payments").update({
             provider_released_amount: releasedMinor / 100, provider_released_at: new Date().toISOString(),
             provider_last_status: txStatus, provider_settlement_status: "settled", status: "settled", settled_at: new Date().toISOString(),
           }).eq("id", payment.id);
+          if (paymentUpdateError) throw new HttpError(500, "EscrowPay confirms the release, but TES could not persist the payee settlement.");
           await syncOrderProviderStatus(db, orderId);
           return jsonResponse({ ok: true, reused: true, fully_released: true, released_minor: releasedMinor });
         }
@@ -902,7 +903,8 @@ Deno.serve(async (req) => {
         const baselineReleased = Number(priorSummary.baseline_released_minor ?? releasedMinor);
         if (prior && releasedMinor >= baselineReleased + amountMinor) {
           const summary = { ...priorSummary, reconciled_released_minor: releasedMinor, fully_released: releasedMinor >= fundedMinor - refundedMinor };
-          await db.from("marketplace_provider_operations").update({ status: "succeeded", response_summary: summary, completed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", prior.id);
+          const { error: operationUpdateError } = await db.from("marketplace_provider_operations").update({ status: "succeeded", response_summary: summary, completed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", prior.id);
+          if (operationUpdateError) throw new HttpError(500, "Provider release was confirmed, but its operation journal could not be updated.");
           return jsonResponse({ ok: true, reused: true, operation: summary });
         }
         if (prior && ["processing", "under_review"].includes(prior.status)) throw new HttpError(409, "A previous release attempt is unresolved. Reconcile provider status before retrying.");
@@ -943,14 +945,16 @@ Deno.serve(async (req) => {
           }
           const totalReleased = nowReleased / 100;
           const allReleased = nowReleased >= fundedMinor - refundedMinor;
-          await db.from("payments").update({
+          const { error: paymentUpdateError } = await db.from("payments").update({
             provider_released_amount: totalReleased, provider_released_at: allReleased ? new Date().toISOString() : null,
             provider_last_status: String(confirmed.status ?? txStatus), provider_settlement_status: allReleased ? "settled" : "pending",
             status: allReleased ? "settled" : "processing", settled_at: allReleased ? new Date().toISOString() : null,
           }).eq("id", payment.id);
+          if (paymentUpdateError) throw new HttpError(500, "EscrowPay confirmed the release, but TES could not persist the payee settlement.");
           if (allReleased) await syncOrderProviderStatus(db, orderId);
           const summary = { provider_release_id: result.id ?? result.release_id ?? null, released_minor: nowReleased, fully_released: allReleased };
-          await db.from("marketplace_provider_operations").update({ status: "succeeded", provider_operation_id: String(summary.provider_release_id ?? ""), response_summary: summary, completed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("idempotency_key", idempotencyKey);
+          const { error: operationUpdateError } = await db.from("marketplace_provider_operations").update({ status: "succeeded", provider_operation_id: String(summary.provider_release_id ?? ""), response_summary: summary, completed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("idempotency_key", idempotencyKey);
+          if (operationUpdateError) throw new HttpError(500, "EscrowPay confirmed the release, but TES could not update the operation journal.");
           return jsonResponse({ ok: true, ...summary });
         } catch (e) {
           await db.from("marketplace_provider_operations").update({ status: e instanceof EscrowPayError && e.status < 500 ? "failed" : "unknown", response_summary: { outcome: "reconciliation_required" }, updated_at: new Date().toISOString() }).eq("idempotency_key", idempotencyKey);
@@ -979,19 +983,22 @@ Deno.serve(async (req) => {
         throw new HttpError(409, "Refund requires the matching immutable dispute decision for this payee payment.");
       }
       if (alreadyRefunded) {
-        await db.from("payments").update({
+        const { error: paymentUpdateError } = await db.from("payments").update({
           provider_refunded_amount: refundedMinor / 100, provider_refunded_at: new Date().toISOString(),
-          provider_last_status: txStatus, refund_status: "succeeded", status: "refunded",
+          provider_last_status: txStatus, refund_status: "succeeded", provider_settlement_status: "settled", status: "refunded",
         }).eq("id", payment.id);
-        await db.from("marketplace_refund_requests").update({
+        if (paymentUpdateError) throw new HttpError(500, "EscrowPay confirms the refund, but TES could not persist the payee refund.");
+        const { error: requestUpdateError } = await db.from("marketplace_refund_requests").update({
           status: "refunded", completed_at: new Date().toISOString(), updated_at: new Date().toISOString(),
-        }).eq("payment_id", payment.id).in("status", ["approved_for_provider_refund", "provider_pending"]);
+        }).eq("payment_id", payment.id).in("status", ["approved_for_provider_refund", "provider_pending", "provider_failed"]);
+        if (requestUpdateError) throw new HttpError(500, "EscrowPay confirms the refund, but TES could not update the refund request.");
         await syncOrderProviderStatus(db, orderId);
         return jsonResponse({ ok: true, reused: true, fully_refunded: true, refunded_minor: refundedMinor });
       }
-      const { data: refundRequest } = await db.from("marketplace_refund_requests").select("id,reason,status")
+      const { data: refundRequest, error: refundRequestError } = await db.from("marketplace_refund_requests").select("id,reason,status")
         .eq("order_id", orderId).eq("payment_id", payment.id).in("status", ["approved_for_provider_refund", "provider_pending", "provider_failed", "refunded"])
         .order("requested_at", { ascending: false }).limit(1).maybeSingle();
+      if (refundRequestError) throw new HttpError(500, "Could not load the approved payee refund request.");
       if (!refundRequest) throw new HttpError(409, "No approved refund request exists for this order.");
       const amountMinor = Number(body.amountMinor ?? availableMinor);
       if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) throw new HttpError(400, "Refund amount must be a positive integer in minor units.");
@@ -1005,7 +1012,8 @@ Deno.serve(async (req) => {
       const baselineRefunded = Number(priorSummary.baseline_refunded_minor ?? refundedMinor);
       if (prior && refundedMinor >= baselineRefunded + amountMinor) {
         const summary = { ...priorSummary, reconciled_refunded_minor: refundedMinor, fully_refunded: refundedMinor >= fundedMinor - releasedMinor };
-        await db.from("marketplace_provider_operations").update({ status: "succeeded", response_summary: summary, completed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", prior.id);
+        const { error: operationUpdateError } = await db.from("marketplace_provider_operations").update({ status: "succeeded", response_summary: summary, completed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", prior.id);
+        if (operationUpdateError) throw new HttpError(500, "Provider refund was confirmed, but its operation journal could not be updated.");
         return jsonResponse({ ok: true, reused: true, operation: summary });
       }
       if (prior && ["processing", "under_review"].includes(prior.status)) throw new HttpError(409, "A previous refund attempt is unresolved. Reconcile provider status before retrying.");
@@ -1046,20 +1054,23 @@ Deno.serve(async (req) => {
         }
         const allRefunded = nowRefunded >= fundedMinor - releasedMinor;
 
-        await db.from("payments").update({
+        const { error: paymentUpdateError } = await db.from("payments").update({
           provider_refunded_amount: nowRefunded / 100, provider_refunded_at: allRefunded ? new Date().toISOString() : null,
           provider_last_status: String(confirmed.status ?? txStatus), refund_status: allRefunded ? "succeeded" : "processing",
           provider_settlement_status: allRefunded ? "settled" : "pending",
           status: allRefunded ? "refunded" : "processing",
         }).eq("id", payment.id);
+        if (paymentUpdateError) throw new HttpError(500, "EscrowPay confirmed the refund, but TES could not persist the payee refund.");
         if (allRefunded) await syncOrderProviderStatus(db, orderId);
-        await db.from("marketplace_refund_requests").update({
+        const { error: requestUpdateError } = await db.from("marketplace_refund_requests").update({
           status: allRefunded ? "refunded" : "provider_pending", provider_reference: payment.provider_transaction_id,
           provider_refund_id: String(result.id ?? result.refund_id ?? ""), provider_response: { status: confirmed.status ?? null, refunded_minor: nowRefunded },
           completed_at: allRefunded ? new Date().toISOString() : null, updated_at: new Date().toISOString(),
         }).eq("id", refundRequest.id);
+        if (requestUpdateError) throw new HttpError(500, "EscrowPay confirmed the refund, but TES could not update the refund request.");
         const summary = { provider_refund_id: result.id ?? result.refund_id ?? null, refunded_minor: nowRefunded, fully_refunded: allRefunded, destination: "original_payer" };
-        await db.from("marketplace_provider_operations").update({ status: "succeeded", provider_operation_id: String(summary.provider_refund_id ?? ""), response_summary: summary, completed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("idempotency_key", idempotencyKey);
+        const { error: operationUpdateError } = await db.from("marketplace_provider_operations").update({ status: "succeeded", provider_operation_id: String(summary.provider_refund_id ?? ""), response_summary: summary, completed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("idempotency_key", idempotencyKey);
+        if (operationUpdateError) throw new HttpError(500, "EscrowPay confirmed the refund, but TES could not update the operation journal.");
         return jsonResponse({ ok: true, ...summary });
       } catch (e) {
         await db.from("marketplace_provider_operations").update({ status: e instanceof EscrowPayError && e.status < 500 ? "failed" : "unknown", response_summary: { outcome: "reconciliation_required" }, updated_at: new Date().toISOString() }).eq("idempotency_key", idempotencyKey);
