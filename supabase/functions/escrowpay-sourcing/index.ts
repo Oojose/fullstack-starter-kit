@@ -80,6 +80,31 @@ function sourcingPlan(quote: Record<string, unknown>, hasTransporter: boolean) {
   return { allocation, payees, totalMinor: allocation.clientTotalMinor };
 }
 
+function assertSourcingPaymentRows(
+  request: Record<string, unknown>,
+  quote: Record<string, unknown>,
+  rows: Record<string, unknown>[],
+): Record<string, unknown>[] {
+  const plan = sourcingPlan(quote, Boolean(request.transporter_id));
+  if (!request.client_id || !request.sourcer_id || rows.length !== plan.payees.length) {
+    throw new HttpError(409, "The sourcing payee rows do not match the approved request allocation.");
+  }
+  const expected = plan.payees.map((payee) => {
+    const payeeId = payee.role === "sourcer" ? request.sourcer_id
+      : payee.role === "delivery_agent" ? request.transporter_id : null;
+    return rows.find((row) =>
+      row.payee_role === payee.role
+      && Number(row.amount_minor) === payee.amountMinor
+      && row.payer_id === request.client_id
+      && (payee.role === "platform" ? row.payee_id == null : row.payee_id === payeeId)
+    );
+  });
+  if (expected.some((row) => !row)) {
+    throw new HttpError(409, "A sourcing provider transaction is assigned to a different payee or payer. Manual reconciliation is required.");
+  }
+  return expected as Record<string, unknown>[];
+}
+
 async function updatePaymentFromTransaction(db: Db, payment: Record<string, unknown>, tx: Record<string, unknown>) {
   const status = providerStatus(tx);
   const funded = fundedMinor(tx), released = releasedMinor(tx), refunded = refundedMinor(tx);
@@ -288,10 +313,7 @@ async function syncSourcingFunding(db: Db, requestId: string) {
   const { data: quote } = await db.from("sourcing_quotes").select("*").eq("id", quoteId).eq("request_id", requestId).maybeSingle();
   if (!quote) throw new HttpError(409, "The approved sourcing quote is missing.");
   const plan = sourcingPlan(quote, Boolean(request.transporter_id));
-  const expected = plan.payees.map((payee) => rows.find((row) => row.payee_role === payee.role && Number(row.amount_minor) === payee.amountMinor));
-  if (rows.length > plan.payees.length || rows.some((row) => !plan.payees.some((payee) => payee.role === row.payee_role && payee.amountMinor === Number(row.amount_minor)))) {
-    throw new HttpError(409, "Unexpected sourcing payee payment rows exist for this quote. Manual reconciliation is required.");
-  }
+  const expected = assertSourcingPaymentRows(request, quote, rows);
   const underfunded = expected.some((row) => row && (
     row.status === "funding_review" || record(row.provider_metadata).provider_compliance_hold === true
     || (["refunded", "settled"].includes(String(row.status ?? "")) && !exactProviderFunding(row))
@@ -741,9 +763,10 @@ async function confirmReceipt(db: Db, ep: Api, userId: string, requestId: string
     goods_cost_minor: request.quoted_goods_minor, sourcer_fee_minor: request.quoted_sourcer_fee_minor,
     delivery_fee_minor: request.quoted_delivery_fee_minor, platform_fee_minor: request.quoted_platform_fee_minor, charges_minor: 0,
   }, Boolean(request.transporter_id));
-  const expected = plan.payees.map((payee) => payments.find((payment) =>
-    payment.payee_role === payee.role && Number(payment.amount_minor) === payee.amountMinor
-  ));
+  const expected = assertSourcingPaymentRows(request, {
+    goods_cost_minor: request.quoted_goods_minor, sourcer_fee_minor: request.quoted_sourcer_fee_minor,
+    delivery_fee_minor: request.quoted_delivery_fee_minor, platform_fee_minor: request.quoted_platform_fee_minor, charges_minor: 0,
+  }, payments);
   const allFunded = expected.length === plan.payees.length && expected.every((payment) => {
     if (!payment || !exactProviderFunding(payment)) return false;
     const released = Number(payment.provider_released_minor ?? 0);
