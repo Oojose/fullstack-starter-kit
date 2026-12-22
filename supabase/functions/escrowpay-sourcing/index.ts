@@ -11,7 +11,7 @@ import { issueSourcingReceipts, issueSourcingRefundReceipts } from "../_shared/r
 
 const apiKey = () => Deno.env.get("ESCROWPAY_SECRET_KEY") ?? Deno.env.get("ESCROWPAY_API_KEY") ?? "";
 const FUNDED = ["funded"];
-const SETTLED_PROVIDER_STATES = ["partially_released", "released", "settled"];
+const SETTLED_PROVIDER_STATES = ["partially_released", "released", "partially_refunded", "refunded", "settled"];
 const TERMINAL_FAILURE = ["expired", "cancelled", "failed", "overpaid", "refunded"];
 const stableUuid = async (value: string) => {
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
@@ -78,7 +78,7 @@ async function updatePaymentFromTransaction(db: Db, payment: Record<string, unkn
   const held = heldMinor(tx);
   if (![funded, released, refunded, held, actualAmount].every(Number.isSafeInteger)
       || funded < 0 || released < 0 || refunded < 0 || held < 0
-      || released + refunded + held > funded
+      || released + refunded + held !== funded
       || actualAmount !== amount
       || String(tx.currency ?? "NGN").toUpperCase() !== String(payment.currency ?? "NGN").toUpperCase()) {
     throw new HttpError(409, "EscrowPay transaction amount, currency or balance fields do not match the saved sourcing payment.");
@@ -502,7 +502,7 @@ async function createCheckout(db: Db, ep: Api, userId: string, requestId: string
     throw new HttpError(409, "The quote total does not match its allocation or exceeds the approved budget ceiling.");
   }
   const { data: priorRows, error: priorRowsError } = await db.from("sourcing_provider_payments")
-    .select("quote_id").eq("request_id", requestId).limit(10);
+    .select("quote_id").eq("request_id", requestId);
   if (priorRowsError) throw new HttpError(500, "Could not check existing sourcing provider payments.");
   if ((priorRows ?? []).some((row) => row.quote_id !== quoteId)) {
     throw new HttpError(409, "A different quote already has provider transactions. Reconcile those transactions before changing the quote.");
@@ -654,8 +654,10 @@ async function refundAll(db: Db, ep: Api, userId: string, requestId: string) {
   if (!request || request.sourcer_id !== userId || request.status !== "PROCUREMENT_FAILED") {
     throw new HttpError(403, "Only the assigned Sourcer can request a refund after procurement fails.");
   }
-  const { data: payments } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
+  const { data: payments, error: paymentsError } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
+  if (paymentsError) throw new HttpError(500, "Could not load sourcing provider payments for refund.");
   if (!payments?.length) throw new HttpError(409, "No EscrowPay sourcing transactions exist to refund.");
+  if (new Set(payments.map((payment) => String(payment.quote_id))).size !== 1) throw new HttpError(409, "Multiple sourcing quotes have provider payments. Manual reconciliation is required.");
   const existingType = payments.map((p) => String(record(p.provider_metadata).settlement_type ?? "")).find(Boolean);
   if (existingType && existingType !== "procurement_failed") throw new HttpError(409, "A different sourcing settlement decision is already recorded.");
   const settlementRetry = existingType === "procurement_failed";
@@ -678,7 +680,8 @@ async function resolveDispute(db: Db, ep: Api, req: Request, adminId: string, re
   await requireMfa(req, db, adminId, parseAdminRequirement(Deno.env.get("MFA_ADMIN_POLICY")));
   const { data: request } = await db.from("sourcing_requests").select("*").eq("id", requestId).maybeSingle();
   if (!request || request.status !== "DISPUTED") throw new HttpError(409, "This sourcing request has no open dispute.");
-  const { data: payments } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
+  const { data: payments, error: paymentsError } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
+  if (paymentsError) throw new HttpError(500, "Could not load sourcing provider payments for dispute resolution.");
   if (!payments?.length) throw new HttpError(409, "No EscrowPay payee transactions exist for this sourcing dispute.");
   const quoteIds = [...new Set(payments.map((payment) => String(payment.quote_id)))];
   if (quoteIds.length !== 1) throw new HttpError(409, "Multiple sourcing quotes have provider payments. Manual reconciliation is required.");
