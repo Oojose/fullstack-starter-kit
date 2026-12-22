@@ -55,38 +55,41 @@ describe("EscrowPay multi-payee order allocation", () => {
 
   it("does not mark the order funded until every payee transaction is funded", () => {
     expect(aggregateProviderOrderState([
-      { providerLastStatus: "funded" }, { providerLastStatus: "partially_funded" },
+      { providerLastStatus: "funded", providerFeePayer: "payer" }, { providerLastStatus: "partially_funded", providerFeePayer: "payer" },
     ])).toBe("pending");
     expect(aggregateProviderOrderState([
-      { providerLastStatus: "funded" }, { providerLastStatus: "funded" },
+      { providerLastStatus: "funded", providerFeePayer: "payer" }, { providerLastStatus: "funded", providerFeePayer: "payer" },
     ])).toBe("funded");
   });
 
   it("requires exact provider-held amounts before aggregating order funding", () => {
     expect(aggregateProviderOrderState([
-      { providerLastStatus: "funded", amount: 100, providerFundedAmount: 99.99, providerReleasedAmount: 0, providerRefundedAmount: 0 },
+      { providerLastStatus: "funded", providerFeePayer: "payer", amount: 100, providerFundedAmount: 99.99, providerReleasedAmount: 0, providerRefundedAmount: 0 },
     ])).toBe("pending");
     expect(aggregateProviderOrderState([
-      { providerLastStatus: "funded", amount: 100, providerFundedAmount: 100, providerReleasedAmount: 0, providerRefundedAmount: 0 },
+      { providerLastStatus: "funded", providerFeePayer: "payer", amount: 100, providerFundedAmount: 100, providerReleasedAmount: 0, providerRefundedAmount: 0 },
     ])).toBe("funded");
     expect(aggregateProviderOrderState([
-      { status: "funding_review", providerLastStatus: "funded", amount: 100, providerFundedAmount: 99, providerFundingFeeDeductedAmount: 1, providerReleasedAmount: 0, providerRefundedAmount: 0 },
+      { providerLastStatus: "funded", amount: 100, providerFundedAmount: 100, providerReleasedAmount: 0, providerRefundedAmount: 0 },
     ])).toBe("pending");
     expect(aggregateProviderOrderState([
-      { providerLastStatus: "funded", amount: 100, providerFundedAmount: 99, providerFundingFeeDeductedAmount: 1, providerReleasedAmount: 0, providerRefundedAmount: 0 },
+      { status: "funding_review", providerLastStatus: "funded", providerFeePayer: "payer", amount: 100, providerFundedAmount: 99, providerFundingFeeDeductedAmount: 1, providerReleasedAmount: 0, providerRefundedAmount: 0 },
+    ])).toBe("pending");
+    expect(aggregateProviderOrderState([
+      { providerLastStatus: "funded", providerFeePayer: "payer", amount: 100, providerFundedAmount: 99, providerFundingFeeDeductedAmount: 1, providerReleasedAmount: 0, providerRefundedAmount: 0 },
     ])).toBe("pending");
     expect(aggregateProviderOrderState([
       { status: "funding_review", providerLastStatus: "refunded", providerSettlementStatus: "settled", refundStatus: "succeeded" },
     ])).toBe("pending");
     expect(aggregateProviderOrderState([
-      { providerLastStatus: "funded", amount: 100, providerFundedAmount: 100, providerReleasedAmount: 1, providerRefundedAmount: 0 },
+      { providerLastStatus: "funded", providerFeePayer: "payer", amount: 100, providerFundedAmount: 100, providerReleasedAmount: 1, providerRefundedAmount: 0 },
     ])).toBe("pending");
   });
 
   it("does not accept released, refunded or underfunded delivery-fee transactions", () => {
     const base = {
       feeMinor: 100, payer: "buyer_pays" as const, buyerId: "buyer-1", sellerId: "seller-1",
-      payments: [{ payerId: "buyer-1", amount: 1, payeeRole: "delivery_agent", providerLastStatus: "funded",
+      payments: [{ payerId: "buyer-1", amount: 1, payeeRole: "delivery_agent", providerLastStatus: "funded", providerFeePayer: "payer",
         providerFundedAmount: 1, providerReleasedAmount: 0, providerRefundedAmount: 0 }],
     };
     expect(deliveryFeeSharesFunded(base)).toBe(true);
@@ -99,14 +102,14 @@ describe("EscrowPay multi-payee order allocation", () => {
 
   it("never treats a refunded or settled row with a stale funded provider status as funded", () => {
     expect(aggregateProviderOrderState([
-      { status: "refunded", providerLastStatus: "funded", amount: 100, providerFundedAmount: 100, providerRefundedAmount: 100 },
+      { status: "refunded", providerLastStatus: "funded", providerFeePayer: "payer", amount: 100, providerFundedAmount: 100, providerRefundedAmount: 100 },
     ])).toBe("refunded");
     expect(aggregateProviderOrderState([
-      { status: "settled", providerLastStatus: "funded", providerSettlementStatus: "settled", amount: 100, providerFundedAmount: 100, providerReleasedAmount: 100 },
+      { status: "settled", providerLastStatus: "funded", providerFeePayer: "payer", providerSettlementStatus: "settled", amount: 100, providerFundedAmount: 100, providerReleasedAmount: 100 },
     ])).toBe("settled");
     expect(aggregateProviderOrderState([
-      { status: "settled", providerLastStatus: "funded", providerSettlementStatus: "settled", amount: 100, providerFundedAmount: 100, providerReleasedAmount: 100 },
-      { status: "refunded", providerLastStatus: "funded", amount: 100, providerFundedAmount: 100, providerRefundedAmount: 100 },
+      { status: "settled", providerLastStatus: "funded", providerFeePayer: "payer", providerSettlementStatus: "settled", amount: 100, providerFundedAmount: 100, providerReleasedAmount: 100 },
+      { status: "refunded", providerLastStatus: "funded", providerFeePayer: "payer", amount: 100, providerFundedAmount: 100, providerRefundedAmount: 100 },
     ])).toBe("mixed_terminal");
   });
 
@@ -123,7 +126,7 @@ describe("EscrowPay multi-payee order allocation", () => {
 
   it("does not classify a refunded or released payee as fully funded", () => {
     expect(aggregateProviderOrderState([
-      { providerLastStatus: "funded" }, { status: "refunded", refundStatus: "succeeded" },
+      { providerLastStatus: "funded", providerFeePayer: "payer" }, { status: "refunded", refundStatus: "succeeded" },
     ])).toBe("pending");
     expect(aggregateProviderOrderState([
       { status: "settled", providerSettlementStatus: "settled" }, { status: "refunded", refundStatus: "succeeded" },
@@ -134,14 +137,14 @@ describe("EscrowPay multi-payee order allocation", () => {
     const input = {
       feeMinor: 101, payer: "split" as const, buyerId: "buyer-1", sellerId: "seller-1",
       payments: [
-        { payerId: "buyer-1", amount: 0.5, payeeRole: "delivery_agent", providerLastStatus: "funded", providerFundedAmount: 0.5, providerReleasedAmount: 0, providerRefundedAmount: 0 },
-        { payerId: "seller-1", amount: 0.51, payeeRole: "delivery_agent", providerLastStatus: "partially_funded", providerFundedAmount: 0.2, providerReleasedAmount: 0, providerRefundedAmount: 0 },
+        { payerId: "buyer-1", amount: 0.5, payeeRole: "delivery_agent", providerLastStatus: "funded", providerFeePayer: "payer", providerFundedAmount: 0.5, providerReleasedAmount: 0, providerRefundedAmount: 0 },
+        { payerId: "seller-1", amount: 0.51, payeeRole: "delivery_agent", providerLastStatus: "partially_funded", providerFeePayer: "payer", providerFundedAmount: 0.2, providerReleasedAmount: 0, providerRefundedAmount: 0 },
       ],
     };
     expect(deliveryFeeSharesFunded(input)).toBe(false);
     expect(deliveryFeeSharesFunded({
       ...input,
-      payments: input.payments.map((p) => ({ ...p, providerLastStatus: "funded", providerFundedAmount: p.amount, providerReleasedAmount: 0, providerRefundedAmount: 0 })),
+      payments: input.payments.map((p) => ({ ...p, providerLastStatus: "funded", providerFeePayer: "payer", providerFundedAmount: p.amount, providerReleasedAmount: 0, providerRefundedAmount: 0 })),
     })).toBe(true);
   });
 });

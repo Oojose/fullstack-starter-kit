@@ -53,7 +53,7 @@ Deno.serve(async (req) => {
       const matches = mainPayeeRows.filter((row) => {
         const metadata = row.provider_metadata && typeof row.provider_metadata === "object"
           ? row.provider_metadata as Record<string, unknown> : {};
-        return metadata.payee_role === expected.payeeRole && metadata.payer_role === expected.payerRole
+        return metadata.payee_role === expected.payeeRole && metadata.payer_role === expected.payerRole && metadata.fee_payer === "payer"
           && row.payer_id === expected.payerId && row.payee_id === expected.payeeId
           && Math.round(Number(row.amount) * 100) === expected.amountMinor;
       });
@@ -75,6 +75,7 @@ Deno.serve(async (req) => {
         payerId: row.payer_id, amount: Number(row.amount),
         payeeRole: "delivery_agent", providerLastStatus: row.provider_last_status,
         providerFundedAmount: Number(row.provider_funded_amount ?? 0),
+        providerFeePayer: String((row.provider_metadata as Record<string, unknown> | null)?.fee_payer ?? ""),
         providerReleasedAmount: Number(row.provider_released_amount ?? 0),
         providerRefundedAmount: Number(row.provider_refunded_amount ?? 0),
       })),

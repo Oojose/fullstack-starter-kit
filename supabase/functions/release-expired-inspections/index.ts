@@ -155,6 +155,7 @@ Deno.serve(async (req: Request) => {
       const multiPayeeMismatch = typeof savedMetadata.payee_role === "string" && (
         String(metadata.tes_payee_role ?? "") !== savedMetadata.payee_role
         || String(metadata.tes_payer_role ?? "") !== String(savedMetadata.payer_role ?? "")
+        || String(metadata.tes_fee_payer ?? "") !== "payer"
         || String(metadata.tes_payer_party_id ?? "") !== String(savedMetadata.payer_party_id ?? "")
         || String(metadata.tes_payee_party_id ?? "") !== String(savedMetadata.payee_party_id ?? "")
         || String(metadata.tes_payout_account_id ?? "") !== String(savedMetadata.payout_account_id ?? "")
@@ -186,7 +187,7 @@ Deno.serve(async (req: Request) => {
       const fullyReleased = funded > 0 && released === funded && refunded === 0;
       const fullyRefunded = funded > 0 && refunded === funded && released === 0;
       const fullySettled = funded > 0 && released + refunded === funded;
-      const fundingMismatch = (status === "funded" || fullyRefunded || fullySettled) && (!fundingFeeValid || fundingFeeDeducted !== 0 || funded + fundingFeeDeducted !== expectedMinor);
+      const fundingMismatch = (status === "funded" || fullyRefunded || fullySettled) && (!fundingFeeValid || fundingFeeDeducted !== 0 || funded + fundingFeeDeducted !== expectedMinor || (typeof savedMetadata.payee_role === "string" && metadata.tes_fee_payer !== "payer"));
       const fullyFundedAndHeld = status === "funded" && !fundingMismatch && released === 0 && refunded === 0;
       const { error: paymentUpdateError } = await db.from("payments").update({
         provider_last_status: status,
@@ -198,7 +199,7 @@ Deno.serve(async (req: Request) => {
         provider_refunded_at: fullyRefunded ? (tx.refunded_at ?? new Date().toISOString()) : null,
         provider_settlement_status: hold || fundingMismatch ? "pending" : fullySettled ? "settled" : "pending",
         refund_status: fullyRefunded ? "succeeded" : refunded > 0 ? "processing" : "not_requested",
-        provider_metadata: { ...savedMetadata, last_reconciled_at: new Date().toISOString(), compliance_hold: hold, provider_compliance_hold: hold, funding_fee_deducted_minor: fundingFeeValid ? fundingFeeDeducted : null, held_minor: held },
+        provider_metadata: { ...savedMetadata, fee_payer: metadata.tes_fee_payer === "payer" ? "payer" : null, last_reconciled_at: new Date().toISOString(), compliance_hold: hold, provider_compliance_hold: hold, funding_fee_deducted_minor: fundingFeeValid ? fundingFeeDeducted : null, held_minor: held },
         ...(fundingMismatch || hold ? { status: "funding_review" } : fullyRefunded ? { status: "refunded" } : fullySettled ? { status: "settled", settled_at: new Date().toISOString() } : fullyFundedAndHeld ? { status: "funded" } : funded > 0 ? { status: "processing" } : {}),
       }).eq("id", payment.id);
       if (paymentUpdateError) throw new Error("could not save reconciled provider payment state");
@@ -285,6 +286,7 @@ Deno.serve(async (req: Request) => {
       const multiPayeeMismatch = typeof savedMetadata.payee_role === "string" && (
         String(metadata.tes_payee_role ?? "") !== savedMetadata.payee_role
         || String(metadata.tes_payer_role ?? "") !== String(savedMetadata.payer_role ?? "")
+        || String(metadata.tes_fee_payer ?? "") !== "payer"
         || String(metadata.tes_payer_party_id ?? "") !== String(savedMetadata.payer_party_id ?? "")
         || String(metadata.tes_payee_party_id ?? "") !== String(savedMetadata.payee_party_id ?? "")
         || String(metadata.tes_payout_account_id ?? "") !== String(savedMetadata.payout_account_id ?? "")
@@ -310,7 +312,7 @@ Deno.serve(async (req: Request) => {
       const fundingFeeValid = Number.isSafeInteger(fundingFeeDeducted) && fundingFeeDeducted >= 0;
       const fullyRefunded = funded > 0 && refunded === funded && released === 0;
       const fullySettled = funded > 0 && released + refunded === funded;
-      const fundingMismatch = (status === "funded" || fullyRefunded || fullySettled) && (!fundingFeeValid || fundingFeeDeducted !== 0 || funded + fundingFeeDeducted !== expected);
+      const fundingMismatch = (status === "funded" || fullyRefunded || fullySettled) && (!fundingFeeValid || fundingFeeDeducted !== 0 || funded + fundingFeeDeducted !== expected || (typeof savedMetadata.payee_role === "string" && metadata.tes_fee_payer !== "payer"));
       const fullyFundedAndHeld = status === "funded" && !fundingMismatch && !hold && released === 0 && refunded === 0;
       const { error: paymentUpdateError } = await db.from("payments").update({
         provider_last_status: status, provider_funded_amount: funded / 100,
@@ -320,7 +322,7 @@ Deno.serve(async (req: Request) => {
         provider_refunded_at: refunded > 0 ? (tx.refunded_at ?? new Date().toISOString()) : null,
         provider_settlement_status: hold || fundingMismatch ? "pending" : fullySettled ? "settled" : "pending",
         refund_status: fullyRefunded ? "succeeded" : refunded > 0 ? "processing" : "not_requested",
-        provider_metadata: { ...savedMetadata, last_reconciled_at: new Date().toISOString(), compliance_hold: hold, provider_compliance_hold: hold, funding_fee_deducted_minor: fundingFeeValid ? fundingFeeDeducted : null, held_minor: held },
+        provider_metadata: { ...savedMetadata, fee_payer: metadata.tes_fee_payer === "payer" ? "payer" : null, last_reconciled_at: new Date().toISOString(), compliance_hold: hold, provider_compliance_hold: hold, funding_fee_deducted_minor: fundingFeeValid ? fundingFeeDeducted : null, held_minor: held },
         ...(hold || fundingMismatch ? { status: "funding_review" } : fullyRefunded ? { status: "refunded" } : fullySettled ? { status: "settled", settled_at: new Date().toISOString() } :
           fullyFundedAndHeld ? { status: "funded" } : funded > 0 ? { status: "processing" } : {}),
       }).eq("id", payment.id);

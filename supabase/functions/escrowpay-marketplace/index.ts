@@ -5,7 +5,7 @@ import { requireMfa } from "../_shared/mfaGuard.ts";
 import { parseAdminRequirement } from "../_shared/mfa.ts";
 import { createEscrowPayClient, EscrowPayError, unwrapData } from "../_shared/escrowpayClient.ts";
 import { enforceRateLimit } from "../_shared/rateLimit.ts";
-import { buildOrderPaymentPlan, buildDeliveryFeePaymentPlan, aggregateProviderOrderState, deliveryFeeSharesFunded } from "../_shared/escrowpayMultiPayee.ts";
+import { buildOrderPaymentPlan, buildDeliveryFeePaymentPlan, aggregateProviderOrderState, deliveryFeeSharesFunded, isEscrowPayFeeConfigurationSafe } from "../_shared/escrowpayMultiPayee.ts";
 import type { FeePayer } from "../_shared/feeShare.ts";
 
 const apiKey = () => Deno.env.get("ESCROWPAY_SECRET_KEY") ?? Deno.env.get("ESCROWPAY_API_KEY") ?? "";
@@ -75,7 +75,7 @@ async function createOrReuseCheckout(args: {
       provider: "escrowpay", provider_name: "escrowpay", provider_environment: "test",
       payment_model: "escrowpay_marketplace", status: "pending",
       provider_settlement_status: "pending", refund_status: "not_requested",
-      provider_metadata: { order_reference: args.orderId, ...metadata, allocation_minor: args.amountMinor, payer_party_id: args.payerPartyId, payee_party_id: args.payeePartyId, payout_account_id: args.payoutAccountId },
+      provider_metadata: { order_reference: args.orderId, ...metadata, allocation_minor: args.amountMinor, fee_payer: "payer", payer_party_id: args.payerPartyId, payee_party_id: args.payeePartyId, payout_account_id: args.payoutAccountId },
     }).select("*").single();
     if (insertError?.code === "23505") {
       const retry = await args.db.from("payments").select("*")
@@ -98,13 +98,17 @@ async function createOrReuseCheckout(args: {
     const existingMetadata = payment.provider_metadata && typeof payment.provider_metadata === "object"
       ? payment.provider_metadata as Record<string, unknown> : {};
     const { error: metadataError } = await args.db.from("payments").update({
-      provider_metadata: { ...existingMetadata, ...metadata, allocation_minor: args.amountMinor, payer_party_id: args.payerPartyId, payee_party_id: args.payeePartyId, payout_account_id: args.payoutAccountId },
+      provider_metadata: { ...existingMetadata, ...metadata, allocation_minor: args.amountMinor, fee_payer: "payer", payer_party_id: args.payerPartyId, payee_party_id: args.payeePartyId, payout_account_id: args.payoutAccountId },
     }).eq("id", payment.id);
     if (metadataError) throw new HttpError(500, "Could not save the verified payee identity on the payment record.");
   }
   if (transactionId) {
     tx = unwrapData(await args.ep.transaction(transactionId));
   } else {
+    const feeConfiguration = unwrapData(await args.ep.request<Record<string, unknown>>("/fees/configuration"));
+    if (!isEscrowPayFeeConfigurationSafe(feeConfiguration)) {
+      throw new HttpError(409, "EscrowPay test fee settings must be payer-borne with zero provider marketplace commission. No payee transaction was created.");
+    }
     const created = unwrapData(await args.ep.request<Record<string, unknown>>("/transactions", {
       method: "POST",
       idempotencyKey: await stableUuid(`order:${args.orderId}:payee:${args.payeeRole}:${args.payerRole}:create`),
@@ -116,7 +120,7 @@ async function createOrReuseCheckout(args: {
         payout_preference: "manual", release_policy: "manual_only", refund_policy: "manual_only",
         marketplace_commission_bps: 0, external_reference: `${args.orderId}:${args.payeeRole}:${args.payerRole}`,
         description: args.description,
-        metadata: { tes_order_id: args.orderId, tes_payee_role: args.payeeRole, tes_payer_role: args.payerRole, tes_payer_party_id: args.payerPartyId, tes_payee_party_id: args.payeePartyId, tes_payout_account_id: args.payoutAccountId },
+        metadata: { tes_order_id: args.orderId, tes_payee_role: args.payeeRole, tes_payer_role: args.payerRole, tes_fee_payer: "payer", tes_payer_party_id: args.payerPartyId, tes_payee_party_id: args.payeePartyId, tes_payout_account_id: args.payoutAccountId },
       },
     }));
     transactionId = typeof created.id === "string" ? created.id : typeof created.transaction_id === "string" ? created.transaction_id : null;
@@ -138,6 +142,7 @@ async function createOrReuseCheckout(args: {
       || String(transactionMetadata.tes_order_id ?? "") !== args.orderId
       || String(transactionMetadata.tes_payee_role ?? "") !== args.payeeRole
       || String(transactionMetadata.tes_payer_role ?? "") !== args.payerRole
+      || String(transactionMetadata.tes_fee_payer ?? "") !== "payer"
       || String(transactionMetadata.tes_payer_party_id ?? "") !== args.payerPartyId
       || String(transactionMetadata.tes_payee_party_id ?? "") !== args.payeePartyId
       || String(transactionMetadata.tes_payout_account_id ?? "") !== args.payoutAccountId
@@ -261,6 +266,7 @@ async function syncOrderProviderStatus(db: EscrowPayDb, orderId: string) {
   const state = aggregateProviderOrderState(matchedRows.map((row) => ({
     status: row.status, providerLastStatus: row.provider_last_status,
     providerSettlementStatus: row.provider_settlement_status, refundStatus: row.refund_status,
+    providerFeePayer: String(record(row.provider_metadata).fee_payer ?? ""),
     amount: Number(row.amount),
     providerFundedAmount: row.provider_funded_amount == null ? null : Number(row.provider_funded_amount),
     providerFundingFeeDeductedAmount: Number((row.provider_metadata as Record<string, unknown> | null)?.funding_fee_deducted_minor ?? 0) / 100,
@@ -306,7 +312,7 @@ async function syncDeliveryFeePaidAt(db: EscrowPayDb, order: Record<string, unkn
     payments: deliveryRows.map((row) => ({
       payerId: String(row.payer_id), amount: Number(row.amount),
       payeeRole: String((row.provider_metadata as Record<string, unknown>).payee_role ?? ""), status: row.status,
-      providerLastStatus: row.provider_last_status, providerFundedAmount: row.provider_funded_amount == null ? null : Number(row.provider_funded_amount),
+      providerLastStatus: row.provider_last_status, providerFeePayer: String(record(row.provider_metadata).fee_payer ?? ""), providerFundedAmount: row.provider_funded_amount == null ? null : Number(row.provider_funded_amount),
       providerFundingFeeDeductedAmount: Number((row.provider_metadata as Record<string, unknown> | null)?.funding_fee_deducted_minor ?? 0) / 100,
       providerReleasedAmount: Number(row.provider_released_amount ?? 0), providerRefundedAmount: Number(row.provider_refunded_amount ?? 0),
     })),
@@ -722,6 +728,7 @@ Deno.serve(async (req) => {
         const expectedExternalReference = `${payment.order_id}:${savedMetadata.payee_role}:${String(savedMetadata.payer_role ?? "")}`;
         if (String(transactionMetadata.tes_payee_role ?? "") !== savedMetadata.payee_role
             || String(transactionMetadata.tes_payer_role ?? "") !== String(savedMetadata.payer_role ?? "")
+            || String(transactionMetadata.tes_fee_payer ?? "") !== "payer"
             || String(transactionMetadata.tes_payer_party_id ?? "") !== String(savedMetadata.payer_party_id ?? "")
             || String(transactionMetadata.tes_payee_party_id ?? "") !== String(savedMetadata.payee_party_id ?? "")
             || String(transactionMetadata.tes_payout_account_id ?? "") !== String(savedMetadata.payout_account_id ?? "")
@@ -747,7 +754,7 @@ Deno.serve(async (req) => {
       const fullyFundedAndHeld = status === "funded" && !fundingReview && releasedMinor === 0 && refundedMinor === 0;
       const { error: updateError } = await db.from("payments").update({
         provider_last_status: status,
-        provider_metadata: { ...savedMetadata, funding_fee_deducted_minor: fundingFeeValid ? fundingFeeDeductedMinor : null },
+        provider_metadata: { ...savedMetadata, fee_payer: "payer", funding_fee_deducted_minor: fundingFeeValid ? fundingFeeDeductedMinor : null },
         provider_funded_amount: fundedMinor / 100,
         provider_released_amount: releasedMinor / 100,
         provider_refunded_amount: refundedMinor / 100,
@@ -788,6 +795,19 @@ Deno.serve(async (req) => {
       }
       const tx = unwrapData(await ep.transaction(payment.provider_transaction_id));
       const txStatus = String(tx.status ?? "").toLowerCase();
+      const txMetadata = record(tx.metadata);
+      const savedPaymentMetadata = record(payment.provider_metadata);
+      const expectedExternalReference = `${payment.order_id}:${String(savedPaymentMetadata.payee_role ?? "")}:${String(savedPaymentMetadata.payer_role ?? "")}`;
+      if (String(txMetadata.tes_order_id ?? "") !== String(payment.order_id)
+          || String(txMetadata.tes_payee_role ?? "") !== String(savedPaymentMetadata.payee_role ?? "")
+          || String(txMetadata.tes_payer_role ?? "") !== String(savedPaymentMetadata.payer_role ?? "")
+          || String(txMetadata.tes_fee_payer ?? "") !== "payer"
+          || String(txMetadata.tes_payer_party_id ?? "") !== String(savedPaymentMetadata.payer_party_id ?? "")
+          || String(txMetadata.tes_payee_party_id ?? "") !== String(savedPaymentMetadata.payee_party_id ?? "")
+          || String(txMetadata.tes_payout_account_id ?? "") !== String(savedPaymentMetadata.payout_account_id ?? "")
+          || String(tx.external_reference ?? "") !== expectedExternalReference) {
+        throw new HttpError(409, "Provider transaction identity or fee configuration does not match the saved payee allocation. No funds operation was sent.", "reference_mismatch");
+      }
       const underReview = ["under_review", "compliance_hold", "administrative_hold", "on_hold", "held"].includes(txStatus) ||
         tx.compliance_hold === true || tx.administrative_hold === true || tx.hold_active === true;
       if (underReview) throw new HttpError(409, "EscrowPay has placed this transaction under review. No funds operation was sent.", "compliance_hold");

@@ -6,6 +6,7 @@ import { requireMfa } from "../_shared/mfaGuard.ts";
 import { parseAdminRequirement } from "../_shared/mfa.ts";
 import { allocateSourcing } from "../_shared/allocation.ts";
 import { allocateSourcingSettlement } from "../_shared/sourcingSettlement.ts";
+import { isEscrowPayFeeConfigurationSafe } from "../_shared/escrowpayMultiPayee.ts";
 import { transitionSourcing } from "../_shared/sourcingEngine.ts";
 import { issueSourcingReceipts, issueSourcingRefundReceipts } from "../_shared/receipts.ts";
 
@@ -35,6 +36,7 @@ const exactProviderFunding = (payment: Record<string, unknown>) => {
   const metadata = record(payment.provider_metadata);
   const fee = Number(metadata.funding_fee_deducted_minor ?? 0);
   return payment.status !== "funding_review" && metadata.provider_compliance_hold !== true
+    && metadata.fee_payer === "payer"
     && Number.isSafeInteger(fee) && fee === 0
     && Number(payment.provider_funded_minor ?? 0) + fee === Number(payment.amount_minor);
 };
@@ -118,6 +120,7 @@ async function updatePaymentFromTransaction(db: Db, payment: Record<string, unkn
       || String(transactionMetadata.tes_quote_id ?? "") !== String(payment.quote_id)
       || String(transactionMetadata.tes_payee_role ?? "") !== String(payment.payee_role)
       || String(transactionMetadata.tes_payer_role ?? "") !== "client"
+      || String(transactionMetadata.tes_fee_payer ?? "") !== "payer"
       || String(transactionMetadata.tes_payer_party_id ?? "") !== String(savedMetadata.payer_party_id ?? "")
       || String(transactionMetadata.tes_payee_party_id ?? "") !== String(payment.provider_party_id ?? "")
       || String(transactionMetadata.tes_payout_account_id ?? "") !== String(payment.provider_payout_account_id ?? "")
@@ -135,12 +138,14 @@ async function updatePaymentFromTransaction(db: Db, payment: Record<string, unkn
   const fundingFeeValid = Number.isSafeInteger(fundingFeeDeducted) && fundingFeeDeducted >= 0;
   const fundingAmountMismatch = !fundingFeeValid || fundingFeeDeducted !== 0 || funded + fundingFeeDeducted !== amount;
   const onHold = providerOnHold(tx);
-  const fundingReview = onHold || ((FUNDED.includes(status) || isFullyRefunded || isFullySettled) && fundingAmountMismatch);
-  const isFullySettled = funded > 0 && released + refunded >= funded;
-  const isFullyRefunded = refunded >= funded && released === 0 && funded > 0;
+  const isFullySettled = funded > 0 && released + refunded === funded;
+  const isFullyRefunded = refunded === funded && released === 0 && funded > 0;
+  const fundingReview = onHold || ((FUNDED.includes(status) || isFullyRefunded || isFullySettled)
+    && (fundingAmountMismatch || savedMetadata.fee_payer !== "payer"));
   const savedMeta = record(payment.provider_metadata);
   const updateMeta = {
     ...savedMeta,
+    fee_payer: "payer",
     funding_fee_deducted_minor: fundingFeeDeducted,
     provider_transaction_status: status,
     provider_compliance_hold: onHold,
@@ -206,7 +211,7 @@ async function createOrReuseSourcingCheckout(db: Db, ep: Api, args: {
       provider_payout_account_id: args.payoutAccountId, status: "pending",
       provider_metadata: {
         tes_sourcing_request_id: args.requestId, tes_quote_id: args.quoteId, payee_role: args.payeeRole,
-        payer_role: "client", payer_party_id: args.payerPartyId, payee_party_id: args.payeePartyId, payout_account_id: args.payoutAccountId,
+        payer_role: "client", fee_payer: "payer", payer_party_id: args.payerPartyId, payee_party_id: args.payeePartyId, payout_account_id: args.payoutAccountId,
         allocation_minor: args.amountMinor,
       },
     }).select("*").single();
@@ -217,6 +222,10 @@ async function createOrReuseSourcingCheckout(db: Db, ep: Api, args: {
   const metadata = record(payment.provider_metadata);
   const externalReference = "SRC-" + args.requestId.slice(0, 8) + "-" + args.quoteId.slice(0, 8) + "-" + args.payeeRole;
   if (!transactionId) {
+    const feeConfiguration = unwrapData(await ep.request<Record<string, unknown>>("/fees/configuration"));
+    if (!isEscrowPayFeeConfigurationSafe(feeConfiguration)) {
+      throw new HttpError(409, "EscrowPay test fee settings must be payer-borne with zero provider marketplace commission. No sourcing payee transaction was created.");
+    }
     const created = unwrapData(await ep.request<Record<string, unknown>>("/transactions", {
       method: "POST",
       idempotencyKey: await stableUuid("tes:sourcing:" + args.requestId + ":" + args.quoteId + ":" + args.payeeRole),
@@ -230,7 +239,7 @@ async function createOrReuseSourcingCheckout(db: Db, ep: Api, args: {
         description: "TES sourcing — " + args.productType + " — " + args.payeeRole,
         metadata: {
           tes_sourcing_request_id: args.requestId, tes_quote_id: args.quoteId,
-          tes_payee_role: args.payeeRole, payer_role: "client", tes_payer_party_id: args.payerPartyId,
+          tes_payee_role: args.payeeRole, payer_role: "client", tes_fee_payer: "payer", tes_payer_party_id: args.payerPartyId,
           tes_payee_party_id: args.payeePartyId, tes_payout_account_id: args.payoutAccountId,
         },
       },
@@ -270,6 +279,7 @@ async function createOrReuseSourcingCheckout(db: Db, ep: Api, args: {
       || String(activeMetadata.tes_quote_id ?? "") !== args.quoteId
       || String(activeMetadata.tes_payee_role ?? "") !== args.payeeRole
       || String(activeMetadata.tes_payer_role ?? "") !== "client"
+      || String(activeMetadata.tes_fee_payer ?? "") !== "payer"
       || String(activeMetadata.tes_payer_party_id ?? "") !== args.payerPartyId
       || String(activeMetadata.tes_payee_party_id ?? "") !== args.payeePartyId
       || String(activeMetadata.tes_payout_account_id ?? "") !== args.payoutAccountId
@@ -456,6 +466,7 @@ async function applyTargets(db: Db, ep: Api, payments: Record<string, unknown>[]
         || String(txMetadata.tes_quote_id ?? "") !== String(payment.quote_id)
         || String(txMetadata.tes_payee_role ?? "") !== String(payment.payee_role)
         || String(txMetadata.tes_payer_role ?? "") !== "client"
+        || String(txMetadata.tes_fee_payer ?? "") !== "payer"
         || String(txMetadata.tes_payer_party_id ?? "") !== String(savedMetadata.payer_party_id ?? "")
         || String(txMetadata.tes_payee_party_id ?? "") !== String(payment.provider_party_id)
         || String(txMetadata.tes_payout_account_id ?? "") !== String(payment.provider_payout_account_id)) {
