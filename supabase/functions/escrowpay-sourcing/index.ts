@@ -134,7 +134,7 @@ async function createOrReuseSourcingCheckout(db: Db, ep: Api, args: {
       }
       const updated = await updatePaymentFromTransaction(db, payment, active);
       const status = providerStatus(active);
-      if (FUNDED.includes(status) && fundedMinor(active) !== args.amountMinor) {
+      if (FUNDED.includes(status) && (fundedMinor(active) !== args.amountMinor || releasedMinor(active) !== 0 || refundedMinor(active) !== 0)) {
         throw new HttpError(409, "EscrowPay reports a funded transaction with a lower held amount than the agreed payee allocation. Procurement is blocked for reconciliation.");
       }
       if (TERMINAL_FAILURE.includes(status) || SETTLED_PROVIDER_STATES.includes(status)) {
@@ -225,18 +225,18 @@ async function syncSourcingFunding(db: Db, requestId: string) {
   if (!quote) throw new HttpError(409, "The approved sourcing quote is missing.");
   const plan = sourcingPlan(quote, Boolean(request.transporter_id));
   const expected = plan.payees.map((payee) => rows.find((row) => row.payee_role === payee.role && Number(row.amount_minor) === payee.amountMinor));
-  const underfunded = expected.some((row) => row && String(row.provider_last_status ?? "") === "funded" && Number(row.provider_funded_minor ?? 0) !== Number(row.amount_minor));
+  const underfunded = expected.some((row) => row && String(row.provider_last_status ?? "") === "funded" && (Number(row.provider_funded_minor ?? 0) !== Number(row.amount_minor) || Number(row.provider_released_minor ?? 0) !== 0 || Number(row.provider_refunded_minor ?? 0) !== 0));
   if (underfunded) {
     for (const row of expected) {
-      if (row && String(row.provider_last_status ?? "") === "funded" && Number(row.provider_funded_minor ?? 0) !== Number(row.amount_minor)) {
+      if (row && String(row.provider_last_status ?? "") === "funded" && (Number(row.provider_funded_minor ?? 0) !== Number(row.amount_minor) || Number(row.provider_released_minor ?? 0) !== 0 || Number(row.provider_refunded_minor ?? 0) !== 0)) {
         await db.from("sourcing_provider_payments").update({ status: "funding_review", updated_at: new Date().toISOString() }).eq("id", row.id);
       }
     }
-    const fundedCount = expected.filter((row) => row && String(row.provider_last_status ?? "") === "funded" && Number(row.provider_funded_minor ?? 0) === Number(row.amount_minor)).length;
+    const fundedCount = expected.filter((row) => row && String(row.provider_last_status ?? "") === "funded" && Number(row.provider_funded_minor ?? 0) === Number(row.amount_minor) && Number(row.provider_released_minor ?? 0) === 0 && Number(row.provider_refunded_minor ?? 0) === 0).length;
     return { allFunded: false, fundedCount, paymentCount: plan.payees.length, needsReview: true };
   }
   const allFunded = expected.length === plan.payees.length && expected.every((row) =>
-    row && FUNDED.includes(String(row.provider_last_status ?? "")) && Number(row.provider_funded_minor ?? 0) >= Number(row.amount_minor)
+    row && FUNDED.includes(String(row.provider_last_status ?? "")) && Number(row.provider_funded_minor ?? 0) === Number(row.amount_minor) && Number(row.provider_released_minor ?? 0) === 0 && Number(row.provider_refunded_minor ?? 0) === 0
   );
   const fundedCount = expected.filter((row) => row && FUNDED.includes(String(row.provider_last_status ?? "")) && Number(row.provider_funded_minor ?? 0) >= Number(row.amount_minor)).length;
   if (!allFunded) return { allFunded: false, fundedCount, paymentCount: plan.payees.length, needsReview: false };
