@@ -191,6 +191,9 @@ async function createOrReuseCheckout(args: {
     });
     tx = unwrapData(await args.ep.transaction(transactionId));
     providerStatus = String(tx.status ?? "").toLowerCase();
+    const activatedUnderReview = ["under_review", "compliance_hold", "administrative_hold", "on_hold", "held"].includes(providerStatus)
+      || tx.compliance_hold === true || tx.administrative_hold === true || tx.hold_active === true;
+    if (activatedUnderReview) throw new HttpError(409, "EscrowPay placed the transaction under review during activation. No checkout session was created.", "compliance_hold");
   }
 
   let checkoutUrl = typeof payment.provider_checkout_url === "string" ? payment.provider_checkout_url : null;
@@ -589,13 +592,15 @@ Deno.serve(async (req) => {
         platformPartyId = Deno.env.get("ESCROWPAY_PLATFORM_PARTY_ID") ?? null;
         platformPayoutId = Deno.env.get("ESCROWPAY_PLATFORM_PAYOUT_ACCOUNT_ID") ?? null;
         if (!platformPartyId || !platformPayoutId) throw new HttpError(409, "The platform business payout destination is not verified. The current commission cannot be collected until platform KYB and payout setup are complete.");
-        const [{ data: platformParticipant }, { data: platformPayout }] = await Promise.all([
-          db.from("marketplace_provider_participants").select("party_id,verification_status")
+        const [{ data: platformParticipant, error: platformParticipantError }, { data: platformPayout, error: platformPayoutError }] = await Promise.all([
+          db.from("marketplace_provider_participants").select("user_id,party_id,verification_status")
             .eq("party_id", platformPartyId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle(),
-          db.from("marketplace_provider_payout_accounts").select("payout_account_id,provider_party_id,payout_eligible,verification_status,account_name_match")
+          db.from("marketplace_provider_payout_accounts").select("user_id,payout_account_id,provider_party_id,payout_eligible,verification_status,account_name_match")
             .eq("payout_account_id", platformPayoutId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle(),
         ]);
+        if (platformParticipantError || platformPayoutError) throw new HttpError(500, "Could not verify the platform EscrowPay party and payout destination.");
         if (!platformParticipant || platformParticipant.verification_status !== "verified" || !platformPayout ||
+            String(platformPayout.user_id) !== String(platformParticipant.user_id) ||
             platformPayout.provider_party_id !== platformPartyId || platformPayout.verification_status !== "verified" ||
             !platformPayout.payout_eligible || platformPayout.account_name_match !== true) {
           throw new HttpError(409, "The platform business payout destination is not provider-verified. No checkout was created.");
@@ -669,6 +674,11 @@ Deno.serve(async (req) => {
         .select("payer_id,amount,status,provider_last_status,provider_funded_amount,provider_released_amount,provider_refunded_amount,provider_metadata")
         .eq("order_id", orderId).eq("provider_name", "escrowpay").eq("payment_model", "escrowpay_marketplace");
       if (existingFeeError) throw new HttpError(500, "Could not verify existing delivery-fee transactions.");
+      const legacyDeliveryRows = (existingFeeRows ?? []).filter((row) => {
+        const metadata = row.provider_metadata && typeof row.provider_metadata === "object" ? row.provider_metadata as Record<string, unknown> : {};
+        return !metadata.payee_role;
+      });
+      if (legacyDeliveryRows.length) throw new HttpError(409, "A legacy single-payee EscrowPay transaction exists for this order. Delivery-fee migration requires manual reconciliation before another checkout.");
       const deliveryRows = (existingFeeRows ?? []).filter((row) =>
         row.provider_metadata && typeof row.provider_metadata === "object"
           && (row.provider_metadata as Record<string, unknown>).payee_role === "delivery_agent"
