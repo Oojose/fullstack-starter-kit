@@ -527,8 +527,17 @@ async function syncSourcingSettlement(db: Db, requestId: string) {
   if (!settlementType) return { settled: false, pending: true };
   const complete = payments.every((p) => {
     const m = record(p.provider_metadata);
-    return Number(p.provider_released_minor ?? 0) >= Number(m.settlement_release_minor ?? 0)
-      && Number(p.provider_refunded_minor ?? 0) >= Number(m.settlement_refund_minor ?? 0);
+    const released = Number(p.provider_released_minor ?? 0);
+    const refunded = Number(p.provider_refunded_minor ?? 0);
+    const targetRelease = Number(m.settlement_release_minor ?? 0);
+    const targetRefund = Number(m.settlement_refund_minor ?? 0);
+    if (![released, refunded, targetRelease, targetRefund].every(Number.isSafeInteger)
+        || released < 0 || refunded < 0 || targetRelease < 0 || targetRefund < 0
+        || released > targetRelease || refunded > targetRefund
+        || released + refunded > Number(p.amount_minor)) {
+      throw new HttpError(409, "Provider settlement balances exceed the recorded sourcing decision. Manual reconciliation is required.");
+    }
+    return released === targetRelease && refunded === targetRefund;
   });
   if (!complete) return { settled: false, pending: true };
   const alreadyClosed = request.status === "CLOSED";
@@ -869,11 +878,15 @@ async function resolveDispute(db: Db, ep: Api, req: Request, adminId: string, re
     .eq("id", quoteIds[0]).eq("request_id", requestId).maybeSingle();
   if (disputeQuoteError || !disputeQuote) throw new HttpError(409, "The approved sourcing quote is missing for dispute resolution.");
   assertSourcingPaymentRows(request, disputeQuote, payments);
+  const { data: disputeQuote, error: disputeQuoteError } = await db.from("sourcing_quotes").select("*")
+    .eq("id", quoteIds[0]).eq("request_id", requestId).maybeSingle();
+  if (disputeQuoteError || !disputeQuote) throw new HttpError(409, "The approved sourcing quote is missing for dispute resolution.");
+  assertSourcingPaymentRows(request, disputeQuote, payments);
   const deliveryCompleted = Boolean(request.delivered_at || request.receipt_confirmed_at);
-  const sourcerPayment = payments.find((p) => p.payee_role === "sourcer");
+  const sourcerPayment = payments.find((p) => p.payee_role === "sourcer" && p.payee_id === request.sourcer_id);
   if (!sourcerPayment) throw new HttpError(409, "The Sourcer payee transaction is missing.");
   const sourcerRelease = Math.floor(Number(sourcerPayment.amount_minor) * sourcerPercent / 100);
-  const deliveryPayment = payments.find((p) => p.payee_role === "delivery_agent");
+  const deliveryPayment = payments.find((p) => p.payee_role === "delivery_agent" && p.payee_id === request.transporter_id);
   const deliveryRelease = deliveryPayment && deliveryCompleted ? Number(deliveryPayment.amount_minor) : 0;
   const targets = payments.map((p) => {
     const release = p.payee_role === "sourcer" ? sourcerRelease : p.payee_role === "delivery_agent" ? deliveryRelease : 0;
