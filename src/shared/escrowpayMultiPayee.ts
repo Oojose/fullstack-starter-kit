@@ -113,10 +113,10 @@ export function aggregateProviderOrderState(rows: Array<{
   providerRefundedAmount?: number | null;
 }>): "pending" | "funded" | "settled" | "refunded" | "mixed_terminal" {
   if (!rows.length) return "pending";
-  const allRefunded = rows.every((row) => row.status === "refunded" || row.refundStatus === "succeeded");
+  const allRefunded = rows.every((row) => row.status !== "funding_review" && (row.status === "refunded" || row.refundStatus === "succeeded"));
   if (allRefunded) return "refunded";
   const allSettled = rows.every((row) =>
-    row.status !== "refunded" && row.refundStatus !== "succeeded"
+    row.status !== "funding_review" && row.status !== "refunded" && row.refundStatus !== "succeeded"
       && (row.status === "settled" || row.providerSettlementStatus === "settled")
   );
   if (allSettled) return "settled";
@@ -164,6 +164,7 @@ export function deliveryFeeSharesFunded(input: {
   ];
   return expected.every((share) => input.payments.some((payment) =>
     payment.payeeRole === "delivery_agent"
+      && payment.status !== "funding_review"
       && payment.payerId === share.payerId
       && Math.round(Number(payment.amount) * 100) === share.amountMinor
       && String(payment.providerLastStatus ?? "").toLowerCase() === "funded"
