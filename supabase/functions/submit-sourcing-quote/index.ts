@@ -1,6 +1,5 @@
 import { serviceClient, getCallerId, jsonResponse, errorResponse, HttpError } from "../_shared/client.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
-import { transitionSourcing } from "../_shared/sourcingEngine.ts";
 
 /** Either side proposes/counters a quote. Quotes are append-only: the whole negotiation history is kept, not just the final price. */
 Deno.serve(async (req) => {
