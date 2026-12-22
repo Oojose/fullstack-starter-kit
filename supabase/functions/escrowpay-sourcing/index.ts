@@ -881,10 +881,6 @@ async function resolveDispute(db: Db, ep: Api, req: Request, adminId: string, re
     .eq("id", quoteIds[0]).eq("request_id", requestId).maybeSingle();
   if (disputeQuoteError || !disputeQuote) throw new HttpError(409, "The approved sourcing quote is missing for dispute resolution.");
   assertSourcingPaymentRows(request, disputeQuote, payments);
-  const { data: disputeQuote, error: disputeQuoteError } = await db.from("sourcing_quotes").select("*")
-    .eq("id", quoteIds[0]).eq("request_id", requestId).maybeSingle();
-  if (disputeQuoteError || !disputeQuote) throw new HttpError(409, "The approved sourcing quote is missing for dispute resolution.");
-  assertSourcingPaymentRows(request, disputeQuote, payments);
   const deliveryCompleted = Boolean(request.delivered_at || request.receipt_confirmed_at);
   const sourcerPayment = payments.find((p) => p.payee_role === "sourcer" && p.payee_id === request.sourcer_id);
   if (!sourcerPayment) throw new HttpError(409, "The Sourcer payee transaction is missing.");
