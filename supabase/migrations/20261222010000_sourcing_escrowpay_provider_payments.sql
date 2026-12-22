@@ -414,6 +414,7 @@ declare
   v_request public.sourcing_requests%rowtype;
   v_quote public.sourcing_quotes%rowtype;
   v_latest_id uuid;
+  v_response_decision text;
   v_snapshot jsonb;
 begin
   if coalesce(auth.role(), '') <> 'service_role' then
@@ -438,6 +439,11 @@ begin
   end if;
   if v_quote.expires_at is not null and v_quote.expires_at <= now() then
     raise exception 'This sourcing quote has expired.' using errcode = 'check_violation';
+  end if;
+  select decision into v_response_decision from public.sourcing_quote_responses
+    where quote_id = p_quote_id and responder_id = p_client_id for update;
+  if v_response_decision = 'rejected' then
+    raise exception 'This quote was already rejected.' using errcode = 'check_violation';
   end if;
 
   insert into public.sourcing_quote_responses (quote_id, responder_id, decision, snapshot)
