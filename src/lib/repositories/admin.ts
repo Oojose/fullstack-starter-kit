@@ -88,7 +88,20 @@ export const adminRepository = {
     ]);
     fail(requests.error);
     fail(factsResult.error);
-    const factsById = new Map((factsResult.data ?? []).map((f) => [f.request_id, f]));
+    type SourcingDisputeFact = {
+      request_id: string;
+      sourcer_amount_minor: number;
+      delivery_agent_amount_minor: number;
+      platform_amount_minor: number;
+      delivery_completed: boolean;
+      sourcer_percent: number | null;
+      resolution_note: string | null;
+      sourcer_settlement_minor: number | null;
+      delivery_settlement_minor: number | null;
+      decision_conflict: boolean;
+    };
+    const facts = (factsResult.data ?? []) as unknown as SourcingDisputeFact[];
+    const factsById = new Map<string, SourcingDisputeFact>(facts.map((f: SourcingDisputeFact) => [f.request_id, f]));
     // deno-lint-ignore no-explicit-any
     return (requests.data ?? []).map((r: any) => {
       const facts = factsById.get(r.id);
