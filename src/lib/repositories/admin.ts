@@ -78,10 +78,14 @@ export const adminRepository = {
     // deno-lint-ignore no-explicit-any
     return (data ?? []).map((r: any) => ({ id: r.id, productType: r.product_type, clientName: "Client", sourcerName: null, escrowMinor: Number(r.escrow_minor ?? 0), currency: r.currency }));
   },
-  async resolveSourcingDispute(requestId: string, sourcerPercent: number, note: string): Promise<void> {
+  async resolveSourcingDispute(requestId: string, sourcerPercent: number, note: string): Promise<{ ok: boolean; settled: boolean; pending: boolean; blocked: boolean; settlementType?: string }> {
     requireNote(note);
-    const { error } = await client().functions.invoke("resolve-sourcing-dispute", { body: { requestId, sourcerPercent, note } });
+    const { data, error } = await client().functions.invoke("resolve-sourcing-dispute", { body: { requestId, sourcerPercent, note } });
     if (error) throw new RepositoryError(error.message, "business");
+    return {
+      ok: Boolean(data?.ok), settled: Boolean(data?.settled), pending: Boolean(data?.pending),
+      blocked: Boolean(data?.blocked), settlementType: typeof data?.settlementType === "string" ? data.settlementType : undefined,
+    };
   },
 
   async listFeeRules(): Promise<FeeRuleVersion[]> {
