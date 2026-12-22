@@ -255,16 +255,20 @@ async function syncOrderProviderStatus(db: EscrowPayDb, orderId: string) {
     providerRefundedAmount: row.provider_refunded_amount == null ? 0 : Number(row.provider_refunded_amount),
   })));
   if (state === "funded" && ["SUBMITTED", "APPROVED"].includes(order.status)) {
-    await db.from("orders").update({ status: "FUNDED" }).eq("id", orderId).in("status", ["SUBMITTED", "APPROVED"]);
+    const { error: fundingStatusError } = await db.from("orders").update({ status: "FUNDED" }).eq("id", orderId).in("status", ["SUBMITTED", "APPROVED"]);
+    if (fundingStatusError) throw new HttpError(500, "All payees are funded, but the order status could not be updated.");
   } else if (state === "settled") {
-    await db.from("orders").update({
+    const { error: settledStatusError } = await db.from("orders").update({
       status: "SETTLED", settled_at: new Date().toISOString(),
       settlement_reason: order.marketplace_resolution_status === "closed_no_refund" ? "dispute_resolved" : "provider_reconciled_release",
     }).eq("id", orderId).neq("status", "REFUNDED");
+    if (settledStatusError) throw new HttpError(500, "Provider settlement completed, but the order status could not be updated.");
   } else if (state === "refunded" || (state === "mixed_terminal" && order.marketplace_resolution_status === "approved_for_provider_refund")) {
-    await db.from("orders").update({ status: "REFUNDED", marketplace_resolution_status: "provider_refunded" }).eq("id", orderId);
+    const { error: refundedStatusError } = await db.from("orders").update({ status: "REFUNDED", marketplace_resolution_status: "provider_refunded" }).eq("id", orderId);
+    if (refundedStatusError) throw new HttpError(500, "Provider refund completed, but the order status could not be updated.");
   } else if (state === "mixed_terminal" && order.marketplace_resolution_status === "closed_no_refund") {
-    await db.from("orders").update({ status: "SETTLED", settled_at: new Date().toISOString(), settlement_reason: "dispute_resolved" }).eq("id", orderId);
+    const { error: disputeStatusError } = await db.from("orders").update({ status: "SETTLED", settled_at: new Date().toISOString(), settlement_reason: "dispute_resolved" }).eq("id", orderId);
+    if (disputeStatusError) throw new HttpError(500, "The dispute settlement completed, but the order status could not be updated.");
   }
   return state;
 }
