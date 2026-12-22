@@ -137,8 +137,8 @@ export function aggregateProviderOrderState(rows: Array<{
   });
   if (allFunded) return "funded";
   const allTerminal = rows.every((row) =>
-    row.status === "settled" || row.status === "refunded"
-      || row.providerSettlementStatus === "settled" || row.refundStatus === "succeeded"
+    row.status !== "funding_review" && (row.status === "settled" || row.status === "refunded"
+      || row.providerSettlementStatus === "settled" || row.refundStatus === "succeeded")
   );
   return allTerminal ? "mixed_terminal" : "pending";
 }
