@@ -18,11 +18,25 @@ Deno.serve(async (req) => {
     if (!["SOURCER_ACCEPTED", "VERIFYING", "NEGOTIATING", "QUOTE_READY"].includes(r.status)) throw new HttpError(409, `A quote can't be proposed while the request is ${r.status}.`);
     const amounts = ["goodsCostMinor", "sourcerFeeMinor", "deliveryFeeMinor", "platformFeeMinor", "chargesMinor"].map((k) => Number(q[k] ?? 0));
     if (amounts.some((n) => !Number.isSafeInteger(n) || n < 0)) throw new HttpError(400, "Amounts must be whole minor units.");
-    const { data: last } = await db.from("sourcing_quotes").select("id, version").eq("request_id", r.id).order("version", { ascending: false }).limit(1).maybeSingle();
-    const { data: quote, error } = await db.from("sourcing_quotes").insert({ request_id: r.id, version: (last?.version ?? 0) + 1, proposed_by: userId, proposer_role: role, goods_cost_minor: amounts[0], sourcer_fee_minor: amounts[1], delivery_fee_minor: amounts[2], platform_fee_minor: amounts[3], charges_minor: amounts[4], quantity: q.quantity ?? null, delivery_terms: q.deliveryTerms ?? null, quality_terms: q.qualityTerms ?? null, seller_terms: q.sellerTerms ?? null, expires_at: q.expiresAt ?? null, parent_quote_id: last?.id ?? null }).select().single();
-    if (error) throw new HttpError(409, "Someone else just updated the quote — reload and try again.");
-    if (role === "sourcer") { if (r.status !== "QUOTE_READY") { if (r.status === "SOURCER_ACCEPTED" || r.status === "VERIFYING") await transitionSourcing(db, r, "QUOTE_READY", userId, undefined, { quoteId: quote.id }); else await transitionSourcing(db, r, "QUOTE_READY", userId, undefined, { quoteId: quote.id }); } }
-    else if (r.status === "QUOTE_READY") await transitionSourcing(db, r, "NEGOTIATING", userId, undefined, { quoteId: quote.id });
+    const { data: result, error } = await db.rpc("submit_sourcing_quote_atomic", {
+      p_request_id: r.id,
+      p_actor_id: userId,
+      p_proposer_role: role,
+      p_goods_cost_minor: amounts[0],
+      p_sourcer_fee_minor: amounts[1],
+      p_delivery_fee_minor: amounts[2],
+      p_platform_fee_minor: amounts[3],
+      p_charges_minor: amounts[4],
+      p_quantity: q.quantity ?? null,
+      p_delivery_terms: q.deliveryTerms ?? null,
+      p_quality_terms: q.qualityTerms ?? null,
+      p_seller_terms: q.sellerTerms ?? null,
+      p_expires_at: q.expiresAt ?? null,
+    });
+    if (error || !result || typeof result.quote_id !== "string") {
+      throw new HttpError(409, "The request changed while this quote was being submitted. Refresh and try again.");
+    }
+    const quote = { id: result.quote_id, version: Number(result.version) };
     await db.from("notifications").insert({ user_id: role === "sourcer" ? r.client_id : r.sourcer_id, event_type: "order_status_change", title: "Quote updated", body: `${r.product_type}: a new quote (v${quote.version}) is waiting for you.` });
     return jsonResponse({ ok: true, quoteId: quote.id, version: quote.version });
   } catch (e) { return errorResponse(e); }
