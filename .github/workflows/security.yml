@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.8.0
       - name: Start isolated Supabase services
         run: supabase start --exclude studio,mailpit,edge-runtime,logflare,vector,analytics
       - name: Apply all migrations without seed data
