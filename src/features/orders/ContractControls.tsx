@@ -75,15 +75,18 @@ export function FeeShareControl({ order, role, userId }: { order: Order; role: "
   const allSharesFunded = deliveryFeeSharesFunded({
     feeMinor, payer, buyerId: order.buyerId, sellerId: order.sellerId,
     payments: deliveryPayments.map((p) => ({
-      payerId: p.payerId ?? "", amount: p.amount, payeeRole: p.payeeRole,
+      payerId: p.payerId ?? "", amount: p.amount, payeeRole: p.payeeRole, status: p.status,
       providerLastStatus: p.providerStatus, providerFundedAmount: p.providerFundedAmount,
+      providerFundingFeeDeductedAmount: p.providerFundingFeeDeductedAmount,
       providerReleasedAmount: p.providerReleasedAmount, providerRefundedAmount: p.providerRefundedAmount,
     })),
   });
   const ownPayment = deliveryPayments.find((p) => p.payerId === userId);
   const ownFunded = Boolean(ownPayment && (
     String(ownPayment.providerStatus ?? "").toLowerCase() === "funded"
-    && Number(ownPayment.providerFundedAmount ?? 0) >= ownPayment.amount
+    && ownPayment.status !== "funding_review"
+    && Number(ownPayment.providerFundingFeeDeductedAmount ?? 0) === 0
+    && Number(ownPayment.providerFundedAmount ?? 0) === ownPayment.amount
     && Number(ownPayment.providerReleasedAmount ?? 0) === 0
     && Number(ownPayment.providerRefundedAmount ?? 0) === 0
   ));
