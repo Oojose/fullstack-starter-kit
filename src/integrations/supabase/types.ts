@@ -8581,11 +8581,16 @@ export type Database = {
       admin_sourcing_dispute_facts: {
         Args: Record<PropertyKey, never>
         Returns: {
+          decision_conflict: boolean
           delivery_agent_amount_minor: number
           delivery_completed: boolean
+          delivery_settlement_minor: number | null
           platform_amount_minor: number
           request_id: string
+          resolution_note: string | null
           sourcer_amount_minor: number
+          sourcer_percent: number | null
+          sourcer_settlement_minor: number | null
         }[]
       }
       admin_publish_commission: {
