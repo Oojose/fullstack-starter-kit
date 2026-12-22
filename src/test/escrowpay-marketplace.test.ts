@@ -84,6 +84,19 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(receipt).not.toContain("execute_settlement(");
   });
 
+  it("serializes sourcing quote creation, transporter selection and EscrowPay checkout approval", () => {
+    const sourcingEdge = read("supabase/functions/escrowpay-sourcing/index.ts");
+    const quoteEdge = read("supabase/functions/submit-sourcing-quote/index.ts");
+    const migration = read("supabase/migrations/20261222010000_sourcing_escrowpay_provider_payments.sql");
+    expect(sourcingEdge).toContain('db.rpc("claim_sourcing_quote_for_payment"');
+    expect(quoteEdge).toContain('db.rpc("submit_sourcing_quote_atomic"');
+    expect(migration).toContain("where id = p_request_id for update");
+    expect(migration).toContain("where request_id = p_request_id order by version desc limit 1");
+    expect(migration).toContain("create unique index if not exists sourcing_quote_responses_quote_responder_uidx");
+    expect(migration).toContain("where id = p_request for update");
+    expect(migration).toContain("Transporter assignment is locked once payment checkout begins.");
+  });
+
   it("allows transporter assignment after main payee checkout but blocks reassignment after a delivery-fee payment exists", () => {
     const selection = read("supabase/functions/select-delivery-agent/index.ts");
     expect(selection).toContain('.contains("provider_metadata", { payee_role: "delivery_agent" })');
