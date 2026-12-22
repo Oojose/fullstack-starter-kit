@@ -715,11 +715,16 @@ async function resolveDispute(db: Db, ep: Api, req: Request, adminId: string, re
     sourcer_settlement_minor: sourcerRelease, delivery_settlement_minor: deliveryRelease,
     resolution_note: note.trim().slice(0, 2000), sourcer_percent: sourcerPercent,
   });
-  if (!existingDecision) {
-    await db.from("audit_log").insert({
+  const { data: auditEntry, error: auditLookupError } = await db.from("audit_log").select("id")
+    .eq("actor_user_id", adminId).eq("action", "SOURCING_DISPUTE_RESOLUTION_RECORDED")
+    .eq("entity_type", "sourcing_request").eq("entity_id", requestId).limit(1).maybeSingle();
+  if (auditLookupError) throw new HttpError(500, "Could not verify the sourcing dispute audit record.");
+  if (!auditEntry) {
+    const { error: auditInsertError } = await db.from("audit_log").insert({
       actor_user_id: adminId, action: "SOURCING_DISPUTE_RESOLUTION_RECORDED", entity_type: "sourcing_request", entity_id: requestId,
       after_state: { sourcerPercent, note: note.trim(), sourcerRelease, deliveryRelease, providerSettlementPending: true },
     });
+    if (auditInsertError) throw new HttpError(500, "Could not record the sourcing dispute audit event. Provider settlement was not started.");
   }
   const applied = await applyTargets(db, ep, payments, "TES admin sourcing dispute resolution: " + note.trim().slice(0, 500));
   const result = await syncSourcingSettlement(db, requestId);
