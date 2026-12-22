@@ -3,7 +3,7 @@ import { CORS_HEADERS } from "../_shared/cors.ts";
 import { assertTransition } from "../_shared/orderStateMachine.ts";
 import { recordOrderTransition } from "../_shared/orderHelpers.ts";
 import { assertFeeShareSettled, type FeePayer } from "../_shared/feeShare.ts";
-import { deliveryFeeSharesFunded } from "../_shared/escrowpayMultiPayee.ts";
+import { buildOrderPaymentPlan, deliveryFeeSharesFunded } from "../_shared/escrowpayMultiPayee.ts";
 import { toMinor } from "../_shared/settlement.ts";
 
 async function sha256(s: string) { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)); return Array.from(new Uint8Array(b)).map((x) => x.toString(16).padStart(2, "0")).join(""); }
@@ -24,18 +24,44 @@ Deno.serve(async (req) => {
       .eq("order_id", orderId).eq("provider_name", "escrowpay").eq("provider_environment", "test")
       .eq("payment_model", "escrowpay_marketplace");
     if (providerRowsError) throw new HttpError(500, "EscrowPay payee records could not be checked. Shipping is blocked.");
+    let dealAgentCommissionPct = 0;
+    if (order.deal_agent_id) {
+      const { data: deal, error: dealError } = await db.from("deals").select("commission_pct")
+        .eq("order_id", orderId).eq("agent_id", order.deal_agent_id).limit(1).maybeSingle();
+      if (dealError || !deal) throw new HttpError(409, "The deal-agent allocation could not be verified. Shipping is blocked.");
+      dealAgentCommissionPct = Number(deal.commission_pct ?? 0);
+    }
+    let expectedPlan: ReturnType<typeof buildOrderPaymentPlan>;
+    try {
+      expectedPlan = buildOrderPaymentPlan({
+        buyerId: order.buyer_id, sellerId: order.seller_id, total: Number(order.total),
+        platformCommissionPct: Number(order.platform_commission_pct ?? 0),
+        dealAgentId: order.deal_agent_id, dealAgentCommissionPct,
+      });
+    } catch {
+      throw new HttpError(409, "The agreed order payee allocation is invalid. Shipping is blocked.");
+    }
     const mainPayeeRows = (providerRows ?? []).filter((row) => {
       const metadata = row.provider_metadata && typeof row.provider_metadata === "object"
         ? row.provider_metadata as Record<string, unknown> : {};
       return metadata.payee_role !== "delivery_agent";
     });
-    if (!mainPayeeRows.length || mainPayeeRows.some((row) =>
-      String(row.provider_last_status ?? "").toLowerCase() !== "funded"
-      || Math.round(Number(row.provider_funded_amount ?? 0) * 100) !== Math.round(Number(row.amount) * 100)
-      || Number(row.provider_released_amount ?? 0) !== 0
-      || Number(row.provider_refunded_amount ?? 0) !== 0
-    )) {
-      throw new HttpError(409, "Every seller, deal-agent and platform payee allocation must still be fully funded and held by EscrowPay before shipment.");
+    if (mainPayeeRows.length !== expectedPlan.payments.length) {
+      throw new HttpError(409, "The saved EscrowPay payee transactions do not match every agreed order allocation. Shipping is blocked.");
+    }
+    for (const expected of expectedPlan.payments) {
+      const matches = mainPayeeRows.filter((row) => {
+        const metadata = row.provider_metadata && typeof row.provider_metadata === "object"
+          ? row.provider_metadata as Record<string, unknown> : {};
+        return metadata.payee_role === expected.payeeRole && metadata.payer_role === expected.payerRole
+          && row.payer_id === expected.payerId && row.payee_id === expected.payeeId
+          && Math.round(Number(row.amount) * 100) === expected.amountMinor;
+      });
+      if (matches.length !== 1 || String(matches[0].provider_last_status ?? "").toLowerCase() !== "funded"
+          || Math.round(Number(matches[0].provider_funded_amount ?? 0) * 100) !== expected.amountMinor
+          || Number(matches[0].provider_released_amount ?? 0) !== 0 || Number(matches[0].provider_refunded_amount ?? 0) !== 0) {
+        throw new HttpError(409, "Every seller, deal-agent and platform payee allocation must still be fully funded and held by EscrowPay before shipment.");
+      }
     }
     const deliveryRows = (providerRows ?? []).filter((row) => {
       const metadata = row.provider_metadata && typeof row.provider_metadata === "object"
