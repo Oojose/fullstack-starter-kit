@@ -423,7 +423,7 @@ async function syncSourcingSettlement(db: Db, requestId: string) {
       && Number(p.provider_refunded_minor ?? 0) >= Number(m.settlement_refund_minor ?? 0);
   });
   if (!complete) return { settled: false, pending: true };
-  if (request.status === "CLOSED") return { settled: true, pending: false, settlementType };
+  const alreadyClosed = request.status === "CLOSED";
 
   const lines: Array<{ from: string; to: string; amount: number; currency: string; type: string; key: string; sourcing: string }> = [];
   const add = (to: string, amount: number, type: string, key: string) => {
