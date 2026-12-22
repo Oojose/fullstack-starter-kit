@@ -404,6 +404,14 @@ async function applyTargets(db: Db, ep: Api, payments: Record<string, unknown>[]
     const beneficiaryPartyId = await resolvePayeeParty(db, payment);
     let tx = unwrapData(await ep.transaction(String(payment.provider_transaction_id)));
     await updatePaymentFromTransaction(db, payment, tx);
+    const refreshed = await updatePaymentFromTransaction(db, payment, tx);
+    if (refreshed.status === "funding_review" || providerOnHold(tx)) {
+      throw new HttpError(409, "EscrowPay has placed this sourcing payee transaction under review. No release or refund was sent.");
+    }
+    const txStatus = providerStatus(tx);
+    if (!["funded", "partially_released", "partially_refunded", "released", "refunded", "settled"].includes(txStatus)) {
+      throw new HttpError(409, "EscrowPay transaction is not in a settlement-eligible state. No release or refund was sent.");
+    }
     const txMetadata = record(tx.metadata);
     const savedMetadata = record(payment.provider_metadata);
     if (String(txMetadata.tes_sourcing_request_id ?? "") !== String(payment.request_id)
@@ -435,6 +443,10 @@ async function applyTargets(db: Db, ep: Api, payments: Record<string, unknown>[]
         body: { amount_minor: releaseDelta, beneficiary_party_id: beneficiaryPartyId, reason },
       });
       tx = unwrapData(await ep.transaction(String(payment.provider_transaction_id)));
+      if (releasedMinor(tx) > targetRelease) {
+        await updatePaymentFromTransaction(db, payment, tx);
+        throw new HttpError(409, "EscrowPay released more than the approved sourcing allocation. Manual reconciliation is required.");
+      }
       if (releasedMinor(tx) < targetRelease) {
         await updatePaymentFromTransaction(db, payment, tx);
         return { blocked: false, pending: true };
@@ -449,6 +461,10 @@ async function applyTargets(db: Db, ep: Api, payments: Record<string, unknown>[]
         body: { amount_minor: refundDelta, source: "escrow_held", beneficiary_party_id: beneficiaryPartyId, reason },
       });
       tx = unwrapData(await ep.transaction(String(payment.provider_transaction_id)));
+      if (refundedMinor(tx) > targetRefund) {
+        await updatePaymentFromTransaction(db, payment, tx);
+        throw new HttpError(409, "EscrowPay refunded more than the approved sourcing allocation. Manual reconciliation is required.");
+      }
     }
     await updatePaymentFromTransaction(db, payment, tx);
   }
