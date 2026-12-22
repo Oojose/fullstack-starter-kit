@@ -41,12 +41,13 @@ Deno.serve(idempotent("create-sourcing-request", async (req) => {
       instructions: b.instructions ?? null, notes: b.notes ?? null, preferred_sourcer_id: b.preferredSourcerId ?? null, communication_preference: b.communicationPreference ?? "in_app", reserved_minor: 0,
     }).select().single();
     if (error || !r) throw new HttpError(500, "Could not create the request.");
-    await db.from("sourcing_items").insert({ request_id: r.id, description: b.description ?? b.productType, quantity: b.quantity, unit: b.unit ?? null, attributes: b.attributes ?? {} });
+    const { error: itemError } = await db.from("sourcing_items").insert({ request_id: r.id, description: b.description ?? b.productType, quantity: b.quantity, unit: b.unit ?? null, attributes: b.attributes ?? {} });
+    if (itemError) throw new HttpError(500, "The sourcing request was created but its item details could not be saved. Support reconciliation is required.");
     await transitionSourcing(db, r, "SUBMITTED", clientId);
     await transitionSourcing(db, r, "MATCHING", null);
     const queued = await startSourcerMatching(db, r);
     if (queued === 0) await transitionSourcing(db, r, "REJECTED", null, "No eligible Sourcer serves this market and category yet.");
     else await transitionSourcing(db, r, "SOURCER_OFFERED", null);
-    return jsonResponse({ ok: true, requestId: r.id, status: r.status, sourcersMatched: queued });
+    return jsonResponse({ ok: true, requestId: r.id, status: queued === 0 ? "REJECTED" : "SOURCER_OFFERED", sourcersMatched: queued });
   } catch (e) { return errorResponse(e); }
 }));
