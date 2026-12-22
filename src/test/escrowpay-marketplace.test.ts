@@ -84,6 +84,14 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(receipt).not.toContain("execute_settlement(");
   });
 
+  it("does not let a delivery transporter trigger provider settlement reconciliation", () => {
+    const sourcingEdge = read("supabase/functions/escrowpay-sourcing/index.ts");
+    const pages = read("src/features/sourcing/pages.tsx");
+    expect(sourcingEdge).toContain("[request.client_id, request.sourcer_id].includes(userId)");
+    expect(sourcingEdge).not.toContain("[request.client_id, request.sourcer_id, request.transporter_id].includes(userId)");
+    expect(pages).toContain("{!isAssignedTransporter && <Button variant=\"secondary\" loading={reconcilePayments.isPending}");
+  });
+
   it("does not expose raw sourcing request rows or negotiation data to transporters", () => {
     const migration = read("supabase/migrations/20261222010000_sourcing_escrowpay_provider_payments.sql");
     const repository = read("src/lib/repositories/sourcing.ts");
