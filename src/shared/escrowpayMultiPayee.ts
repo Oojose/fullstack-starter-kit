@@ -149,7 +149,7 @@ export function deliveryFeeSharesFunded(input: {
   buyerId: string;
   sellerId: string;
   payments: Array<{
-    payerId: string; amount: number; payeeRole?: string | null;
+    payerId: string; amount: number; payeeRole?: string | null; status?: string | null;
     providerLastStatus?: string | null; providerFundedAmount?: number | null;
     providerFundingFeeDeductedAmount?: number | null; providerReleasedAmount?: number | null; providerRefundedAmount?: number | null;
   }>;
