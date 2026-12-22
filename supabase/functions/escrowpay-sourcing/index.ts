@@ -217,7 +217,9 @@ async function syncSourcingFunding(db: Db, requestId: string) {
   if (!request) throw new HttpError(404, "Sourcing request not found.");
   const { data: rows } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
   if (!rows?.length) return { allFunded: false, fundedCount: 0, paymentCount: 0, needsReview: false };
-  const quoteId = String(rows[0].quote_id);
+  const quoteIds = [...new Set(rows.map((row) => String(row.quote_id)))];
+  if (quoteIds.length !== 1) throw new HttpError(409, "Multiple sourcing quotes have provider payments. Manual reconciliation is required.");
+  const quoteId = quoteIds[0];
   const { data: quote } = await db.from("sourcing_quotes").select("*").eq("id", quoteId).eq("request_id", requestId).maybeSingle();
   if (!quote) throw new HttpError(409, "The approved sourcing quote is missing.");
   const plan = sourcingPlan(quote, Boolean(request.transporter_id));
@@ -229,7 +231,8 @@ async function syncSourcingFunding(db: Db, requestId: string) {
         await db.from("sourcing_provider_payments").update({ status: "funding_review", updated_at: new Date().toISOString() }).eq("id", row.id);
       }
     }
-    return { allFunded: false, fundedCount: expected.filter(Boolean).length, paymentCount: plan.payees.length, needsReview: true };
+    const fundedCount = expected.filter((row) => row && FUNDED.includes(String(row.provider_last_status ?? "")) && Number(row.provider_funded_minor ?? 0) >= Number(row.amount_minor)).length;
+    return { allFunded: false, fundedCount, paymentCount: plan.payees.length, needsReview: true };
   }
   const allFunded = expected.length === plan.payees.length && expected.every((row) =>
     row && FUNDED.includes(String(row.provider_last_status ?? "")) && Number(row.provider_funded_minor ?? 0) >= Number(row.amount_minor)
@@ -318,8 +321,11 @@ async function applyTargets(db: Db, ep: Api, payments: Record<string, unknown>[]
       throw new HttpError(409, "EscrowPay beneficiary transaction metadata does not match this sourcing request.");
     }
     const currentReleased = releasedMinor(tx); let currentRefunded = refundedMinor(tx);
-    let releaseDelta = Math.max(0, targetRelease - currentReleased);
-    let refundDelta = Math.max(0, targetRefund - currentRefunded);
+    if (currentReleased > targetRelease || currentRefunded > targetRefund) {
+      throw new HttpError(409, "EscrowPay has already released or refunded more than the saved sourcing decision. Manual reconciliation is required.");
+    }
+    let releaseDelta = targetRelease - currentReleased;
+    let refundDelta = targetRefund - currentRefunded;
     if (releaseDelta + refundDelta > heldMinor(tx)) {
       throw new HttpError(409, "EscrowPay-held funds are insufficient for the approved sourcing settlement. Manual reconciliation is required.");
     }
@@ -350,7 +356,6 @@ async function syncSourcingSettlement(db: Db, requestId: string) {
   const { data: request } = await db.from("sourcing_requests").select("*").eq("id", requestId).maybeSingle();
   const { data: payments } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
   if (!request || !payments?.length) return { settled: false, pending: true };
-  if (request.status === "CLOSED") return { settled: true, pending: false, settlementType: "closed" };
   const metadata = payments.map((p) => record(p.provider_metadata));
   const settlementType = String(metadata.find((m) => m.settlement_type)?.settlement_type ?? "");
   if (!settlementType) return { settled: false, pending: true };
@@ -360,6 +365,7 @@ async function syncSourcingSettlement(db: Db, requestId: string) {
       && Number(p.provider_refunded_minor ?? 0) >= Number(m.settlement_refund_minor ?? 0);
   });
   if (!complete) return { settled: false, pending: true };
+  if (request.status === "CLOSED") return { settled: true, pending: false, settlementType };
 
   const lines: Array<{ from: string; to: string; amount: number; currency: string; type: string; key: string; sourcing: string }> = [];
   const add = (to: string, amount: number, type: string, key: string) => {
@@ -479,9 +485,11 @@ async function createCheckout(db: Db, ep: Api, userId: string, requestId: string
   if (plan.totalMinor <= 0 || plan.totalMinor > Number(request.max_budget_minor ?? request.budget_minor ?? 0)) {
     throw new HttpError(409, "The quote total does not match its allocation or exceeds the approved budget ceiling.");
   }
-  if (request.status === "PAYMENT_PENDING") {
-    const { data: prior } = await db.from("sourcing_provider_payments").select("quote_id").eq("request_id", requestId).limit(1).maybeSingle();
-    if (prior && prior.quote_id !== quoteId) throw new HttpError(409, "A different quote already has active provider checkouts. Reconcile or cancel those transactions before changing the quote.");
+  const { data: priorRows, error: priorRowsError } = await db.from("sourcing_provider_payments")
+    .select("quote_id").eq("request_id", requestId).limit(10);
+  if (priorRowsError) throw new HttpError(500, "Could not check existing sourcing provider payments.");
+  if ((priorRows ?? []).some((row) => row.quote_id !== quoteId)) {
+    throw new HttpError(409, "A different quote already has provider transactions. Reconcile those transactions before changing the quote.");
   }
   if (!request.sourcer_id) throw new HttpError(409, "A Sourcer must accept the request before quote payment can begin.");
   const payerPartyId = await getVerifiedParticipant(db, userId);
@@ -522,11 +530,12 @@ async function createCheckout(db: Db, ep: Api, userId: string, requestId: string
   } else if (responseQuery.data.decision !== "accepted") {
     await db.from("sourcing_quote_responses").update({ decision: "accepted", snapshot: { allocation: plan.allocation, version: quote.version, provider: "escrowpay", paymentModel: "multi_payee" } }).eq("id", responseQuery.data.id);
   }
-  await db.from("sourcing_requests").update({
+  const { error: quoteSnapshotError } = await db.from("sourcing_requests").update({
     quoted_goods_minor: Number(quote.goods_cost_minor), quoted_sourcer_fee_minor: Number(quote.sourcer_fee_minor),
     quoted_delivery_fee_minor: Number(quote.delivery_fee_minor ?? 0),
     quoted_platform_fee_minor: Number(quote.platform_fee_minor ?? 0) + Number(quote.charges_minor ?? 0),
   }).eq("id", requestId);
+  if (quoteSnapshotError) throw new HttpError(500, "Could not save the approved sourcing quote snapshot.");
   if (request.status === "QUOTE_READY") await transitionSourcing(db, request, "CLIENT_APPROVAL_REQUIRED", userId);
   if (request.status === "CLIENT_APPROVAL_REQUIRED") await transitionSourcing(db, request, "PAYMENT_PENDING", userId);
   const checkoutLinks = [];
@@ -564,52 +573,61 @@ async function reconcileRequest(db: Db, ep: Api, requestId: string) {
 async function confirmReceipt(db: Db, ep: Api, userId: string, requestId: string) {
   const { data: request } = await db.from("sourcing_requests").select("*").eq("id", requestId).maybeSingle();
   if (!request || request.client_id !== userId) throw new HttpError(403, "Only the client can confirm receipt.");
-  if (!["DELIVERED_PENDING_RECEIPT", "RECEIPT_CONFIRMED", "SETTLEMENT_READY"].includes(request.status)) throw new HttpError(409, "This sourcing request is not awaiting receipt confirmation or settlement retry.");
-  const { data: payments } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
+  if (!["DELIVERED_PENDING_RECEIPT", "RECEIPT_CONFIRMED", "SETTLEMENT_READY"].includes(request.status)) {
+    throw new HttpError(409, "This sourcing request is not awaiting receipt confirmation or settlement retry.");
+  }
+  const { data: payments, error: paymentsError } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
+  if (paymentsError) throw new HttpError(500, "Could not load sourcing provider payments.");
   if (!payments?.length) throw new HttpError(409, "No provider payee transactions exist for this sourcing request.");
-  const plan = sourcingPlan({ goods_cost_minor: request.quoted_goods_minor, sourcer_fee_minor: request.quoted_sourcer_fee_minor,
-    delivery_fee_minor: request.quoted_delivery_fee_minor, platform_fee_minor: request.quoted_platform_fee_minor, charges_minor: 0 }, Boolean(request.transporter_id));
-  const allFunded = payments.length === plan.payees.length && payments.every((p) =>
-    Number(p.provider_funded_minor ?? 0) >= Number(p.amount_minor) && Number(p.provider_funded_minor ?? 0) > 0);
-  if (!allFunded) throw new HttpError(409, "Every sourcing payee transaction must be fully funded by EscrowPay before receipt can be confirmed.");
-  const quote = { goods_cost_minor: request.quoted_goods_minor, sourcer_fee_minor: request.quoted_sourcer_fee_minor,
-    delivery_fee_minor: request.quoted_delivery_fee_minor, platform_fee_minor: request.quoted_platform_fee_minor, charges_minor: 0 };
+  const quoteIds = [...new Set(payments.map((payment) => String(payment.quote_id)))];
+  if (quoteIds.length !== 1) throw new HttpError(409, "Multiple sourcing quotes have provider payments. Manual reconciliation is required.");
+  const plan = sourcingPlan({
+    goods_cost_minor: request.quoted_goods_minor, sourcer_fee_minor: request.quoted_sourcer_fee_minor,
+    delivery_fee_minor: request.quoted_delivery_fee_minor, platform_fee_minor: request.quoted_platform_fee_minor, charges_minor: 0,
+  }, Boolean(request.transporter_id));
+  const expected = plan.payees.map((payee) => payments.find((payment) =>
+    payment.payee_role === payee.role && Number(payment.amount_minor) === payee.amountMinor
+  ));
+  const allFunded = expected.length === plan.payees.length && expected.every((payment) =>
+    payment && Number(payment.provider_funded_minor ?? 0) === Number(payment.amount_minor)
+      && Number(payment.provider_released_minor ?? 0) === 0
+      && Number(payment.provider_refunded_minor ?? 0) === 0
+      && FUNDED.includes(String(payment.provider_last_status ?? ""))
+  );
+  if (!allFunded) throw new HttpError(409, "Every sourcing payee transaction must be fully funded and held by EscrowPay before receipt can be confirmed.");
+  const quote = {
+    goods_cost_minor: request.quoted_goods_minor, sourcer_fee_minor: request.quoted_sourcer_fee_minor,
+    delivery_fee_minor: request.quoted_delivery_fee_minor, platform_fee_minor: request.quoted_platform_fee_minor, charges_minor: 0,
+  };
   const a = allocateSourcingSettlement({
     quotedGoodsMinor: Number(quote.goods_cost_minor), actualGoodsMinor: Number(request.actual_goods_minor ?? quote.goods_cost_minor),
     sourcerFeeMinor: Number(quote.sourcer_fee_minor), deliveryFeeMinor: Number(quote.delivery_fee_minor ?? 0),
     platformFeeMinor: Number(quote.platform_fee_minor ?? 0), hasDeliveryAgent: Boolean(request.transporter_id),
   });
   if (a.escrowMinor !== Number(request.escrow_minor)) throw new HttpError(409, "The internal escrow does not match the provider-funded quote. Manual reconciliation is required.");
-  if (request.status === "DELIVERED_PENDING_RECEIPT") {
-    await transitionSourcing(db, request, "RECEIPT_CONFIRMED", userId, undefined, {}, { receipt_confirmed_at: new Date().toISOString() });
+  const existingSettlementType = payments.map((payment) => String(record(payment.provider_metadata).settlement_type ?? "")).find(Boolean);
+  if (existingSettlementType && existingSettlementType !== "receipt") {
+    throw new HttpError(409, "A different sourcing settlement decision is already recorded.");
   }
-  if (request.status === "RECEIPT_CONFIRMED") await transitionSourcing(db, request, "SETTLEMENT_READY", null);
-  const existingSettlementType = payments.map((p) => String(record(p.provider_metadata).settlement_type ?? "")).find(Boolean);
-  if (existingSettlementType && existingSettlementType !== "receipt") throw new HttpError(409, "A different sourcing settlement decision is already recorded.");
-  const targets = payments.map((p) => {
-    const role = p.payee_role;
+  let currentRequest = request;
+  if (currentRequest.status === "DELIVERED_PENDING_RECEIPT") {
+    await transitionSourcing(db, currentRequest, "RECEIPT_CONFIRMED", userId, undefined, {}, { receipt_confirmed_at: new Date().toISOString() });
+    currentRequest = { ...currentRequest, status: "RECEIPT_CONFIRMED" };
+  }
+  if (currentRequest.status === "RECEIPT_CONFIRMED") {
+    await transitionSourcing(db, currentRequest, "SETTLEMENT_READY", null);
+    currentRequest = { ...currentRequest, status: "SETTLEMENT_READY" };
+  }
+  const targets = expected.map((payment) => {
+    if (!payment) throw new HttpError(409, "An approved sourcing payee payment is missing.");
+    const role = payment.payee_role;
     const release = role === "sourcer" ? a.sourcerMinor : role === "delivery_agent" ? a.deliveryAgentMinor : a.platformMinor;
-    return { id: p.id, release, refund: Math.max(0, Number(p.amount_minor) - release) };
+    return { id: payment.id, release, refund: Math.max(0, Number(payment.amount_minor) - release) };
   });
   await setSettlementTargets(db, requestId, "receipt", targets, { settlement_saving_minor: a.savingMinor });
-  const applied = await applyTargets(db, ep, payments, "Sourcing receipt confirmed by the client.");
+  const applied = await applyTargets(db, ep, expected.filter(Boolean) as Record<string, unknown>[], "Sourcing receipt confirmed by the client.");
   const result = await syncSourcingSettlement(db, requestId);
   return { ...result, savingMinor: a.savingMinor, blocked: applied.blocked };
-}
-
-async function openDispute(db: Db, userId: string, requestId: string, reason: string) {
-  const { data: request } = await db.from("sourcing_requests").select("*").eq("id", requestId).maybeSingle();
-  if (!request || request.client_id !== userId) throw new HttpError(403, "Only the client can open a sourcing dispute.");
-  if (request.status !== "DELIVERED_PENDING_RECEIPT") throw new HttpError(409, "This sourcing request is not awaiting receipt confirmation.");
-  if (!reason.trim()) throw new HttpError(400, "Tell us what went wrong.");
-  await transitionSourcing(db, request, "DISPUTED", userId, reason.trim());
-  if (request.sourcer_id) {
-    await db.from("notifications").insert({
-      user_id: request.sourcer_id, event_type: "dispute_opened", title: "Dispute opened",
-      body: String(request.product_type) + ": " + reason.trim().slice(0, 500) + ". Provider-held funds remain in escrow.",
-    });
-  }
-  return { ok: true, status: "DISPUTED" };
 }
 
 async function refundAll(db: Db, ep: Api, userId: string, requestId: string) {
