@@ -53,18 +53,39 @@ describe("EscrowPay multi-payee order allocation", () => {
     ])).toBe("funded");
   });
 
+  it("does not accept released, refunded or underfunded delivery-fee transactions", () => {
+    const base = {
+      feeMinor: 100, payer: "buyer_pays" as const, buyerId: "buyer-1", sellerId: "seller-1",
+      payments: [{ payerId: "buyer-1", amount: 1, payeeRole: "delivery_agent", providerLastStatus: "funded",
+        providerFundedAmount: 1, providerReleasedAmount: 0, providerRefundedAmount: 0 }],
+    };
+    expect(deliveryFeeSharesFunded(base)).toBe(true);
+    expect(deliveryFeeSharesFunded({ ...base, payments: [{ ...base.payments[0], providerLastStatus: "released" }] })).toBe(false);
+    expect(deliveryFeeSharesFunded({ ...base, payments: [{ ...base.payments[0], providerRefundedAmount: 1 }] })).toBe(false);
+    expect(deliveryFeeSharesFunded({ ...base, payments: [{ ...base.payments[0], providerFundedAmount: 0.5 }] })).toBe(false);
+  });
+
+  it("does not classify a refunded or released payee as fully funded", () => {
+    expect(aggregateProviderOrderState([
+      { providerLastStatus: "funded" }, { status: "refunded", refundStatus: "succeeded" },
+    ])).toBe("pending");
+    expect(aggregateProviderOrderState([
+      { status: "settled", providerSettlementStatus: "settled" }, { status: "refunded", refundStatus: "succeeded" },
+    ])).toBe("mixed_terminal");
+  });
+
   it("requires both buyer and seller shares before delivery can proceed", () => {
     const input = {
       feeMinor: 101, payer: "split" as const, buyerId: "buyer-1", sellerId: "seller-1",
       payments: [
-        { payerId: "buyer-1", amount: 0.5, payeeRole: "delivery_agent", providerLastStatus: "funded" },
-        { payerId: "seller-1", amount: 0.51, payeeRole: "delivery_agent", providerLastStatus: "partially_funded" },
+        { payerId: "buyer-1", amount: 0.5, payeeRole: "delivery_agent", providerLastStatus: "funded", providerFundedAmount: 0.5, providerReleasedAmount: 0, providerRefundedAmount: 0 },
+        { payerId: "seller-1", amount: 0.51, payeeRole: "delivery_agent", providerLastStatus: "partially_funded", providerFundedAmount: 0.2, providerReleasedAmount: 0, providerRefundedAmount: 0 },
       ],
     };
     expect(deliveryFeeSharesFunded(input)).toBe(false);
     expect(deliveryFeeSharesFunded({
       ...input,
-      payments: input.payments.map((p) => ({ ...p, providerLastStatus: "funded" })),
+      payments: input.payments.map((p) => ({ ...p, providerLastStatus: "funded", providerFundedAmount: p.amount, providerReleasedAmount: 0, providerRefundedAmount: 0 })),
     })).toBe(true);
   });
 });
