@@ -89,7 +89,8 @@ describe("EscrowPay marketplace payment migration", () => {
     const panel = read("src/features/transporters/TransporterPayoutPanel.tsx");
     expect(controls).toContain("const transporterReady = Boolean(order.agentId) && transporterAgreed");
     expect(controls).toContain("Both parties must agree to the selected transporter before payment can begin.");
-    expect(controls).toContain('action: "create_delivery_fee_checkout"');
+    const ordersRepository = read("src/lib/repositories/orders.ts");
+    expect(ordersRepository).toContain('action: "create_delivery_fee_checkout"');
     expect(panel).toContain("status: payment.status");
     expect(panel).toContain("providerFundingFeeDeductedAmount: payment.providerFundingFeeDeductedAmount");
   });
