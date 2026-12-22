@@ -129,7 +129,9 @@ export function aggregateProviderOrderState(rows: Array<{
       && Number(row.providerReleasedAmount ?? 0) === 0
       && Number(row.providerRefundedAmount ?? 0) === 0
     );
-    return row.status !== "funding_review"
+    return row.status !== "funding_review" && row.status !== "refunded" && row.status !== "settled"
+      && Number(row.providerRefundedAmount ?? 0) === 0
+      && row.refundStatus !== "succeeded"
       && FUNDED_PROVIDER_STATES.has(String(row.providerLastStatus ?? "").toLowerCase())
       && row.providerSettlementStatus !== "settled"
       && row.refundStatus !== "succeeded"
