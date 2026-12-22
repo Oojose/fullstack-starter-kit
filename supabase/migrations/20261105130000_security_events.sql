@@ -19,10 +19,10 @@ create policy security_events_admin_read on security_events for select using (ex
 -- Define the append-only truncate guard before attaching the trigger. A later
 -- migration repeats this definition for existing databases that predate the guard.
 create or replace function public.block_ledger_truncate() returns trigger
-language plpgsql set search_path = public, pg_temp as $
+language plpgsql set search_path = public, pg_temp as $function$
 begin
   raise exception '% is append-only.', tg_table_name using errcode = 'restrict_violation';
-end $;
+end $function$;
 revoke all on function public.block_ledger_truncate() from public, anon, authenticated;
 
 drop trigger if exists security_events_append_only on security_events;
