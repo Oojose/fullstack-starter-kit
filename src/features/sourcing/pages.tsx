@@ -324,7 +324,7 @@ export function SourcingDetailPage() {
   if (!data) return <EmptyState icon={ShoppingBasket} title="Request not found" description="It may not be available to you." />;
   if (!role) return null;
   const { request: r, quotes, events, myOffer, verifications, payments } = data;
-  const isClient = r.clientId === userId; const isMySourcing = r.sourcerId === userId; const isAssignedTransporter = r.transporterId === userId;
+  const isClient = r.clientId === userId; const isMySourcing = r.sourcerId === userId; const isAssignedTransporter = role === "agent" && r.transporterId === userId;
   const latest = quotes[quotes.length - 1];
   const canQuote = ["SOURCER_ACCEPTED", "VERIFYING", "NEGOTIATING", "QUOTE_READY"].includes(r.status);
   const sourcerMayQuote = isMySourcing && canQuote && r.bargainingMode !== "client";
