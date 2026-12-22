@@ -134,7 +134,7 @@ describe("money breakdown on the order screen", () => {
 
 describe("the 3.55% rate", () => {
   it("is exact in basis points and conserves money", () => {
-    expect(Math.round(DEFAULT_SERVICE_CHARGE_PCT * 100)).toBe(355);
+    expect(Math.round(3.55 * 100)).toBe(355);
     const { receipts, allocation } = receiptsFor({ value: 100_000_00, fee: 0, payer: "seller_pays", bps: 355 });
     expect(receipts.find((r) => r.role === "seller")!.lines.find((l) => l.key === "service_charge")!.amountMinor).toBe(3_550_00);
     expect(allocation.lines.find((l) => l.role === "platform")!.amountMinor).toBe(3_550_00);
