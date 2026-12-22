@@ -355,23 +355,71 @@ Deno.serve(async (req: Request) => {
   for (const operation of staleOperations ?? []) {
     stats.stuckOperationsChecked++;
     try {
-      const { data: payment } = await db.from("payments").select("provider_transaction_id").eq("id", operation.payment_id).maybeSingle();
-      if (!payment?.provider_transaction_id) throw new Error("payment mapping unavailable");
+      const { data: payment, error: paymentError } = await db.from("payments")
+        .select("id,order_id,payer_id,payee_id,amount,currency,provider_metadata,provider_transaction_id")
+        .eq("id", operation.payment_id).maybeSingle();
+      if (paymentError || !payment?.provider_transaction_id || payment.order_id !== operation.order_id) {
+        throw new Error("payment mapping unavailable or mismatched");
+      }
       const response = await fetch(base + "/transactions/" + encodeURIComponent(payment.provider_transaction_id), { headers: headers(key) });
       const tx = unwrap(await response.json().catch(() => ({})));
       if (!response.ok) throw new Error("provider lookup failed");
+      const status = String(tx.status ?? "").toLowerCase();
+      const funded = Number(tx.funded_minor ?? 0);
       const released = Number(tx.released_minor ?? tx.released_amount_minor ?? 0);
       const refunded = Number(tx.refunded_minor ?? tx.refunded_amount_minor ?? 0);
+      const held = Number(tx.escrow_held_minor ?? tx.available_minor ?? funded - released - refunded);
+      const expected = Math.round(Number(payment.amount) * 100);
+      const actual = Number(tx.amount_minor ?? 0);
+      const txMetadata = tx.metadata && typeof tx.metadata === "object" ? tx.metadata as Record<string, unknown> : {};
+      const savedMetadata = payment.provider_metadata && typeof payment.provider_metadata === "object"
+        ? payment.provider_metadata as Record<string, unknown> : {};
+      const reference = String(txMetadata.tes_order_id ?? String(tx.external_reference ?? "").split(":")[0]);
+      const multiPayeeMismatch = typeof savedMetadata.payee_role === "string" && (
+        String(txMetadata.tes_payee_role ?? "") !== savedMetadata.payee_role
+        || String(txMetadata.tes_payer_role ?? "") !== String(savedMetadata.payer_role ?? "")
+        || String(txMetadata.tes_payer_party_id ?? "") !== String(savedMetadata.payer_party_id ?? "")
+        || String(txMetadata.tes_payee_party_id ?? "") !== String(savedMetadata.payee_party_id ?? "")
+        || String(txMetadata.tes_payout_account_id ?? "") !== String(savedMetadata.payout_account_id ?? "")
+        || String(tx.external_reference ?? "") !== `${payment.order_id}:${String(savedMetadata.payee_role)}:${String(savedMetadata.payer_role ?? "")}`
+      );
+      if (![funded,released,refunded,held].every(Number.isSafeInteger) || funded < 0 || released < 0 || refunded < 0 || held < 0
+          || released + refunded + held !== funded || !Number.isSafeInteger(actual) || actual !== expected
+          || String(tx.currency ?? "NGN").toUpperCase() !== String(payment.currency).toUpperCase()
+          || reference !== payment.order_id || multiPayeeMismatch) {
+        throw new Error("provider transaction identity, amount, currency or balance mismatch");
+      }
       const baseline = operation.response_summary && typeof operation.response_summary === "object" ? operation.response_summary : {};
       const baselineReleased = Number(baseline.baseline_released_minor ?? 0);
       const baselineRefunded = Number(baseline.baseline_refunded_minor ?? 0);
       const amount = Number(operation.amount_minor ?? 0);
+      if (![baselineReleased, baselineRefunded, amount].every(Number.isSafeInteger) || baselineReleased < 0 || baselineRefunded < 0 || amount <= 0) {
+        throw new Error("operation baseline or amount is invalid");
+      }
       const completed = ["release","partial_release"].includes(operation.operation)
-        ? Number.isSafeInteger(released) && released >= baselineReleased + amount
-        : operation.operation === "refund" && Number.isSafeInteger(refunded) && refunded >= baselineRefunded + amount;
-      const status = String(tx.status ?? "").toLowerCase();
+        ? released >= baselineReleased + amount
+        : operation.operation === "refund" && refunded >= baselineRefunded + amount;
       const hold = ["under_review","compliance_hold","administrative_hold","on_hold","held"].includes(status) ||
         tx.compliance_hold === true || tx.administrative_hold === true || tx.hold_active === true;
+      const fullyRefunded = funded > 0 && refunded === funded && released === 0;
+      const fullySettled = funded > 0 && released + refunded === funded;
+      const fullyFundedAndHeld = status === "funded" && funded === expected && released === 0 && refunded === 0;
+      const { error: paymentUpdateError } = await db.from("payments").update({
+        provider_last_status: status, provider_funded_amount: funded / 100,
+        provider_released_amount: released / 100, provider_refunded_amount: refunded / 100,
+        provider_funded_at: funded > 0 ? (tx.funded_at ?? new Date().toISOString()) : null,
+        provider_released_at: released > 0 ? (tx.released_at ?? new Date().toISOString()) : null,
+        provider_refunded_at: refunded > 0 ? (tx.refunded_at ?? new Date().toISOString()) : null,
+        provider_settlement_status: hold ? "pending" : fullySettled ? "settled" : "pending",
+        refund_status: fullyRefunded ? "succeeded" : refunded > 0 ? "processing" : "not_requested",
+        provider_metadata: { ...savedMetadata, last_reconciled_at: new Date().toISOString(), compliance_hold: hold, held_minor: held },
+        ...(fullyRefunded ? { status: "refunded" } : fullySettled ? { status: "settled", settled_at: new Date().toISOString() } :
+          fullyFundedAndHeld ? { status: "funded" } : funded > 0 ? { status: "processing" } : {}),
+      }).eq("id", payment.id);
+      if (paymentUpdateError) throw new Error("payment state update failed");
+      const { data: reconciledOrder } = await db.from("orders").select("*").eq("id", payment.order_id).maybeSingle();
+      await syncOrderProviderStatus(db, payment.order_id);
+      if (reconciledOrder) await syncDeliveryFeePaidAt(db, reconciledOrder as unknown as Record<string, unknown>);
       const nextStatus = completed ? "succeeded" : hold ? "under_review" : "unknown";
       const { error: operationUpdateError } = await db.from("marketplace_provider_operations").update({
         status: nextStatus,
@@ -381,7 +429,8 @@ Deno.serve(async (req: Request) => {
       }).eq("id", operation.id);
       if (operationUpdateError) throw new Error("operation update failed");
       if (completed) {
-        await db.rpc("release_marketplace_provider_operation_lock", { p_order_id: operation.order_id, p_lock_id: operation.idempotency_key });
+        const { error: unlockError } = await db.rpc("release_marketplace_provider_operation_lock", { p_order_id: operation.order_id, p_lock_id: operation.idempotency_key });
+        if (unlockError) throw new Error("operation lock release failed");
         stats.stuckOperationsReconciled++;
       } else {
         stats.failures.push(hold ? "A stuck provider operation remains under compliance hold." : "A stuck provider operation remains unknown and locked pending operator review.");
