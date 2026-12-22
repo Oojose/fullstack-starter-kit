@@ -1067,6 +1067,8 @@ Deno.serve(async (req) => {
         }
       }
       try {
+        // EscrowPay's multi-seller refund beneficiary identifies the payee share being reversed;
+        // EscrowPay routes that share back to the original payer.
         const result = unwrapData(await ep.request<Record<string, unknown>>(
           `/transactions/${encodeURIComponent(payment.provider_transaction_id)}/refunds`,
           { method: "POST", idempotencyKey, body: { amount_minor: amountMinor, source: "escrow_held", beneficiary_party_id: String(savedPaymentMetadata.payee_party_id ?? ""), reason: String(refundRequest.reason ?? "TES approved refund") } },
