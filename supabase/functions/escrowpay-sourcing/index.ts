@@ -1095,7 +1095,7 @@ Deno.serve(async (req) => {
     }
 
     const userId = await getCallerId(req);
-    await enforceRateLimit(db, userId, "escrowpay_sourcing", 20, 60);
+    await enforceRateLimit(db, userId, "escrowpay_sourcing", { limit: 20, windowMs: 60_000 }, "using sourcing actions");
     if (action === "create_checkout") {
       if (typeof body.requestId !== "string" || typeof body.quoteId !== "string") throw new HttpError(400, "requestId and quoteId are required.");
       return jsonResponse(await createCheckout(db, ep, userId, body.requestId, body.quoteId));
