@@ -214,7 +214,7 @@ function PurchaseForm({ requestId, quotedMinor, currency }: { requestId: string;
   const amountValid = f.amount !== "" && Number.isFinite(amountMinor) && amountMinor >= 0;
   const done = () => { qc.invalidateQueries({ queryKey: ["sourcing"] }); };
   const save = useMutation({ mutationFn: () => sourcingRepository.progress(requestId, "record_purchase", { sellerName: f.seller, amountMinor, paymentMethod: f.method, receiptNumber: f.receipt, notes: f.notes, evidence: ev, sellerPhone: f.phone, sellerLocation: f.location }), onSuccess: () => { done(); qc.invalidateQueries({ queryKey: ["external-sellers"] }); pushToast("success", "Purchase recorded."); }, onError: (e: Error) => pushToast("error", e.message) });
-  const fail = useMutation({ mutationFn: () => sourcingRepository.progress(requestId, "procurement_failed", { reason }), onSuccess: (r) => { done(); pushToast("success", r.blocked ? "The refund instructions are saved, but EscrowPay refund execution is waiting for sandbox verification." : r.pending ? "EscrowPay refund processing has started. The client is credited after provider confirmation." : "The client was refunded in full."); }, onError: (e: Error) => pushToast("error", e.message) });
+  const fail = useMutation({ mutationFn: () => sourcingRepository.progress(requestId, "procurement_failed", { reason }), onSuccess: (r) => { done(); pushToast("success", r.blocked ? "The refund instructions are saved, but EscrowPay refund execution is waiting for sandbox verification." : r.pending ? "EscrowPay refund processing has started. The client is credited after provider confirmation." : "EscrowPay confirmed the full refund to the client."); }, onError: (e: Error) => pushToast("error", e.message) });
   return (
     <Card className="space-y-3">
       <h2>Record your purchase</h2>
@@ -228,7 +228,7 @@ function PurchaseForm({ requestId, quotedMinor, currency }: { requestId: string;
       {!known && f.seller.trim() && <div className="grid gap-3 sm:grid-cols-2"><div><label htmlFor="p-loc" className="mb-1 block text-[12.5px] font-medium">Where is the stall? (optional)</label><input id="p-loc" className={inputCls} value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} /></div><div><label htmlFor="p-phone" className="mb-1 block text-[12.5px] font-medium">Their phone (optional)</label><input id="p-phone" inputMode="tel" className={inputCls} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></div></div>}
       <div><p className="mb-1 text-[12.5px] font-medium">Proof of payment {f.method === "bank_transfer" || f.method === "pos" ? "(required)" : "(receipt photo, or a receipt number above)"}</p><EvidencePicker requestId={requestId} items={ev} onChange={setEv} kind={f.method === "bank_transfer" ? "bank_transfer_proof" : f.method === "pos" ? "pos_receipt" : f.method === "cash" ? "cash_receipt" : "receipt"} label="Attach receipt or transfer proof" max={6} /></div>
       <div className="flex flex-wrap gap-2"><Button loading={save.isPending} disabled={!f.seller.trim() || !amountValid || over} onClick={() => save.mutate()}>Save purchase</Button><Button variant="ghost" onClick={() => setFailing((v) => !v)}>I couldn't buy it</Button></div>
-      {failing && <div className="space-y-2 rounded-control bg-warning-subtle p-3"><label htmlFor="p-why" className="block text-[13px] font-medium">Why couldn't you buy it? (the client is refunded in full)</label><input id="p-why" className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} /><Button variant="destructive" disabled={!reason.trim()} loading={fail.isPending} onClick={() => fail.mutate()}>Refund the client</Button></div>}
+      {failing && <div className="space-y-2 rounded-control bg-warning-subtle p-3"><label htmlFor="p-why" className="block text-[13px] font-medium">Why couldn't you buy it? (a full refund is requested)</label><input id="p-why" className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} /><Button variant="destructive" disabled={!reason.trim()} loading={fail.isPending} onClick={() => fail.mutate()}>Request a full refund</Button></div>}
     </Card>
   );
 }
@@ -259,7 +259,7 @@ function ReceiptPanel({ requestId, savingMinor, currency }: { requestId: string;
   return (
     <Card className="space-y-3">
       <h2>Confirm you received your goods</h2>
-      <p className="text-[13px] text-body">Check the goods first. Confirming pays your Sourcer{savingMinor ? ` and returns ${money(major(savingMinor), currency)} that wasn't spent to your wallet` : ""}.</p>
+      <p className="text-[13px] text-body">Check the goods first. Confirming records receipt and starts provider settlement for your Sourcer{savingMinor ? ` and returns ${money(major(savingMinor), currency)} that wasn't spent to your wallet` : ""}.</p>
       {!reporting ? <div className="flex flex-wrap gap-2"><Button loading={confirm.isPending} onClick={() => confirm.mutate()}>I received it — release payment</Button><Button variant="destructive" onClick={() => setReporting(true)}>Report a problem</Button></div>
         : <div className="space-y-2"><label htmlFor="r-why" className="block text-[13px] font-medium">What went wrong?</label><input id="r-why" className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} /><div className="flex gap-2"><Button variant="destructive" disabled={!reason.trim()} loading={dispute.isPending} onClick={() => dispute.mutate()}>Open dispute</Button><Button variant="ghost" onClick={() => setReporting(false)}>Back</Button></div></div>}
     </Card>
@@ -384,7 +384,7 @@ export function SourcingDetailPage() {
       )}
       {(isClient || isMySourcing) && r.quotedGoodsMinor > 0 && <MoneyBreakdown breakdown={sourcingBreakdown({ ...r, hasDeliveryAgent: Boolean(r.transporterId) })} stage={sourcingStage(r.status)} currency={r.currency} />}
       {(isClient || isMySourcing) && <SourcingTransporterPanel requestId={r.id} status={r.status} />}
-      {isClient && r.reservedMinor > 0 && <p className="rounded-control bg-canvas px-3 py-2 text-[13px] text-body">{money(major(r.reservedMinor), r.currency)} is provider-funded and mirrored in the internal sourcing reservation and settlement ledger. It is not a withdrawable wallet balance.</p>}
+      {isClient && r.reservedMinor > 0 && <p className="rounded-control bg-canvas px-3 py-2 text-[13px] text-body">{money(major(r.reservedMinor), r.currency)} is provider-funded and mirrored in the internal sourcing reservation and settlement ledger. It remains held for this request and is not available to spend or withdraw.</p>}
 
       {myOffer?.status === "offered" && r.status === "SOURCER_OFFERED" && (
         <Card className="space-y-3">
