@@ -86,20 +86,133 @@ create index if not exists sourcing_provider_payments_stale_idx
   where provider_transaction_id is not null and status in ('pending', 'processing');
 
 
--- An assigned on-platform transporter can read only delivery-stage requests after provider funding is confirmed.
--- This is SELECT-only; quotes, private sourcing messages and participant records remain protected by their existing policies.
-drop policy if exists sourcing_requests_transporter_delivery_select on public.sourcing_requests;
-create policy sourcing_requests_transporter_delivery_select
-  on public.sourcing_requests for select to authenticated
-  using (
-    transporter_id = auth.uid()
+-- Transporters receive only a delivery-scoped projection through RPCs; never grant raw request-row SELECT.
+create or replace function public.list_transporter_sourcing_requests()
+returns setof jsonb
+language plpgsql
+stable
+security definer
+set search_path to 'public', 'pg_temp'
+as $function$
+begin
+  if auth.uid() is null then raise exception 'Not authenticated.' using errcode = '42501'; end if;
+  return query
+  select jsonb_build_object(
+    'id', r.id,
+    'client_id', '',
+    'client_role', 'buyer',
+    'client_name', '',
+    'sourcer_id', null,
+    'sourcer_name', null,
+    'status', r.status,
+    'category', r.category,
+    'product_type', r.product_type,
+    'quantity', r.quantity,
+    'unit', r.unit,
+    'attributes', '{}'::jsonb,
+    'market_id', r.market_id,
+    'preferred_market_text', r.preferred_market_text,
+    'country', r.country,
+    'currency', r.currency,
+    'budget_minor', 0,
+    'max_budget_minor', 0,
+    'reserved_minor', 0,
+    'required_by', null,
+    'bargaining_mode', 'sourcer',
+    'instructions', null,
+    'created_at', r.created_at,
+    'updated_at', r.updated_at,
+    'quoted_goods_minor', 0,
+    'quoted_sourcer_fee_minor', 0,
+    'quoted_delivery_fee_minor', coalesce(r.quoted_delivery_fee_minor, 0),
+    'quoted_platform_fee_minor', 0,
+    'escrow_minor', 0,
+    'actual_goods_minor', null,
+    'location_text', r.location_text,
+    'location_lat', r.location_lat,
+    'location_lng', r.location_lng,
+    'market_auto_resolved', r.market_auto_resolved,
+    'transporter_id', r.transporter_id,
+    'delivery_destination', r.delivery_destination
+  )
+  from public.sourcing_requests r
+  where r.transporter_id = auth.uid()
+    and r.provider_funded_minor > 0
+    and r.status = any(array[
+      'FUNDED','PROCUREMENT_IN_PROGRESS','PURCHASED','DELIVERY_PENDING','IN_TRANSIT',
+      'DELIVERED_PENDING_RECEIPT','RECEIPT_CONFIRMED','INSPECTION_PERIOD_ACTIVE',
+      'SETTLEMENT_READY','SETTLED','CLOSED','DISPUTED','RESOLVED','REFUNDED'
+    ])
+  order by r.updated_at desc;
+end
+$function$;
+
+create or replace function public.get_transporter_sourcing_request(p_request uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path to 'public', 'pg_temp'
+as $function$
+declare
+  v_request public.sourcing_requests%rowtype;
+begin
+  if auth.uid() is null then raise exception 'Not authenticated.' using errcode = '42501'; end if;
+  select * into v_request from public.sourcing_requests
+  where id = p_request
+    and transporter_id = auth.uid()
     and provider_funded_minor > 0
     and status = any(array[
       'FUNDED','PROCUREMENT_IN_PROGRESS','PURCHASED','DELIVERY_PENDING','IN_TRANSIT',
       'DELIVERED_PENDING_RECEIPT','RECEIPT_CONFIRMED','INSPECTION_PERIOD_ACTIVE',
       'SETTLEMENT_READY','SETTLED','CLOSED','DISPUTED','RESOLVED','REFUNDED'
-    ])
+    ]);
+  if not found then raise exception 'Delivery assignment not found.' using errcode = '42501'; end if;
+  return jsonb_build_object(
+    'id', v_request.id,
+    'client_id', '',
+    'client_role', 'buyer',
+    'client_name', '',
+    'sourcer_id', null,
+    'sourcer_name', null,
+    'status', v_request.status,
+    'category', v_request.category,
+    'product_type', v_request.product_type,
+    'quantity', v_request.quantity,
+    'unit', v_request.unit,
+    'attributes', '{}'::jsonb,
+    'market_id', v_request.market_id,
+    'preferred_market_text', v_request.preferred_market_text,
+    'country', v_request.country,
+    'currency', v_request.currency,
+    'budget_minor', 0,
+    'max_budget_minor', 0,
+    'reserved_minor', 0,
+    'required_by', null,
+    'bargaining_mode', 'sourcer',
+    'instructions', null,
+    'created_at', v_request.created_at,
+    'updated_at', v_request.updated_at,
+    'quoted_goods_minor', 0,
+    'quoted_sourcer_fee_minor', 0,
+    'quoted_delivery_fee_minor', coalesce(v_request.quoted_delivery_fee_minor, 0),
+    'quoted_platform_fee_minor', 0,
+    'escrow_minor', 0,
+    'actual_goods_minor', null,
+    'location_text', v_request.location_text,
+    'location_lat', v_request.location_lat,
+    'location_lng', v_request.location_lng,
+    'market_auto_resolved', v_request.market_auto_resolved,
+    'transporter_id', v_request.transporter_id,
+    'delivery_destination', v_request.delivery_destination
   );
+end
+$function$;
+
+revoke all on function public.list_transporter_sourcing_requests() from public, anon;
+grant execute on function public.list_transporter_sourcing_requests() to authenticated;
+revoke all on function public.get_transporter_sourcing_request(uuid) from public, anon;
+grant execute on function public.get_transporter_sourcing_request(uuid) to authenticated;
 
 alter table public.sourcing_provider_payments enable row level security;
 
