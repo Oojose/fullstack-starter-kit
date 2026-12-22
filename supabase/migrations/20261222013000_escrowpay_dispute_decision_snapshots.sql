@@ -69,7 +69,10 @@ begin
         or coalesce(length(trim(new.marketplace_resolution_note)), 0) = 0
         or new.marketplace_resolution_decided_by is null
         or new.marketplace_resolution_decided_at is null
-        or new.marketplace_resolution_status not in ('approved_for_provider_refund', 'closed_no_refund')) then
+        or (new.marketplace_resolution_seller_percent = 0
+          and new.marketplace_resolution_status <> 'approved_for_provider_refund')
+        or (new.marketplace_resolution_seller_percent = 100
+          and new.marketplace_resolution_status <> 'closed_no_refund')) then
     raise exception 'A dispute decision must be complete and recorded while the order is disputed.'
       using errcode = 'check_violation';
   end if;
