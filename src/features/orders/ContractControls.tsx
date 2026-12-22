@@ -66,6 +66,9 @@ export function FeeShareControl({ order, role, userId }: { order: Order; role: "
   const payer = order.feePayer ?? "seller_pays";
   const shares = feeShares(feeMinor, payer);
   const dueMinor = role === "buyer" ? shares.buyerMinor : shares.sellerMinor;
+  const transporterAgreed = order.deliverySelectionMode !== "buyer_seller_agree"
+    || (order.deliveryAgentAgreedByBuyer && order.deliveryAgentAgreedBySeller);
+  const transporterReady = Boolean(order.agentId) && transporterAgreed;
   const payments = useQuery({
     queryKey: ["payments", order.id],
     queryFn: () => paymentsRepository.listForOrder(order.id),
@@ -99,6 +102,12 @@ export function FeeShareControl({ order, role, userId }: { order: Order; role: "
   });
 
   if (feeMinor === 0 || !["FUNDED", "IN_FULFILLMENT", "SHIPPED", "AT_RISK"].includes(order.status)) return null;
+  if (!transporterReady) return (
+    <Card className="space-y-2">
+      <h2>Delivery fee payment</h2>
+      <p className="text-[13px] text-body">{order.agentId ? "Both parties must agree to the selected transporter before payment can begin." : "The selected transporter must accept the delivery assignment before payment can begin."}</p>
+    </Card>
+  );
   if (shares.platformMinor > 0) return (
     <Card className="space-y-2">
       <h2>Delivery fee payment unavailable</h2>
