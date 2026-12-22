@@ -85,6 +85,22 @@ create index if not exists sourcing_provider_payments_stale_idx
   on public.sourcing_provider_payments (updated_at)
   where provider_transaction_id is not null and status in ('pending', 'processing');
 
+
+-- An assigned on-platform transporter can read only delivery-stage requests after provider funding is confirmed.
+-- This is SELECT-only; quotes, private sourcing messages and participant records remain protected by their existing policies.
+drop policy if exists sourcing_requests_transporter_delivery_select on public.sourcing_requests;
+create policy sourcing_requests_transporter_delivery_select
+  on public.sourcing_requests for select to authenticated
+  using (
+    transporter_id = auth.uid()
+    and provider_funded_minor > 0
+    and status = any(array[
+      'FUNDED','PROCUREMENT_IN_PROGRESS','PURCHASED','DELIVERY_PENDING','IN_TRANSIT',
+      'DELIVERED_PENDING_RECEIPT','RECEIPT_CONFIRMED','INSPECTION_PERIOD_ACTIVE',
+      'SETTLEMENT_READY','SETTLED','CLOSED','DISPUTED','RESOLVED','REFUNDED'
+    ])
+  );
+
 alter table public.sourcing_provider_payments enable row level security;
 
 revoke all on table public.sourcing_provider_payments from public, anon, authenticated;
