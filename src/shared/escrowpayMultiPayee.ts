@@ -108,6 +108,7 @@ export function aggregateProviderOrderState(rows: Array<{
   refundStatus?: string | null;
   amount?: number | null;
   providerFundedAmount?: number | null;
+  providerFundingFeeDeductedAmount?: number | null;
   providerReleasedAmount?: number | null;
   providerRefundedAmount?: number | null;
 }>): "pending" | "funded" | "settled" | "refunded" | "mixed_terminal" {
@@ -123,11 +124,13 @@ export function aggregateProviderOrderState(rows: Array<{
     const hasBalanceSnapshot = row.amount != null;
     const exactHeldBalance = !hasBalanceSnapshot || (
       row.providerFundedAmount != null
-      && Math.round(Number(row.providerFundedAmount) * 100) === Math.round(Number(row.amount) * 100)
+      && Math.round(Number(row.providerFundedAmount) * 100) + Math.round(Number(row.providerFundingFeeDeductedAmount ?? 0) * 100) === Math.round(Number(row.amount) * 100)
+      && Number(row.providerFundingFeeDeductedAmount ?? 0) === 0
       && Number(row.providerReleasedAmount ?? 0) === 0
       && Number(row.providerRefundedAmount ?? 0) === 0
     );
-    return FUNDED_PROVIDER_STATES.has(String(row.providerLastStatus ?? "").toLowerCase())
+    return row.status !== "funding_review"
+      && FUNDED_PROVIDER_STATES.has(String(row.providerLastStatus ?? "").toLowerCase())
       && row.providerSettlementStatus !== "settled"
       && row.refundStatus !== "succeeded"
       && exactHeldBalance;
@@ -148,7 +151,7 @@ export function deliveryFeeSharesFunded(input: {
   payments: Array<{
     payerId: string; amount: number; payeeRole?: string | null;
     providerLastStatus?: string | null; providerFundedAmount?: number | null;
-    providerReleasedAmount?: number | null; providerRefundedAmount?: number | null;
+    providerFundingFeeDeductedAmount?: number | null; providerReleasedAmount?: number | null; providerRefundedAmount?: number | null;
   }>;
 }): boolean {
   if (input.feeMinor === 0) return true;
@@ -164,7 +167,8 @@ export function deliveryFeeSharesFunded(input: {
       && payment.payerId === share.payerId
       && Math.round(Number(payment.amount) * 100) === share.amountMinor
       && String(payment.providerLastStatus ?? "").toLowerCase() === "funded"
-      && Math.round(Number(payment.providerFundedAmount ?? 0) * 100) === Math.round(Number(payment.amount) * 100)
+      && Math.round(Number(payment.providerFundedAmount ?? 0) * 100) + Math.round(Number(payment.providerFundingFeeDeductedAmount ?? 0) * 100) === Math.round(Number(payment.amount) * 100)
+      && Number(payment.providerFundingFeeDeductedAmount ?? 0) === 0
       && Number(payment.providerReleasedAmount ?? 0) === 0
       && Number(payment.providerRefundedAmount ?? 0) === 0
   ));
