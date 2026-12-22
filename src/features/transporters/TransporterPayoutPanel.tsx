@@ -57,7 +57,7 @@ export function TransporterPayoutPanel({
     <Card className="space-y-2">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-body" aria-hidden="true" /><h3 className="text-[13.5px] font-medium">Transporter payment</h3></div>
-        <StatusBadge tone={noFeeDue || allSharesReleased ? "success" : !isOnApp || platformAbsorbed || refunded ? "warning" : held || partiallyReleased ? "info" : "warning"}>
+        <StatusBadge tone={fundingReview || refunded || !isOnApp || platformAbsorbed ? "warning" : noFeeDue || allSharesReleased ? "success" : held || partiallyReleased ? "info" : "warning"}>
           {noFeeDue ? "No fee due" : !isOnApp ? "Off-platform" : platformAbsorbed ? "Unavailable" : fundingReview ? "Needs review" : refunded ? "Refunded" : allSharesReleased ? "Released" : partiallyReleased ? "Partially released" : held ? "Held in EscrowPay" : partiallyFunded ? "Partially funded" : "Awaiting funding"}
         </StatusBadge>
       </div>
@@ -68,7 +68,7 @@ export function TransporterPayoutPanel({
       ) : noFeeDue ? (
         <p className="text-[12.5px] text-body">No delivery fee is due for this order. No transporter payment is required.</p>
       ) : !isOnApp ? (
-        <p className="text-[12.5px] text-body">This transporter is not on TES. TES cannot verify or send a payment to an off-platform transporter. Do not make an off-platform transfer through TES.</p>
+        <p className="text-[12.5px] text-body">This transporter has not claimed an active TES account. TES cannot verify or send a payment to them. Do not make an off-platform transfer through TES.</p>
       ) : platformAbsorbed ? (
         <p className="text-[12.5px] text-body">Platform-funded delivery is not enabled. The buyer and seller must agree on a supported payer before shipping.</p>
       ) : fundingReview ? (
@@ -88,7 +88,6 @@ export function TransporterPayoutPanel({
       ) : (
         <p className="text-[12.5px] text-body">The agreed delivery-fee shares must be funded in-app before the goods can ship. No off-platform payout will be initiated.</p>
       )}
-      {role === "agent" && !allSharesFunded && !noFeeDue && <p className="text-[12px] text-body">The agreed payer must complete the EscrowPay checkout before shipping.</p>}
     </Card>
   );
 }
