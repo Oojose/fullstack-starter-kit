@@ -63,13 +63,9 @@ export function TransporterPayoutPanel({
   const myShareFunded = Boolean(myShare && myPayment
     && myPayment.status !== "funding_review"
     && String(myPayment.providerStatus ?? "").toLowerCase() === "funded"
-    && Math.round((myPayment.providerFundedAmount + Number(myPayment.providerFundingFeeDeductedAmount ?? 0)) * 100) === Math.round(myPayment.amount * 100)
+    && Math.round((Number(myPayment.providerFundedAmount ?? 0) + Number(myPayment.providerFundingFeeDeductedAmount ?? 0)) * 100) === Math.round(myPayment.amount * 100)
     && Number(myPayment.providerReleasedAmount ?? 0) === 0
     && Number(myPayment.providerRefundedAmount ?? 0) === 0);
-  const canPrepareCheckout = Boolean(
-    myShare && !myShareFunded && role !== "agent" && isOnApp && transporterAssigned
-    && ["FUNDED", "IN_FULFILLMENT"].includes(orderStatus) && !shares.platformMinor && !refunded
-  );
   const allSharesFunded = !shares.platformMinor && deliveryFeeSharesFunded({
     feeMinor, payer: feePayer, buyerId, sellerId,
     payments: rows.map((payment) => ({
@@ -92,6 +88,11 @@ export function TransporterPayoutPanel({
   const held = allSharesFunded && !allSharesReleased;
   const noFeeDue = feeMinor === 0;
   const platformAbsorbed = shares.platformMinor > 0;
+  const canPrepareCheckout = Boolean(
+    myShare && !myShareFunded && role !== "agent" && isOnApp && transporterAssigned
+    && !query.isLoading && !query.isError && !fundingReview && !refunded
+    && ["FUNDED", "IN_FULFILLMENT"].includes(orderStatus) && !platformAbsorbed
+  );
 
   return (
     <Card className="space-y-2">
@@ -130,7 +131,7 @@ export function TransporterPayoutPanel({
       )}
       {canPrepareCheckout && (
         <div className="space-y-2 border-t border-border pt-3">
-          <p className="text-[12px] text-body">Your agreed share is {money(myShare!.amountMinor / 100, "NGN")}. Test environment only; no live payment will be collected.</p>
+          <p className="text-[12px] text-body">Your agreed delivery-fee share is ready for checkout. Test environment only; no live payment will be collected.</p>
           <Button size="sm" loading={checkout.isPending} disabled={checkout.isPending} onClick={() => checkout.mutate()}>
             {checkoutUrl ? "Refresh checkout link" : "Prepare EscrowPay checkout"}
           </Button>
