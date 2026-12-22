@@ -107,11 +107,15 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(pages).toContain("{!isAssignedTransporter && r.actualGoodsMinor != null && (");
   });
 
-  it("does not convert a locked 0% pilot commission into the legacy 5% dispute fallback", () => {
+  it("does not recalculate commission during provider dispute settlement", () => {
+    const dispute = read("supabase/functions/resolve-dispute/index.ts");
     const adminPages = read("src/features/admin/pages.tsx");
-    expect(adminPages).toContain("order.platformCommissionPct != null");
-    expect(adminPages).toContain("Legacy orders without either locked commission field retain the historical 5% rule.");
-    expect(adminPages).not.toContain("Math.round(((order.platformCommissionAmount ?? 0) / Math.max(order.total, 1)) * 10_000) || 500");
+    expect(dispute).toContain("provider_metadata");
+    expect(dispute).toContain("provider_transaction_id");
+    expect(dispute).not.toContain("platform_commission_pct");
+    expect(dispute).not.toContain("commissionBps");
+    expect(adminPages).toContain("Partial order splits are intentionally unavailable until provider sandbox verification.");
+    expect(adminPages).not.toContain("Legacy orders without either locked commission field retain the historical 5% rule.");
   });
 
   it("gates delivery-fee checkout on an accepted transporter and complete buyer agreement", () => {
