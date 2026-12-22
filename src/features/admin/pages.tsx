@@ -105,30 +105,35 @@ function ResolveForm({ order, onDone }: { order: Order; onDone: () => void }) {
   );
 }
 
-function SourcingResolveForm({ d, onDone }: { d: { id: string; productType: string; clientName: string; sourcerName: string | null; escrowMinor: number; currency: string; sourcerAmountMinor: number; deliveryAgentAmountMinor: number; platformAmountMinor: number; deliveryCompleted: boolean }; onDone: () => void }) {
+function SourcingResolveForm({ d, onDone }: { d: { id: string; productType: string; clientName: string; sourcerName: string | null; escrowMinor: number; currency: string; sourcerAmountMinor: number; deliveryAgentAmountMinor: number; platformAmountMinor: number; deliveryCompleted: boolean; sourcerPercent: number | null; resolutionNote: string | null; sourcerSettlementMinor: number | null; deliverySettlementMinor: number | null; decisionConflict: boolean }; onDone: () => void }) {
   const qc = useQueryClient();
-  const [pct, setPct] = useState(50);
-  const [note, setNote] = useState("");
+  const [draftPct, setDraftPct] = useState(50);
+  const [draftNote, setDraftNote] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [settlementPending, setSettlementPending] = useState(false);
+  const decisionConflict = d.decisionConflict || (d.sourcerPercent !== null && !d.resolutionNote);
+  const decisionRecorded = d.sourcerPercent !== null && !decisionConflict;
+  const savedDecision = decisionRecorded || settlementPending;
+  const pct = decisionRecorded ? Number(d.sourcerPercent) : draftPct;
+  const noteValue = decisionRecorded ? (d.resolutionNote ?? "") : draftNote;
   const sourcerMinor = Math.floor((d.sourcerAmountMinor * Math.round(pct * 100)) / 10_000);
   const deliveryMinor = d.deliveryCompleted ? d.deliveryAgentAmountMinor : 0;
   const clientMinor = Math.max(0, d.escrowMinor - sourcerMinor - deliveryMinor);
   const providerTotal = d.sourcerAmountMinor + d.deliveryAgentAmountMinor + d.platformAmountMinor;
   const allocationValid = providerTotal === d.escrowMinor && clientMinor >= 0;
   const resolve = useMutation({
-    mutationFn: () => adminRepository.resolveSourcingDispute(d.id, pct, note),
+    mutationFn: () => adminRepository.resolveSourcingDispute(d.id, pct, noteValue),
     onSuccess: (result) => {
       qc.invalidateQueries({ queryKey: ["admin-sourcing-disputes"] });
       if (result.settled) {
-        pushToast("success", pct === 0 ? "Provider confirmed the full client refund." : "Provider confirmed the dispute settlement.");
+        pushToast("success", pct === 0 ? "EscrowPay confirmed the client refund and any completed delivery fee." : "EscrowPay confirmed the sourcing dispute settlement.");
         onDone();
       } else {
         setSettlementPending(true);
         setConfirming(false);
         pushToast("warning", result.blocked
-          ? "Decision recorded. Provider release/refund execution is blocked pending sandbox verification; no funds have moved."
-          : "Decision recorded. Provider settlement is still processing; no final payout is confirmed yet.");
+          ? "The decision is saved. Provider release/refund execution is waiting for sandbox verification; no funds operation was sent."
+          : "The decision is saved. Provider settlement is still processing; no final payout or refund is confirmed.");
       }
     },
     onError: (e) => pushToast("error", errMsg(e)),
@@ -137,21 +142,36 @@ function SourcingResolveForm({ d, onDone }: { d: { id: string; productType: stri
     <Card className="space-y-4">
       <div><p className="text-[15px] font-semibold text-ink">{d.productType}</p><p className="text-[13px] text-body">{d.clientName}{d.sourcerName ? ` ↔ ${d.sourcerName}` : ""} · in escrow {money(d.escrowMinor / 100, d.currency)}</p></div>
       <DisputeThread subject={{ id: d.id, kind: "sourcing", status: "DISPUTED" }} viewer="admin" />
-      <div><label htmlFor="src-pct" className="mb-1 block text-[13px] font-medium">Sourcer receives {pct}% of their recorded payee allocation. {d.deliveryCompleted ? "The transporter is paid because delivery is recorded as complete." : "The transporter is paid only if delivery was completed."} The platform share is returned to the client.</label>
-        <input id="src-pct" type="range" min={0} max={100} step={5} value={pct} onChange={(e) => setPct(Number(e.target.value))} className="w-full" /></div>
+      {decisionConflict && <p role="alert" className="rounded-control bg-danger-subtle p-3 text-sm text-danger">Saved sourcing settlement metadata is inconsistent across payees. No new provider operation can be started; manual reconciliation is required.</p>}
+      <div>
+        <label htmlFor="src-pct" className="mb-1 block text-[13px] font-medium">Sourcer receives {pct}% of their recorded payee allocation. {d.deliveryCompleted ? "The transporter is paid because delivery is recorded as complete." : "The transporter is paid only if delivery was completed."} The platform share is returned to the client.</label>
+        <input id="src-pct" type="range" min={0} max={100} step={5} value={pct} disabled={savedDecision || decisionConflict} onChange={(e) => setDraftPct(Number(e.target.value))} className="w-full disabled:opacity-60" />
+      </div>
       <div className="space-y-1 rounded-control bg-canvas p-3 text-[13.5px]" aria-live="polite">
         <div className="flex justify-between"><span className="text-body">Sourcer paid</span><span className="font-medium">{money(sourcerMinor / 100, d.currency)}</span></div>
         {d.deliveryAgentAmountMinor > 0 && <div className="flex justify-between"><span className="text-body">Transporter paid</span><span className="font-medium">{money(deliveryMinor / 100, d.currency)}</span></div>}
         <div className="flex justify-between"><span className="text-body">Client refunded</span><span className="font-medium">{money(clientMinor / 100, d.currency)}</span></div>
         <p className="text-xs text-muted-foreground">Platform fee of {money(d.platformAmountMinor / 100, d.currency)} is included in the client refund.</p>
         {!allocationValid && <p role="alert" className="text-sm text-destructive">Provider payee totals do not match the recorded escrow. Resolution is disabled until the amounts are reconciled.</p>}
+        {decisionRecorded && <p className="text-xs text-muted-foreground">Saved decision: {money((d.sourcerSettlementMinor ?? sourcerMinor) / 100, d.currency)} to the Sourcer and {money((d.deliverySettlementMinor ?? deliveryMinor) / 100, d.currency)} to the transporter.</p>}
       </div>
-      <div><label htmlFor="src-note" className="mb-1 block text-[13px] font-medium">Resolution note (sent to both parties and kept in the audit log)</label><input id="src-note" value={note} onChange={(e) => setNote(e.target.value)} className="min-h-10 w-full rounded-control border border-border px-3 text-[13.5px]" /></div>
-      {!confirming ? <div className="flex gap-2"><Button disabled={!note.trim() || !allocationValid} onClick={() => setConfirming(true)}>Review resolution</Button><Button variant="ghost" onClick={onDone}>Close</Button></div> : (
-        <div role="alert" className="space-y-2 rounded-control bg-warning-subtle p-3 text-[13px]"><p className="font-medium text-ink">{settlementPending ? "The decision is saved, but provider settlement is not complete." : "This moves money and cannot be undone."}</p>
-          {settlementPending && <p>No funds are treated as released or refunded until EscrowPay confirms the final amounts. Retry this same decision after the sandbox release/refund checks are completed.</p>}
-
-          <div className="flex gap-2"><Button variant="destructive" loading={resolve.isPending} onClick={() => resolve.mutate()}>{settlementPending ? "Retry provider settlement" : "Confirm and settle"}</Button><Button variant="ghost" onClick={() => setConfirming(false)}>Back</Button></div></div>
+      <div><label htmlFor="src-note" className="mb-1 block text-[13px] font-medium">Resolution note (sent to both parties and kept in the audit log)</label><input id="src-note" value={noteValue} onChange={(e) => setDraftNote(e.target.value)} disabled={savedDecision || decisionConflict} className="min-h-10 w-full rounded-control border border-border px-3 text-[13.5px] disabled:opacity-70" /></div>
+      {decisionConflict ? (
+        <Button variant="ghost" onClick={onDone}>Close</Button>
+      ) : savedDecision ? (
+        <div className="space-y-2 rounded-control bg-warning-subtle p-3 text-[13px]">
+          <p className="font-medium text-ink">The sourcing dispute decision is saved and cannot be changed.</p>
+          <p>Retrying applies the same payee release/refund targets. TES updates the settlement ledger only after EscrowPay confirms the final amounts.</p>
+          <div className="flex gap-2"><Button loading={resolve.isPending} disabled={!allocationValid} onClick={() => resolve.mutate()}>Retry provider settlement</Button><Button variant="ghost" onClick={onDone}>Close</Button></div>
+        </div>
+      ) : !confirming ? (
+        <div className="flex gap-2"><Button disabled={!noteValue.trim() || !allocationValid} onClick={() => setConfirming(true)}>Review resolution</Button><Button variant="ghost" onClick={onDone}>Close</Button></div>
+      ) : (
+        <div role="alert" className="space-y-2 rounded-control bg-warning-subtle p-3 text-[13px]">
+          <p className="font-medium text-ink">This decision records exact provider payee targets and cannot be changed after submission.</p>
+          <p>Sourcer release: {money(sourcerMinor / 100, d.currency)}. Transporter release: {money(deliveryMinor / 100, d.currency)}. Client refund: {money(clientMinor / 100, d.currency)}.</p>
+          <div className="flex gap-2"><Button variant="destructive" loading={resolve.isPending} disabled={!allocationValid} onClick={() => resolve.mutate()}>Confirm and settle</Button><Button variant="ghost" onClick={() => setConfirming(false)}>Back</Button></div>
+        </div>
       )}
     </Card>
   );
