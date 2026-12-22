@@ -321,7 +321,11 @@ async function applyTargets(db: Db, ep: Api, payments: Record<string, unknown>[]
     if (String(txMetadata.tes_sourcing_request_id ?? "") !== String(payment.request_id) || String(txMetadata.tes_quote_id ?? "") !== String(payment.quote_id)) {
       throw new HttpError(409, "EscrowPay beneficiary transaction metadata does not match this sourcing request.");
     }
+    const currentFunded = fundedMinor(tx);
     const currentReleased = releasedMinor(tx); let currentRefunded = refundedMinor(tx);
+    if (currentFunded !== Number(payment.amount_minor)) {
+      throw new HttpError(409, "EscrowPay held funds do not exactly match the saved sourcing payee amount. Manual reconciliation is required.");
+    }
     if (currentReleased > targetRelease || currentRefunded > targetRefund) {
       throw new HttpError(409, "EscrowPay has already released or refunded more than the saved sourcing decision. Manual reconciliation is required.");
     }
@@ -638,7 +642,7 @@ async function refundAll(db: Db, ep: Api, userId: string, requestId: string) {
   }
   const { data: payments } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
   if (!payments?.length) throw new HttpError(409, "No EscrowPay sourcing transactions exist to refund.");
-  if (payments.some((p) => Number(p.provider_funded_minor ?? 0) < Number(p.amount_minor))) throw new HttpError(409, "Every sourcing payee transaction must be fully funded before a procurement refund can be processed.");
+  if (payments.some((p) => String(p.provider_last_status ?? "") !== "funded" || Number(p.provider_funded_minor ?? 0) !== Number(p.amount_minor) || Number(p.provider_released_minor ?? 0) !== 0 || Number(p.provider_refunded_minor ?? 0) !== 0)) throw new HttpError(409, "Every sourcing payee transaction must be fully funded and held before a procurement refund can be processed.");
   const existingType = payments.map((p) => String(record(p.provider_metadata).settlement_type ?? "")).find(Boolean);
   if (existingType && existingType !== "procurement_failed") throw new HttpError(409, "A different sourcing settlement decision is already recorded.");
   await setSettlementTargets(db, requestId, "procurement_failed", payments.map((p) => ({ id: p.id, release: 0, refund: Number(p.amount_minor) })));
@@ -656,7 +660,7 @@ async function resolveDispute(db: Db, ep: Api, req: Request, adminId: string, re
   if (!request || request.status !== "DISPUTED") throw new HttpError(409, "This sourcing request has no open dispute.");
   const { data: payments } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
   if (!payments?.length) throw new HttpError(409, "No EscrowPay payee transactions exist for this sourcing dispute.");
-  if (payments.some((p) => Number(p.provider_funded_minor ?? 0) < Number(p.amount_minor))) throw new HttpError(409, "Every sourcing payee transaction must be fully funded before dispute resolution.");
+  if (payments.some((p) => String(p.provider_last_status ?? "") !== "funded" || Number(p.provider_funded_minor ?? 0) !== Number(p.amount_minor) || Number(p.provider_released_minor ?? 0) !== 0 || Number(p.provider_refunded_minor ?? 0) !== 0)) throw new HttpError(409, "Every sourcing payee transaction must be fully funded and held before dispute resolution.");
   const deliveryCompleted = Boolean(request.delivered_at || request.receipt_confirmed_at);
   const sourcerPayment = payments.find((p) => p.payee_role === "sourcer");
   if (!sourcerPayment) throw new HttpError(409, "The Sourcer payee transaction is missing.");
