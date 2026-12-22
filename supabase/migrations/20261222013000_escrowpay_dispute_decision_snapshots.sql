@@ -80,7 +80,8 @@ begin
 end;
 $function$;
 
-revoke all on function public.prevent_order_dispute_decision_mutation() from public, anon, authenticated;
+revoke all on function public.prevent_order_dispute_decision_mutation() from public, anon;
+grant execute on function public.prevent_order_dispute_decision_mutation() to authenticated, service_role;
 
 drop trigger if exists orders_prevent_dispute_decision_mutation on public.orders;
 create trigger orders_prevent_dispute_decision_mutation
