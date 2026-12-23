@@ -13,7 +13,6 @@ export function initSentry(): void {
   Sentry.init({
     dsn,
     environment: import.meta.env.MODE,
-    sendDefaultPii: false,
     tracesSampleRate: import.meta.env.PROD ? 0.1 : 0,
     beforeSend(event) {
       if (event.user) delete event.user;
