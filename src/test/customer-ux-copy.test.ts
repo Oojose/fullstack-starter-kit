@@ -9,7 +9,8 @@ const account = readFixture("../features/settings/AccountSections.tsx");
 describe("customer workspace copy and actions", () => {
   it("shows one sourcing request action when the list is empty", () => {
     expect(sourcing).toContain("(waiting.length > 0 || rest.length > 0)");
-    expect(sourcing).toContain('actionLabel={isSourcer ? undefined : "Request a Sourcer"}');
+    expect(sourcing).toContain('actionLabel={isSourcer || isTransporter ? undefined : "Request a Sourcer"}');
+    expect(sourcing).toContain('onAction={isSourcer || isTransporter ? undefined : () => navigate(');
   });
 
   it("uses one truthful action for a seller request", () => {

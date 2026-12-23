@@ -14,7 +14,7 @@ import { Skeleton, SkeletonRows } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Button } from "@/components/ui/Button";
-import { ordersRepository } from "@/lib/repositories";
+import { ordersRepository, paymentsRepository } from "@/lib/repositories";
 import { money } from "@/lib/format";
 import { useEndOfList } from "@/lib/useEndOfList";
 import type { Cursor } from "@/lib/pageCursor";
@@ -24,7 +24,7 @@ import { CommunicationTimeline } from "@/features/communication/CommunicationTim
 import { AgentActivityTrail } from "@/features/communication/AgentActivityTrail";
 import { CheckInControl } from "@/features/agent/CheckInControl";
 import { ContractClause, InspectionAgreementCard, FeeShareControl, HandoverCodeCard, inspectionActive } from "@/features/orders/ContractControls";
-import { feeShareStatus } from "@/lib/contract";
+import { deliveryFeeSharesFunded } from "@/shared/escrowpayMultiPayee";
 import { MoneyBreakdown } from "@/components/ui/MoneyBreakdown";
 import { orderBreakdown, orderStage } from "@/lib/breakdown";
 import { AgreeAgentPanel, ChooseAgentPanel } from "@/features/orders/DeliveryAssignmentPanels";
@@ -239,9 +239,14 @@ export function OrderDetailPage() {
   const qc = useQueryClient();
   const [disputing, setDisputing] = useState(false);
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["order", orderId], queryFn: () => ordersRepository.get(orderId!) });
+  const feePaymentQuery = useQuery({
+    queryKey: ["payments", orderId],
+    queryFn: () => paymentsRepository.listForOrder(orderId!),
+    enabled: Boolean(orderId && Number(data?.deliveryFee ?? 0) > 0),
+  });
   const hasTransporter = Boolean(data?.agentId || data?.selectedDeliveryAgentId);
   const payoutInfo = useQuery({ queryKey: ["order-payout", orderId], queryFn: () => transportersRepository.payoutInfo(orderId!), enabled: (role === "buyer" || role === "seller") && hasTransporter });
-  const offAppTransporter = Boolean(payoutInfo.data?.canEnterPayout);   // generated account: they can't enter the buyer's code, so the seller records the delivery
+  const offAppTransporter = Boolean(payoutInfo.data && !payoutInfo.data.claimed);   // Unclaimed managed accounts cannot accept handover or provider payment.
 
   const advance = useMutation({
     // Route to the right command based on the order's current status (SHIPPED -> SHIPPED is not a valid transition).
@@ -259,7 +264,15 @@ export function OrderDetailPage() {
   if (!role) return null;
 
   const buyerCanAct = role === "buyer" && data.status === "DELIVERED_PENDING_REVIEW";
-  const feeUnpaid = feeShareStatus({ feeMinor: toMinor(data.deliveryFee ?? 0), payer: data.feePayer ?? "seller_pays", paidAt: data.feeSharePaidAt ?? null }).status === "unpaid";
+  const feeMinor = toMinor(data.deliveryFee ?? 0);
+  const deliveryFeeRows = (feePaymentQuery.data ?? []).filter((payment) => payment.payeeRole === "delivery_agent");
+  const feeUnpaid = feeMinor > 0 && (feePaymentQuery.isLoading || feePaymentQuery.isError || !deliveryFeeSharesFunded({
+    feeMinor, payer: data.feePayer ?? "seller_pays", buyerId: data.buyerId, sellerId: data.sellerId,
+    payments: deliveryFeeRows.map((payment) => ({
+      payerId: payment.payerId ?? "", amount: payment.amount, payeeRole: payment.payeeRole,
+      providerLastStatus: payment.providerStatus, status: payment.status,
+    })),
+  }));
   // With an assigned transporter, the AGENT records the handover (with the buyer's code); the seller only self-delivers when no agent is assigned.
   const sellerCanAdvance = role === "seller" && (data.status === "IN_FULFILLMENT" || (data.status === "SHIPPED" && (!data.agentId || offAppTransporter)));
   const preFunding = data.status === "SUBMITTED" || data.status === "APPROVED";
@@ -307,8 +320,8 @@ export function OrderDetailPage() {
       {role === "buyer" && data.status === "FUNDED" && data.deliverySelectionMode === "buyer_seller_agree" && data.selectedDeliveryAgentId && !data.deliveryAgentAgreedByBuyer && <AgreeAgentPanel order={data} />}
       {role === "seller" && data.status === "FUNDED" && !data.agentId && <ChooseAgentPanel order={data} />}
       {isParty && hasTransporter && payoutInfo.isError && <ErrorState message="Transporter payment details could not be checked. No payout will be attempted." onRetry={() => void payoutInfo.refetch()} />}
-      {isParty && hasTransporter && !["REJECTED", "CANCELLED", "REFUNDED"].includes(data.status) && <TransporterPayoutPanel orderId={data.id} />}
-      {isParty && <FeeShareControl order={data} role={role as "buyer" | "seller"} />}
+      {(isParty || (role === "agent" && (data.agentId === userId || data.selectedDeliveryAgentId === userId))) && hasTransporter && !payoutInfo.isLoading && !payoutInfo.isError && !["REJECTED", "CANCELLED", "REFUNDED"].includes(data.status) && <TransporterPayoutPanel orderId={data.id} role={role as "buyer" | "seller" | "agent"} isOnApp={Boolean(payoutInfo.data?.claimed)} deliveryFee={data.deliveryFee ?? 0} buyerId={data.buyerId ?? ""} sellerId={data.sellerId ?? ""} feePayer={data.feePayer ?? "seller_pays"} />}
+      {isParty && <FeeShareControl order={data} role={role as "buyer" | "seller"} userId={userId ?? ""} transporterClaimed={Boolean(payoutInfo.data?.claimed)} transporterStatusLoading={payoutInfo.isLoading} />}
       {role === "buyer" && data.status === "SHIPPED" && !offAppTransporter && <HandoverCodeCard order={data} />}
       {role === "agent" && data.status === "SHIPPED" && data.agentId === userId && <><DeliveryRequirements order={data} /><HandoverForm order={data} /></>}
       {role === "agent" && data.agentId === userId && ["IN_FULFILLMENT", "SHIPPED"].includes(data.status) && <CheckInControl orderId={data.id} />}
@@ -329,7 +342,7 @@ export function OrderDetailPage() {
           <Button variant="secondary" loading={advance.isPending} disabled={data.status === "IN_FULFILLMENT" && feeUnpaid} onClick={() => advance.mutate()}>
             {data.status === "IN_FULFILLMENT" ? "Mark shipped" : offAppTransporter ? "Mark delivered (by your transporter)" : "Mark delivered (self-delivery)"}
           </Button>
-          {data.status === "IN_FULFILLMENT" && feeUnpaid && <p className="text-[12.5px] text-body">Waiting for the buyer's delivery fee share before you can ship.</p>}
+          {data.status === "IN_FULFILLMENT" && feeUnpaid && <p className="text-[12.5px] text-body">Waiting for every agreed delivery-fee share to be confirmed by EscrowPay before you can ship.</p>}
         </div>
       )}
       {role === "seller" && data.status === "SHIPPED" && data.agentId && !offAppTransporter && <p className="text-[13px] text-body">Shipped. The transporter will record the handover with the buyer's code.</p>}

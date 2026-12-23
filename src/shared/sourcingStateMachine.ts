@@ -1,7 +1,7 @@
 /** Sourcing state machine (spec §33). The server decides transitions; the browser only asks. Pure. */
 export const SOURCING_STATES = [
   "DRAFT", "SUBMITTED", "MATCHING", "SOURCER_OFFERED", "SOURCER_ACCEPTED", "VERIFYING", "NEGOTIATING", "QUOTE_READY",
-  "CLIENT_APPROVAL_REQUIRED", "FUNDED", "PROCUREMENT_IN_PROGRESS", "PURCHASED", "DELIVERY_PENDING", "IN_TRANSIT",
+  "CLIENT_APPROVAL_REQUIRED", "PAYMENT_PENDING", "FUNDED", "PROCUREMENT_IN_PROGRESS", "PURCHASED", "DELIVERY_PENDING", "IN_TRANSIT",
   "DELIVERED_PENDING_RECEIPT", "RECEIPT_CONFIRMED", "INSPECTION_PERIOD_ACTIVE", "SETTLEMENT_READY", "SETTLED", "CLOSED",
   "REJECTED", "CANCELLED", "EXPIRED", "DISPUTED", "PROCUREMENT_FAILED", "DELIVERY_FAILED", "REFUNDED", "RESOLVED",
 ] as const;
@@ -16,7 +16,8 @@ export const SOURCING_TRANSITIONS: Record<SourcingStatus, SourcingStatus[]> = {
   VERIFYING: ["NEGOTIATING", "QUOTE_READY", "PROCUREMENT_FAILED", "CANCELLED"],
   NEGOTIATING: ["VERIFYING", "QUOTE_READY", "PROCUREMENT_FAILED", "CANCELLED"],
   QUOTE_READY: ["CLIENT_APPROVAL_REQUIRED", "NEGOTIATING", "CANCELLED"],
-  CLIENT_APPROVAL_REQUIRED: ["FUNDED", "NEGOTIATING", "CANCELLED"],
+  CLIENT_APPROVAL_REQUIRED: ["PAYMENT_PENDING", "NEGOTIATING", "CANCELLED"],
+  PAYMENT_PENDING: ["FUNDED", "CANCELLED"],
   FUNDED: ["PROCUREMENT_IN_PROGRESS", "REFUNDED"],
   PROCUREMENT_IN_PROGRESS: ["PURCHASED", "PROCUREMENT_FAILED", "NEGOTIATING"],
   PURCHASED: ["DELIVERY_PENDING"],
@@ -39,7 +40,7 @@ export const SOURCING_TRANSITIONS: Record<SourcingStatus, SourcingStatus[]> = {
 export const REASON_REQUIRED: SourcingStatus[] = ["REJECTED", "CANCELLED", "EXPIRED", "DISPUTED", "PROCUREMENT_FAILED", "DELIVERY_FAILED", "REFUNDED", "RESOLVED", "MATCHING"];
 export const SOURCING_TERMINAL: SourcingStatus[] = ["CLOSED", "REJECTED", "CANCELLED", "EXPIRED"];
 /** Only these states are on the happy path of money; before FUNDED nothing has left the client's reserve. */
-export const PRE_FUNDING: SourcingStatus[] = ["DRAFT", "SUBMITTED", "MATCHING", "SOURCER_OFFERED", "SOURCER_ACCEPTED", "VERIFYING", "NEGOTIATING", "QUOTE_READY", "CLIENT_APPROVAL_REQUIRED"];
+export const PRE_FUNDING: SourcingStatus[] = ["DRAFT", "SUBMITTED", "MATCHING", "SOURCER_OFFERED", "SOURCER_ACCEPTED", "VERIFYING", "NEGOTIATING", "QUOTE_READY", "CLIENT_APPROVAL_REQUIRED", "PAYMENT_PENDING"];
 
 export interface SourcingTransitionEvent {
   from: SourcingStatus; to: SourcingStatus; actorId: string | null; at: string; reason: string | null; metadata: Record<string, unknown>;
@@ -55,7 +56,7 @@ export function buildSourcingTransition(o: { from: SourcingStatus; to: SourcingS
 /** Plain-language label for the UI so raw enum names never reach the user. */
 export const SOURCING_LABEL: Record<SourcingStatus, string> = {
   DRAFT: "Draft", SUBMITTED: "Submitted", MATCHING: "Finding a Sourcer", SOURCER_OFFERED: "Offered to a Sourcer", SOURCER_ACCEPTED: "Sourcer accepted",
-  VERIFYING: "Verifying the goods", NEGOTIATING: "Negotiating", QUOTE_READY: "Quote ready", CLIENT_APPROVAL_REQUIRED: "Waiting for your approval",
+  VERIFYING: "Verifying the goods", NEGOTIATING: "Negotiating", QUOTE_READY: "Quote ready", CLIENT_APPROVAL_REQUIRED: "Waiting for your approval", PAYMENT_PENDING: "Payment pending",
   FUNDED: "Funded", PROCUREMENT_IN_PROGRESS: "Buying the goods", PURCHASED: "Goods purchased", DELIVERY_PENDING: "Arranging delivery", IN_TRANSIT: "On the way",
   DELIVERED_PENDING_RECEIPT: "Delivered — confirm receipt", RECEIPT_CONFIRMED: "Receipt confirmed", INSPECTION_PERIOD_ACTIVE: "Inspection period", SETTLEMENT_READY: "Ready to settle",
   SETTLED: "Settled", CLOSED: "Closed", REJECTED: "No Sourcer available", CANCELLED: "Cancelled", EXPIRED: "Expired", DISPUTED: "In dispute",

@@ -5,7 +5,7 @@ import { SourcingTransporterPanel } from "@/features/transporters/SourcingTransp
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "@/lib/router-compat";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ShoppingBasket } from "lucide-react";
+import { ShoppingBasket, Truck } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { Button } from "@/components/ui/Button";
@@ -13,7 +13,7 @@ import { StatusBadge, type StatusTone } from "@/components/ui/StatusBadge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton, SkeletonRows } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/ErrorState";
-import { sourcingRepository, walletRepository, sourcerRepository } from "@/lib/repositories";
+import { sourcingRepository, sourcerRepository } from "@/lib/repositories";
 import { DEFAULT_CATEGORY_SCHEMAS, getCategorySchema, visibleFields, validateCategoryAttributes, SEED_MARKETS, SOURCING_LABEL, type SourcingStatus } from "@/lib/sourcing";
 import { useRole } from "@/app/RoleContext";
 import { money } from "@/lib/format";
@@ -32,42 +32,44 @@ import { InAppNotice } from "@/components/ui/InAppNotice";
 const CCY = "NGN";
 const major = (m: number) => m / 100;
 const toneFor = (s: SourcingStatus): StatusTone =>
-  ["SETTLED", "CLOSED", "FUNDED", "RESOLVED"].includes(s) ? "success" : ["REJECTED", "CANCELLED", "EXPIRED", "DISPUTED", "PROCUREMENT_FAILED", "DELIVERY_FAILED", "REFUNDED"].includes(s) ? "danger" : ["QUOTE_READY", "CLIENT_APPROVAL_REQUIRED", "SOURCER_OFFERED"].includes(s) ? "warning" : "info";
+  ["SETTLED", "CLOSED", "FUNDED", "RESOLVED"].includes(s) ? "success" : ["REJECTED", "CANCELLED", "EXPIRED", "DISPUTED", "PROCUREMENT_FAILED", "DELIVERY_FAILED", "REFUNDED"].includes(s) ? "danger" : ["QUOTE_READY", "CLIENT_APPROVAL_REQUIRED", "SOURCER_OFFERED", "PAYMENT_PENDING"].includes(s) ? "warning" : "info";
 const inputCls = "min-h-10 w-full rounded-control border border-border px-3 text-[13.5px]";
 
 // ------------------------------------------------------------------ list
 export function SourcingListPage() {
   useRealtimeSourcing();
-  const { role } = useRole();
+  const { role, userId } = useRole();
   const navigate = useNavigate();
-  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["sourcing"], queryFn: () => sourcingRepository.list() });
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["sourcing"], queryFn: () => sourcingRepository.list(role ?? undefined), enabled: Boolean(role) });
   if (isLoading) return <SkeletonRows />;
   if (isError) return <ErrorState message="Sourcing requests couldn't load." onRetry={() => refetch()} />;
   if (!role) return null;
   const isSourcer = role === "sourcer";
-  const waiting = (data?.requests ?? []).filter((r) => data!.offeredToMe.includes(r.id));
-  const rest = (data?.requests ?? []).filter((r) => !data!.offeredToMe.includes(r.id));
-  const activeCount = (data?.requests ?? []).filter((r) => !["SETTLED", "CLOSED", "CANCELLED", "REJECTED", "EXPIRED", "REFUNDED"].includes(r.status)).length;
-  const completedCount = (data?.requests ?? []).filter((r) => ["SETTLED", "CLOSED"].includes(r.status)).length;
+  const isTransporter = role === "agent";
+  const visibleRequests = (data?.requests ?? []).filter((r) => !isTransporter || r.transporterId === userId);
+  const waiting = isSourcer ? visibleRequests.filter((r) => data!.offeredToMe.includes(r.id)) : [];
+  const rest = isTransporter ? visibleRequests : visibleRequests.filter((r) => !data!.offeredToMe.includes(r.id));
+  const activeCount = visibleRequests.filter((r) => !["SETTLED", "CLOSED", "CANCELLED", "REJECTED", "EXPIRED", "REFUNDED"].includes(r.status)).length;
+  const completedCount = visibleRequests.filter((r) => ["SETTLED", "CLOSED"].includes(r.status)).length;
   const row = (r: (typeof rest)[number]) => (
     <li key={r.id}><Link to={`/${routeBase(role)}/sourcing/${r.id}`} className="block"><Card className="flex items-center justify-between gap-3 hover:bg-canvas">
-      <div className="min-w-0"><p className="truncate text-[13.5px] font-medium">{r.productType} · {r.quantity}{r.unit ? ` ${r.unit}` : ""}</p><p className="text-[12.5px] text-body">{r.marketName ?? "Any market"} · budget {money(major(r.budgetMinor), r.currency)}{isSourcer ? ` · for ${r.clientName}` : ""}</p></div>
+      <div className="min-w-0"><p className="truncate text-[13.5px] font-medium">{r.productType} · {r.quantity}{r.unit ? ` ${r.unit}` : ""}</p><p className="text-[12.5px] text-body">{isTransporter ? `${r.marketName ?? "Market"} · ${r.quotedDeliveryFeeMinor > 0 ? `delivery fee ${money(major(r.quotedDeliveryFeeMinor), r.currency)}` : "delivery coordinated by the Sourcer"}` : `${r.marketName ?? "Any market"} · budget ceiling ${money(major(r.budgetMinor), r.currency)}${isSourcer ? ` · for ${r.clientName}` : ""}`}</p></div>
       <StatusBadge tone={toneFor(r.status)}>{SOURCING_LABEL[r.status]}</StatusBadge>
     </Card></Link></li>
   );
   return (
     <div className="space-y-5">
-      <ScreenHeader eyebrow="SOURCING WORKSPACE" title={isSourcer ? "Sourcing requests" : "Sourcing"} description={isSourcer ? "Review matched requests, respond with clear quotes and record each purchase milestone." : "Ask a trusted Sourcer to find goods in a market. Your budget is held while you wait, and you approve the final price before funds move to escrow."}>
-        {!isSourcer && (waiting.length > 0 || rest.length > 0) && <Link to={`/${routeBase(role)}/sourcing/new`} className="inline-flex min-h-11 items-center rounded-control bg-primary px-4 text-[13px] font-semibold text-primary-foreground transition-colors hover:bg-primary-hover">Request a Sourcer</Link>}
+      <ScreenHeader eyebrow={isTransporter ? "TRANSPORTER WORKSPACE" : "SOURCING WORKSPACE"} title={isTransporter ? "Sourcing deliveries" : isSourcer ? "Sourcing requests" : "Sourcing"} description={isTransporter ? "View funded delivery assignments selected for you and track the provider-held delivery fee." : isSourcer ? "Review matched requests, respond with clear quotes and record each purchase milestone." : "Ask a trusted Sourcer to find goods in a market. Your budget is a ceiling; funds are collected through EscrowPay only after you approve a quote."}>
+        {!isSourcer && !isTransporter && (waiting.length > 0 || rest.length > 0) && <Link to={`/${routeBase(role)}/sourcing/new`} className="inline-flex min-h-11 items-center rounded-control bg-primary px-4 text-[13px] font-semibold text-primary-foreground transition-colors hover:bg-primary-hover">Request a Sourcer</Link>}
       </ScreenHeader>
       <section aria-label="Sourcing overview" className="grid grid-cols-3 gap-2 sm:gap-3">
-        <Card className="h-full min-w-0 p-3 sm:p-[18px]"><p className="text-[9px] font-semibold uppercase leading-tight tracking-wide text-body sm:text-[10.5px]">{isSourcer ? "Offered to you" : "Awaiting a Sourcer"}</p><p className="mt-1.5 text-[23px] font-semibold tracking-tight text-ink tabular-nums sm:mt-2 sm:text-[26px]">{waiting.length}</p><p className="mt-1 hidden text-[12px] text-body sm:block">Requests needing a response</p></Card>
+        <Card className="h-full min-w-0 p-3 sm:p-[18px]"><p className="text-[9px] font-semibold uppercase leading-tight tracking-wide text-body sm:text-[10.5px]">{isTransporter ? "Assigned to you" : isSourcer ? "Offered to you" : "Awaiting a Sourcer"}</p><p className="mt-1.5 text-[23px] font-semibold tracking-tight text-ink tabular-nums sm:mt-2 sm:text-[26px]">{waiting.length}</p><p className="mt-1 hidden text-[12px] text-body sm:block">{isTransporter ? "Funded delivery assignments" : "Requests needing a response"}</p></Card>
         <Card className="h-full min-w-0 p-3 sm:p-[18px]"><p className="text-[9px] font-semibold uppercase leading-tight tracking-wide text-body sm:text-[10.5px]">In progress</p><p className="mt-1.5 text-[23px] font-semibold tracking-tight text-ink tabular-nums sm:mt-2 sm:text-[26px]">{activeCount}</p><p className="mt-1 hidden text-[12px] text-body sm:block">Open sourcing work</p></Card>
         <Card className="h-full min-w-0 p-3 sm:p-[18px]"><p className="text-[9px] font-semibold uppercase leading-tight tracking-wide text-body sm:text-[10.5px]">Completed</p><p className="mt-1.5 text-[23px] font-semibold tracking-tight text-ink tabular-nums sm:mt-2 sm:text-[26px]">{completedCount}</p><p className="mt-1 hidden text-[12px] text-body sm:block">Closed sourcing requests</p></Card>
       </section>
       {waiting.length > 0 && <section aria-label="Waiting for your reply" className="space-y-2"><h2>Waiting for your reply</h2><ul className="space-y-2">{waiting.map(row)}</ul></section>}
       {rest.length === 0 && waiting.length === 0
-        ? <EmptyState icon={ShoppingBasket} title={isSourcer ? "No requests yet" : "No sourcing requests yet"} description={isSourcer ? "Requests matched to you appear here and in your inbox." : "Ask a Sourcer to find and buy something in a market for you."} actionLabel={isSourcer ? undefined : "Request a Sourcer"} onAction={isSourcer ? undefined : () => navigate(`/${routeBase(role)}/sourcing/new`)} />
+        ? <EmptyState icon={isTransporter ? Truck : ShoppingBasket} title={isTransporter ? "No sourcing deliveries yet" : isSourcer ? "No requests yet" : "No sourcing requests yet"} description={isTransporter ? "When a client or Sourcer selects you for delivery and all required payee funding is confirmed, the assignment appears here." : isSourcer ? "Requests matched to you appear here and in your inbox." : "Ask a Sourcer to find and buy something in a market for you."} actionLabel={isSourcer || isTransporter ? undefined : "Request a Sourcer"} onAction={isSourcer || isTransporter ? undefined : () => navigate(`/${routeBase(role)}/sourcing/new`)} />
         : rest.length > 0 && <section aria-label="Requests" className="space-y-2">{waiting.length > 0 && <h2>All requests</h2>}<ul className="space-y-2">{rest.map(row)}</ul></section>}
     </div>
   );
@@ -78,7 +80,7 @@ export function NewSourcingPage() {
   const { role } = useRole();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const schemasQ = useQuery({ queryKey: ["category-schemas"], queryFn: () => sourcerRepository.listCategorySchemas() });
+  const schemasQ = useQuery({ queryKey: ["category-schemas"], queryFn: () => sourcerRepository.listCategorySchemas(), enabled: role !== "agent" });
   const schemas = schemasQ.data ?? DEFAULT_CATEGORY_SCHEMAS;
   const [params] = useSearchParams();   // a broadcast request a Sourcer took arrives here pre-filled (?category=&product=&qty=&budget=&sourcer=)
   const remember = params.toString() === "";   // a link that pre-fills the form wins over an old draft
@@ -95,18 +97,15 @@ export function NewSourcingPage() {
   const [bargaining, setBargaining] = useDraftState<"sourcer" | "client" | "both">("sourcing.bargaining", "sourcer", remember);
   const [instructions, setInstructions] = useDraftState("sourcing.instructions", "", remember);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const wallet = useQuery({ queryKey: ["wallet", CCY], queryFn: () => walletRepository.get(CCY) });
   const schema = getCategorySchema(category || "general", schemas);
   const fields = visibleFields(schema, attrs);
   const budgetMinor = Math.round(Number(budget) * 100);
-  const available = wallet.data?.balances.availableMinor ?? 0;
   const schemasReady = !schemasQ.isLoading && !schemasQ.isError && Boolean(schemasQ.data?.length);
-  const short = budgetMinor > 0 && available < budgetMinor;
 
   const key = useIdempotencyKey();
   const create = useMutation({
     mutationFn: () => sourcingRepository.create({ category: schema.id, productType, quantity, unit: unit || undefined, attributes: attrs, marketId: marketId || null, location: place?.latitude != null && place.longitude != null ? { text: place.label, lat: place.latitude, lng: place.longitude } : null, currency: CCY, maxBudget: Number(budget), requiredBy: requiredBy || null, bargainingMode: bargaining, instructions, preferredSourcerId: params.get("sourcer") || undefined }, key.current()),
-    onSuccess: (r) => { if (!role) return; key.renew(); clearDraft(); qc.invalidateQueries({ queryKey: ["sourcing"] }); qc.invalidateQueries({ queryKey: ["wallet"] }); pushToast("success", r.sourcersMatched ? "Request sent to a Sourcer. Your budget is held until you approve a quote." : "Request created."); navigate(`/${routeBase(role)}/sourcing/${r.requestId}`); },
+    onSuccess: (r) => { if (!role) return; key.renew(); clearDraft(); qc.invalidateQueries({ queryKey: ["sourcing"] }); pushToast("success", r.sourcersMatched ? "Request sent to a Sourcer. No funds are taken until you approve a quote and complete EscrowPay checkout." : "Request created. No funds have been taken."); navigate(`/${routeBase(role)}/sourcing/${r.requestId}`); },
     onError: (e: Error) => pushToast("error", e.message),
   });
   const submit = () => {
@@ -161,7 +160,7 @@ export function NewSourcingPage() {
         {!schemasQ.isLoading && !schemasQ.isError && !schemasQ.data?.length && <ErrorState message="No active category definitions are available yet. Please try again later." onRetry={() => void schemasQ.refetch()} />}
         <div className="grid gap-3 border-t border-border pt-3 sm:grid-cols-2">
           <div><label htmlFor="budget" className="mb-1 block text-[13px] font-medium">Most you'll spend ({CCY})</label><input id="budget" type="number" min={0} className={inputCls} value={budget} onChange={(e) => setBudget(e.target.value)} />{err("budget")}
-            {wallet.isLoading ? <p role="status" className="mt-0.5 text-[12px] text-body">Checking available funds…</p> : wallet.isError ? <p role="alert" className="mt-0.5 text-[12px] text-danger">Your available balance could not be checked. Retry before submitting.</p> : <p className="mt-0.5 text-[12px] text-body">Available TES balance: <b>{money(major(available), CCY)}</b>. This amount is held while you wait and released if nothing is bought.</p>}</div>
+            <p className="mt-0.5 text-[12px] text-body">This is a budget ceiling, not a charge. After you approve a quote, EscrowPay collects separate payee transactions. Procurement begins only after all required payments are confirmed.</p></div>
           <div><label htmlFor="by" className="mb-1 block text-[13px] font-medium">Needed by (optional)</label><input id="by" type="date" className={inputCls} value={requiredBy} onChange={(e) => setRequiredBy(e.target.value)} /></div>
           <div className="sm:col-span-2" role="radiogroup" aria-label="Who negotiates the price">
             <p className="mb-1 text-[13px] font-medium">Who negotiates the price?</p>
@@ -170,10 +169,7 @@ export function NewSourcingPage() {
           <div className="sm:col-span-2"><label htmlFor="ins" className="mb-1 block text-[13px] font-medium">Instructions (optional)</label><textarea id="ins" rows={2} className="w-full rounded-control border border-border px-3 py-2 text-[13.5px]" value={instructions} onChange={(e) => setInstructions(e.target.value)} /></div>
         </div>
 
-        {short && (
-          <p role="alert" className="rounded-control bg-warning-subtle px-3 py-2 text-[13px]">Your available funds don't cover this budget. {"Add money"} on your <Link to={`/${routeBase(role)}/wallet`} className="font-medium text-primary hover:underline">Wallet</Link> first.</p>
-        )}
-        <Button loading={create.isPending} disabled={short || wallet.isLoading || wallet.isError || !schemasReady} onClick={submit}>Send request</Button>
+        <Button loading={create.isPending} disabled={!schemasReady} onClick={submit}>Send request</Button>
       </Card>
     </div>
   );
@@ -220,7 +216,7 @@ function PurchaseForm({ requestId, quotedMinor, currency }: { requestId: string;
   const amountValid = f.amount !== "" && Number.isFinite(amountMinor) && amountMinor >= 0;
   const done = () => { qc.invalidateQueries({ queryKey: ["sourcing"] }); };
   const save = useMutation({ mutationFn: () => sourcingRepository.progress(requestId, "record_purchase", { sellerName: f.seller, amountMinor, paymentMethod: f.method, receiptNumber: f.receipt, notes: f.notes, evidence: ev, sellerPhone: f.phone, sellerLocation: f.location }), onSuccess: () => { done(); qc.invalidateQueries({ queryKey: ["external-sellers"] }); pushToast("success", "Purchase recorded."); }, onError: (e: Error) => pushToast("error", e.message) });
-  const fail = useMutation({ mutationFn: () => sourcingRepository.progress(requestId, "procurement_failed", { reason }), onSuccess: () => { done(); pushToast("success", "The client was refunded in full."); }, onError: (e: Error) => pushToast("error", e.message) });
+  const fail = useMutation({ mutationFn: () => sourcingRepository.progress(requestId, "procurement_failed", { reason }), onSuccess: (r) => { done(); pushToast("success", r.blocked ? "The refund instructions are saved, but EscrowPay refund execution is waiting for sandbox verification." : r.pending ? "EscrowPay refund processing has started. The client is credited after provider confirmation." : "EscrowPay confirmed the full refund to the client."); }, onError: (e: Error) => pushToast("error", e.message) });
   return (
     <Card className="space-y-3">
       <h2>Record your purchase</h2>
@@ -234,7 +230,7 @@ function PurchaseForm({ requestId, quotedMinor, currency }: { requestId: string;
       {!known && f.seller.trim() && <div className="grid gap-3 sm:grid-cols-2"><div><label htmlFor="p-loc" className="mb-1 block text-[12.5px] font-medium">Where is the stall? (optional)</label><input id="p-loc" className={inputCls} value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} /></div><div><label htmlFor="p-phone" className="mb-1 block text-[12.5px] font-medium">Their phone (optional)</label><input id="p-phone" inputMode="tel" className={inputCls} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></div></div>}
       <div><p className="mb-1 text-[12.5px] font-medium">Proof of payment {f.method === "bank_transfer" || f.method === "pos" ? "(required)" : "(receipt photo, or a receipt number above)"}</p><EvidencePicker requestId={requestId} items={ev} onChange={setEv} kind={f.method === "bank_transfer" ? "bank_transfer_proof" : f.method === "pos" ? "pos_receipt" : f.method === "cash" ? "cash_receipt" : "receipt"} label="Attach receipt or transfer proof" max={6} /></div>
       <div className="flex flex-wrap gap-2"><Button loading={save.isPending} disabled={!f.seller.trim() || !amountValid || over} onClick={() => save.mutate()}>Save purchase</Button><Button variant="ghost" onClick={() => setFailing((v) => !v)}>I couldn't buy it</Button></div>
-      {failing && <div className="space-y-2 rounded-control bg-warning-subtle p-3"><label htmlFor="p-why" className="block text-[13px] font-medium">Why couldn't you buy it? (the client is refunded in full)</label><input id="p-why" className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} /><Button variant="destructive" disabled={!reason.trim()} loading={fail.isPending} onClick={() => fail.mutate()}>Refund the client</Button></div>}
+      {failing && <div className="space-y-2 rounded-control bg-warning-subtle p-3"><label htmlFor="p-why" className="block text-[13px] font-medium">Why couldn't you buy it? (a full refund is requested)</label><input id="p-why" className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} /><Button variant="destructive" disabled={!reason.trim()} loading={fail.isPending} onClick={() => fail.mutate()}>Request a full refund</Button></div>}
     </Card>
   );
 }
@@ -260,13 +256,13 @@ function ReceiptPanel({ requestId, savingMinor, currency }: { requestId: string;
   const qc = useQueryClient();
   const [reporting, setReporting] = useState(false);
   const [reason, setReason] = useState("");
-  const confirm = useMutation({ mutationFn: () => sourcingRepository.confirmReceipt(requestId), onSuccess: (r) => { qc.invalidateQueries({ queryKey: ["sourcing"] }); qc.invalidateQueries({ queryKey: ["wallet"] }); pushToast("success", r.savingMinor > 0 ? `Receipt confirmed. ${money(major(r.savingMinor), currency)} came back to your wallet.` : "Receipt confirmed. Your Sourcer has been paid."); }, onError: (e: Error) => pushToast("error", e.message) });
+  const confirm = useMutation({ mutationFn: () => sourcingRepository.confirmReceipt(requestId), onSuccess: (r) => { qc.invalidateQueries({ queryKey: ["sourcing"] }); qc.invalidateQueries({ queryKey: ["wallet"] }); pushToast("success", r.blocked ? "Receipt confirmed. Provider release/refund execution is waiting for sandbox verification; balances update after EscrowPay confirms the payees." : r.pending ? "Receipt confirmed. EscrowPay is processing the payee releases and any unused-budget refund." : r.savingMinor > 0 ? `Receipt confirmed. ${money(major(r.savingMinor), currency)} was returned to your TES balance.` : "Receipt confirmed. Your Sourcer has been paid."); }, onError: (e: Error) => pushToast("error", e.message) });
   const dispute = useMutation({ mutationFn: () => sourcingRepository.confirmReceipt(requestId, { dispute: true, reason }), onSuccess: () => { qc.invalidateQueries({ queryKey: ["sourcing"] }); pushToast("success", "Dispute opened. The funds are held."); }, onError: (e: Error) => pushToast("error", e.message) });
   return (
     <Card className="space-y-3">
       <h2>Confirm you received your goods</h2>
-      <p className="text-[13px] text-body">Check the goods first. Confirming pays your Sourcer{savingMinor ? ` and returns ${money(major(savingMinor), currency)} that wasn't spent to your wallet` : ""}.</p>
-      {!reporting ? <div className="flex flex-wrap gap-2"><Button loading={confirm.isPending} onClick={() => confirm.mutate()}>I received it — release payment</Button><Button variant="destructive" onClick={() => setReporting(true)}>Report a problem</Button></div>
+      <p className="text-[13px] text-body">Check the goods first. Confirming records receipt and starts provider settlement for your Sourcer{savingMinor ? `; ${money(major(savingMinor), currency)} of the goods budget is due back to your TES balance after EscrowPay confirms the refund` : ""}.</p>
+      {!reporting ? <div className="flex flex-wrap gap-2"><Button loading={confirm.isPending} onClick={() => confirm.mutate()}>Confirm receipt</Button><Button variant="destructive" onClick={() => setReporting(true)}>Report a problem</Button></div>
         : <div className="space-y-2"><label htmlFor="r-why" className="block text-[13px] font-medium">What went wrong?</label><input id="r-why" className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} /><div className="flex gap-2"><Button variant="destructive" disabled={!reason.trim()} loading={dispute.isPending} onClick={() => dispute.mutate()}>Open dispute</Button><Button variant="ghost" onClick={() => setReporting(false)}>Back</Button></div></div>}
     </Card>
   );
@@ -293,18 +289,42 @@ export function SourcingDetailPage() {
   const qc = useQueryClient();
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
-  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["sourcing", requestId], queryFn: () => sourcingRepository.get(requestId!), enabled: Boolean(requestId) });
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["sourcing", requestId], queryFn: () => sourcingRepository.get(requestId!, role ?? undefined), enabled: Boolean(requestId && role) });
   const refresh = () => { qc.invalidateQueries({ queryKey: ["sourcing"] }); qc.invalidateQueries({ queryKey: ["wallet"] }); };
   const respond = useMutation({ mutationFn: (d: "accept" | "reject") => sourcingRepository.respond(requestId!, d, reason), onSuccess: (_r, d) => { refresh(); setRejecting(false); pushToast("success", d === "accept" ? "You accepted this request." : "Request passed on."); }, onError: (e: Error) => pushToast("error", e.message) });
-  const schemasQ = useQuery({ queryKey: ["category-schemas"], queryFn: () => sourcerRepository.listCategorySchemas() });
-  const approve = useMutation({ mutationFn: (quoteId: string) => sourcingRepository.approveQuote(requestId!, quoteId), onSuccess: () => { refresh(); pushToast("success", "Quote approved. Your payment is now held in escrow."); }, onError: (e: Error) => pushToast("error", e.message) });
+  const schemasQ = useQuery({ queryKey: ["category-schemas"], queryFn: () => sourcerRepository.listCategorySchemas(), enabled: role !== "agent" });
+  const approve = useMutation({
+    mutationFn: (quoteId: string) => sourcingRepository.approveQuote(requestId!, quoteId),
+    onSuccess: (result) => {
+      refresh();
+      if (result.needsReview) pushToast("error", "EscrowPay held less than the approved payee amount. Procurement is blocked pending reconciliation.");
+      else pushToast("success", result.allFunded
+        ? "EscrowPay confirmed every payee transaction. Your Sourcer can begin."
+        : "Quote approved. Complete each EscrowPay checkout below to fund the request.");
+    },
+    onError: (e: Error) => { refresh(); pushToast("error", e.message); },
+  });
+  const reconcilePayments = useMutation({
+    mutationFn: () => sourcingRepository.reconcilePayments(requestId!),
+    onSuccess: (result) => {
+      refresh();
+      if (result.settlement?.settled) pushToast("success", "EscrowPay provider settlement is complete.");
+      else if (result.blocked) pushToast("success", "Provider instructions are saved. Settlement execution is waiting for sandbox verification.");
+      else if (result.settlement?.pending) pushToast("success", "Provider status refreshed. Settlement is still processing.");
+      else if (result.needsReview) pushToast("error", "The provider-held amount needs manual reconciliation before procurement can continue.");
+      else pushToast("success", result.allFunded
+        ? "Every sourcing payee transaction is funded."
+        : "Payment status refreshed. Some payee transactions are still outstanding.");
+    },
+    onError: (e: Error) => pushToast("error", e.message),
+  });
 
   if (isLoading) return <Skeleton className="h-48" />;
   if (isError) return <ErrorState message="This request couldn't load." onRetry={() => refetch()} />;
   if (!data) return <EmptyState icon={ShoppingBasket} title="Request not found" description="It may not be available to you." />;
   if (!role) return null;
-  const { request: r, quotes, events, myOffer, verifications } = data;
-  const isClient = r.clientId === userId; const isMySourcing = r.sourcerId === userId;
+  const { request: r, quotes, events, myOffer, verifications, payments } = data;
+  const isClient = r.clientId === userId; const isMySourcing = r.sourcerId === userId; const isAssignedTransporter = role === "agent" && r.transporterId === userId;
   const latest = quotes[quotes.length - 1];
   const canQuote = ["SOURCER_ACCEPTED", "VERIFYING", "NEGOTIATING", "QUOTE_READY"].includes(r.status);
   const sourcerMayQuote = isMySourcing && canQuote && r.bargainingMode !== "client";
@@ -317,28 +337,76 @@ export function SourcingDetailPage() {
   return (
     <div className="mx-auto w-full max-w-3xl space-y-5">
       <Link to={`/${routeBase(role)}/sourcing`} className="inline-flex min-h-9 items-center rounded-control px-2 text-[13px] font-medium text-primary hover:bg-primary-subtle">← {role === "sourcer" ? "Requests" : "Sourcing"}</Link>
-      <ScreenHeader eyebrow="SOURCING REQUEST" title={r.productType} description={`${r.quantity}${r.unit ? ` ${r.unit}` : ""} · ${r.marketName ?? "Any market"} · Shared quote, purchase and delivery record`}>
+      <ScreenHeader eyebrow="SOURCING REQUEST" title={r.productType} description={isAssignedTransporter ? `${r.quantity}${r.unit ? ` ${r.unit}` : ""} · ${r.marketName ?? "Market"} · Delivery assignment` : `${r.quantity}${r.unit ? ` ${r.unit}` : ""} · ${r.marketName ?? "Any market"} · Shared quote, purchase and delivery record`}>
         <StatusBadge tone={toneFor(r.status)}>{SOURCING_LABEL[r.status]}</StatusBadge>
       </ScreenHeader>
 
-      {schemasQ.isLoading && <p role="status" className="text-[12.5px] text-body">Checking the current category requirements…</p>}
-      {schemasQ.isError && <ErrorState message="Category-specific field labels could not load. The saved request details remain available; quote actions are paused until the schema can be checked." onRetry={() => void schemasQ.refetch()} />}
-      {!schemasQ.isLoading && !schemasQ.isError && !schemasQ.data?.length && <ErrorState message="No active category definitions are available. Quote actions are paused." onRetry={() => void schemasQ.refetch()} />}
-      <Card className="space-y-2 text-[13.5px]">
-        <div className="flex justify-between"><span className="text-body">Quantity</span><span>{r.quantity}{r.unit ? ` ${r.unit}` : ""}</span></div>
-        <div className="flex justify-between"><span className="text-body">Market</span><span>{r.marketName ?? "Any"}{r.marketAutoResolved ? " (nearest to your location)" : ""}</span></div>
-        <div className="flex justify-between"><span className="text-body">{isClient ? "Your budget" : "Client's budget"}</span><span>{money(major(r.budgetMinor), r.currency)}</span></div>
-        <div className="flex justify-between"><span className="text-body">{isClient ? "Sourcer" : "Client"}</span><span>{(isClient ? r.sourcerName : r.clientName) ?? "Being matched"}</span></div>
-        <div className="flex justify-between"><span className="text-body">Price negotiated by</span><span>{r.bargainingMode === "sourcer" ? "The Sourcer" : r.bargainingMode === "client" ? "The client" : "Either"}</span></div>
-        {Object.entries(r.attributes).filter(([, v]) => v !== "" && v !== false).map(([k, v]) => <div key={k} className="flex justify-between"><span className="text-body">{schema.fields.find((f) => f.key === k)?.label ?? k}</span><span>{String(v)}</span></div>)}
-        {r.instructions && <p className="border-t border-border pt-2 text-body">{r.instructions}</p>}
-      </Card>
+      {!isAssignedTransporter && schemasQ.isLoading && <p role="status" className="text-[12.5px] text-body">Checking the current category requirements…</p>}
+      {!isAssignedTransporter && schemasQ.isError && <ErrorState message="Category-specific field labels could not load. The saved request details remain available; quote actions are paused until the schema can be checked." onRetry={() => void schemasQ.refetch()} />}
+      {!isAssignedTransporter && !schemasQ.isLoading && !schemasQ.isError && !schemasQ.data?.length && <ErrorState message="No active category definitions are available. Quote actions are paused." onRetry={() => void schemasQ.refetch()} />}
+      {!isAssignedTransporter && (
+        <Card className="space-y-2 text-[13.5px]">
+          <div className="flex justify-between"><span className="text-body">Quantity</span><span>{r.quantity}{r.unit ? ` ${r.unit}` : ""}</span></div>
+          <div className="flex justify-between"><span className="text-body">Market</span><span>{r.marketName ?? "Any"}{r.marketAutoResolved ? " (nearest to your location)" : ""}</span></div>
+          <div className="flex justify-between"><span className="text-body">{isClient ? "Your budget ceiling" : "Client's budget ceiling"}</span><span>{money(major(r.budgetMinor), r.currency)}</span></div>
+          <div className="flex justify-between"><span className="text-body">{isClient ? "Sourcer" : "Client"}</span><span>{(isClient ? r.sourcerName : r.clientName) ?? "Being matched"}</span></div>
+          <div className="flex justify-between"><span className="text-body">Price negotiated by</span><span>{r.bargainingMode === "sourcer" ? "The Sourcer" : r.bargainingMode === "client" ? "The client" : "Either"}</span></div>
+          {Object.entries(r.attributes).filter(([, v]) => v !== "" && v !== false).map(([k, v]) => <div key={k} className="flex justify-between"><span className="text-body">{schema.fields.find((f) => f.key === k)?.label ?? k}</span><span>{String(v)}</span></div>)}
+          {r.instructions && <p className="border-t border-border pt-2 text-body">{r.instructions}</p>}
+        </Card>
+      )}
+      {isAssignedTransporter && (
+        <Card className="space-y-3">
+          <h2>Delivery assignment</h2>
+          <div className="flex justify-between gap-3 text-[13.5px]"><span className="text-body">Item</span><span className="text-right font-medium">{r.productType}</span></div>
+          <div className="flex justify-between gap-3 text-[13.5px]"><span className="text-body">Quantity</span><span>{r.quantity}{r.unit ? ` ${r.unit}` : ""}</span></div>
+          <div className="flex justify-between gap-3 text-[13.5px]"><span className="text-body">Market</span><span className="text-right">{r.marketName ?? "Market"}</span></div>
+          {r.locationText && <div className="flex justify-between gap-3 text-[13.5px]"><span className="text-body">Delivery area</span><span className="text-right">{r.locationText}</span></div>}
+          {r.deliveryDestination && Object.entries(r.deliveryDestination).filter(([, v]) => typeof v === "string" || typeof v === "number").map(([key, value]) => (
+            <div key={key} className="flex justify-between gap-3 text-[13.5px]"><span className="text-body capitalize">{key.replace(/_/g, " ")}</span><span className="max-w-[65%] text-right">{String(value)}</span></div>
+          ))}
+          <div className="flex justify-between gap-3 border-t border-border pt-2 text-[13.5px]"><span className="text-body">Agreed delivery fee</span><span className="font-semibold">{money(major(r.quotedDeliveryFeeMinor), r.currency)}</span></div>
+          <p className="text-[12px] text-body">Client budget, Sourcer pricing, negotiation notes and procurement records are private to the client and Sourcer.</p>
+        </Card>
+      )}
 
-      {(isClient || isMySourcing) && r.quotedGoodsMinor > 0 && <MoneyBreakdown breakdown={sourcingBreakdown(r)} stage={sourcingStage(r.status)} currency={r.currency} />}
-      {(isClient || isMySourcing) && <SourcingTransporterPanel requestId={r.id} />}
-      {isClient && r.reservedMinor > 0 && <p className="rounded-control bg-canvas px-3 py-2 text-[13px] text-body">{money(major(r.reservedMinor), r.currency)} of your available TES balance is reserved for this request. It isn't spent until you approve a quote, and it's released if nothing is bought.</p>}
 
-      {myOffer?.status === "offered" && r.status === "SOURCER_OFFERED" && (
+      {(isClient || isMySourcing || isAssignedTransporter) && ["SETTLEMENT_READY", "PROCUREMENT_FAILED", "DISPUTED", "RESOLVED"].includes(r.status) && payments.length > 0 && (
+        <Card className="space-y-3">
+          <div className="flex items-center justify-between gap-2"><h2>Provider settlement</h2><StatusBadge tone="warning">Awaiting confirmation</StatusBadge></div>
+          <p className="text-[13px] text-body">{r.status === "DISPUTED" ? "A dispute is open. Provider funds remain held until an admin records a decision; refresh to check the latest provider funding state." : "EscrowPay settlement instructions are recorded. Release and refund execution remains gated on sandbox verification; TES updates the internal ledger only after provider confirmation."}</p>
+          {!isAssignedTransporter && <Button variant="secondary" loading={reconcilePayments.isPending} onClick={() => reconcilePayments.mutate()}>{r.status === "DISPUTED" ? "Refresh provider status" : "Refresh settlement status"}</Button>}
+          {isAssignedTransporter && <p className="text-[12px] text-body">TES will update this status after the provider confirms the settlement.</p>}
+        </Card>
+      )}
+      {isClient && r.status === "PAYMENT_PENDING" && (
+        <Card className="space-y-3">
+          <div className="flex items-center justify-between gap-2"><h2>Complete EscrowPay payments</h2><StatusBadge tone="warning">Payment pending</StatusBadge></div>
+          <p className="text-[13px] text-body">Each payee is funded in a separate EscrowPay transaction. The Sourcer cannot begin procurement until every required transaction is confirmed. Do not make manual transfers.</p>
+          {payments.length === 0 ? <p role="status" className="text-[12.5px] text-body">Preparing the provider checkouts… Refresh in a moment.</p> : (
+            <div className="space-y-2">
+              {payments.map((payment) => {
+                const status = String(payment.providerStatus ?? "").toLowerCase();
+                const funded = status === "funded" && payment.fundedMinor === payment.amountMinor && payment.releasedMinor === 0 && payment.refundedMinor === 0;
+                const failed = ["expired", "cancelled", "failed", "overpaid", "refunded", "partially_released", "released", "partially_refunded", "settled"].includes(status) || payment.status === "failed" || payment.status === "refunded" || payment.status === "funding_review";
+                const label = payment.payeeRole === "delivery_agent" ? "Transporter" : payment.payeeRole === "platform" ? "TES platform" : "Sourcer";
+                return (
+                  <div key={payment.id} className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border p-3">
+                    <div><p className="text-[13px] font-medium">{label}</p><p className="text-[12px] text-body">{money(major(payment.amountMinor), payment.currency)}</p></div>
+                    {funded ? <StatusBadge tone="success">Funded — held</StatusBadge> : failed ? <StatusBadge tone="warning">Needs review</StatusBadge> : payment.checkoutUrl ? <a href={payment.checkoutUrl} target="_blank" rel="noopener noreferrer" className="text-[13px] font-semibold text-primary underline">Pay with EscrowPay</a> : <StatusBadge tone="warning">Preparing checkout</StatusBadge>}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          <Button variant="secondary" loading={reconcilePayments.isPending} disabled={payments.length === 0} onClick={() => reconcilePayments.mutate()}>Refresh payment status</Button>
+        </Card>
+      )}
+      {!isAssignedTransporter && (isClient || isMySourcing) && r.quotedGoodsMinor > 0 && <MoneyBreakdown breakdown={sourcingBreakdown({ ...r, hasDeliveryAgent: Boolean(r.transporterId) })} stage={sourcingStage(r.status)} currency={r.currency} />}
+      {!isAssignedTransporter && (isClient || isMySourcing) && <SourcingTransporterPanel requestId={r.id} status={r.status} />}
+      {!isAssignedTransporter && isClient && r.reservedMinor > 0 && <p className="rounded-control bg-canvas px-3 py-2 text-[13px] text-body">{money(major(r.reservedMinor), r.currency)} is provider-funded and mirrored in the internal sourcing reservation and settlement ledger. It remains held for this request and is not available to spend or withdraw.</p>}
+
+      {!isAssignedTransporter && myOffer?.status === "offered" && r.status === "SOURCER_OFFERED" && (
         <Card className="space-y-3">
           <h2>Will you take this request?</h2>
           {myOffer.expiresAt && <p className="text-[12.5px] text-warning">Reply by {new Date(myOffer.expiresAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} — then it passes to the next Sourcer.</p>}
@@ -349,9 +417,9 @@ export function SourcingDetailPage() {
         </Card>
       )}
 
-      <VerificationSection requestId={r.id} status={r.status} verifications={verifications} isClient={isClient} isSourcer={isMySourcing} />
+      {!isAssignedTransporter && <VerificationSection requestId={r.id} status={r.status} verifications={verifications} isClient={isClient} isSourcer={isMySourcing} />}
 
-      {quotes.length > 0 && (
+      {!isAssignedTransporter && quotes.length > 0 && (
         <section aria-label="Quotes" className="space-y-2"><h2>Quotes</h2>
           {quotes.map((q, i) => (
             <Card key={q.id} className={i === quotes.length - 1 ? "border-primary/40" : "opacity-70"}>
@@ -362,21 +430,20 @@ export function SourcingDetailPage() {
           ))}
           {clientMayApprove && latest && (
             <div className="space-y-1.5">
-              <Button loading={approve.isPending} onClick={() => approve.mutate(latest.id)}>Approve &amp; pay {money(major(latest.totalMinor), r.currency)} into escrow</Button>
-              {latest.totalMinor > r.reservedMinor && <p className="text-[12.5px] text-body">This is more than the {money(major(r.reservedMinor), r.currency)} held — the difference will be taken from your available wallet funds.</p>}
-              <p className="text-[12.5px] text-body">Your Sourcer pays the market seller out of this. Anything unspent stays yours.</p>
+              <Button loading={approve.isPending} onClick={() => approve.mutate(latest.id)}>Approve quote and prepare EscrowPay checkout</Button>
+              <p className="text-[12.5px] text-body">Your Sourcer pays the market seller. Any unspent goods budget is refunded after you confirm receipt. Separate transporter fees are paid only to an assigned, verified TES transporter.</p>
             </div>
           )}
         </section>
       )}
 
-      {sourcerMayQuote && schemaReady && <QuoteForm requestId={r.id} label={latest ? "Send a revised quote" : "Send your quote"} />}
-      {(clientMayCounter || clientMayProposeFirst) && schemaReady && <QuoteForm requestId={r.id} label={quotes.length ? "Counter with your own price" : "Propose a price"} />}
-      {isMySourcing && <SourcerSteps r={r} />}
+      {!isAssignedTransporter && sourcerMayQuote && schemaReady && <QuoteForm requestId={r.id} label={latest ? "Send a revised quote" : "Send your quote"} />}
+      {!isAssignedTransporter && (clientMayCounter || clientMayProposeFirst) && schemaReady && <QuoteForm requestId={r.id} label={quotes.length ? "Counter with your own price" : "Propose a price"} />}
+      {!isAssignedTransporter && isMySourcing && <SourcerSteps r={r} />}
       {isClient && r.status === "DELIVERED_PENDING_RECEIPT" && <ReceiptPanel requestId={r.id} savingMinor={r.savingMinor} currency={r.currency} />}
       {isMySourcing && r.status === "DELIVERED_PENDING_RECEIPT" && <p role="status" className="rounded-control bg-canvas px-3 py-2 text-[13px] text-body">Delivered — waiting for the client to confirm they received it. You're paid when they do.</p>}
       {isClient && r.status === "FUNDED" && <p role="status" className="rounded-control bg-success-subtle px-3 py-2 text-[13px] text-body">Funded — your payment is in escrow and your Sourcer can start buying.</p>}
-      {r.actualGoodsMinor != null && (
+      {!isAssignedTransporter && r.actualGoodsMinor != null && (
         <Card className="space-y-1 text-[13.5px]"><h2>Purchase</h2>
           {r.purchase && <p><span className="text-body">Bought from </span>{r.purchase.sellerName} <span className="text-body">· paid by {r.purchase.paymentMethod.replace("_", " ")}{r.purchase.receiptNumber ? ` · receipt ${r.purchase.receiptNumber}` : ""}</span></p>}
           <p><span className="text-body">Cost of the goods </span>{money(major(r.actualGoodsMinor), r.currency)} <span className="text-body">(approved up to {money(major(r.quotedGoodsMinor), r.currency)})</span></p>
@@ -388,11 +455,11 @@ export function SourcingDetailPage() {
       {(r.status === "DISPUTED" || r.status === "RESOLVED" || r.status === "REFUNDED") && (role === "buyer" || role === "seller" || role === "agent" || role === "sourcer") && (userId === r.clientId || userId === r.sourcerId) && <DisputeThread subject={{ id: r.id, kind: "sourcing", status: r.status }} viewer={userId === r.sourcerId ? "sourcer" : "client"} />}
       {r.status === "REFUNDED" && <p role="status" className="rounded-control bg-canvas px-3 py-2 text-[13px] text-body">Refunded — the goods couldn't be bought, so the client's payment was returned in full.</p>}
       {r.status === "CLOSED" && <p role="status" className="rounded-control bg-success-subtle px-3 py-2 text-[13px] text-body">Completed and settled.</p>}
-      {r.status === "REJECTED" && <p role="status" className="rounded-control bg-warning-subtle px-3 py-2 text-[13px]">No Sourcer took this request{isClient ? " — your held funds were released." : "."}</p>}
+      {r.status === "REJECTED" && <p role="status" className="rounded-control bg-warning-subtle px-3 py-2 text-[13px]">No Sourcer took this request{isClient ? " — no funds were taken." : "."}</p>}
 
       {(isClient || isMySourcing) && <MessagesPanel requestId={r.id} status={r.status} userId={userId} />}
 
-      <RequestTimeline requestId={r.id} events={events} verifications={verifications} canSeeMessages={isClient || isMySourcing} />
+      {!isAssignedTransporter && <RequestTimeline requestId={r.id} events={events} verifications={verifications} canSeeMessages={isClient || isMySourcing} />}
     </div>
   );
 }

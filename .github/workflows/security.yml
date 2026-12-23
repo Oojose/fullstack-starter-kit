@@ -22,6 +22,22 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bun audit --audit-level=high
+  database-migrations:
+    name: Apply every migration to an empty local database (no seed data)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.8.0
+      - name: Start isolated Supabase services
+        run: supabase start --exclude studio,mailpit,edge-runtime,logflare,vector,analytics
+      - name: Apply all migrations without seed data
+        run: supabase db reset --local --no-seed
+      - name: Stop isolated Supabase services
+        if: always()
+        run: supabase stop --no-backup
   quality:
     name: Types, lint, tests
     runs-on: ubuntu-latest
@@ -40,6 +56,7 @@ jobs:
         run: |
           deno check --config supabase/functions/deno.json --no-lock \
             supabase/functions/escrowpay-marketplace/index.ts \
+            supabase/functions/escrowpay-sourcing/index.ts \
             supabase/functions/escrowpay-webhook/index.ts \
             supabase/functions/release-expired-inspections/index.ts \
             supabase/functions/confirm-delivery/index.ts \

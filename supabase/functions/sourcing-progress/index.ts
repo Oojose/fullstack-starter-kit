@@ -1,15 +1,13 @@
 import { serviceClient, getCallerId, jsonResponse, errorResponse, HttpError } from "../_shared/client.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
 import { transitionSourcing } from "../_shared/sourcingEngine.ts";
-import { allocateSourcingRefund } from "../_shared/sourcingSettlement.ts";
 import { purchaseEvidenceProblem, evidenceFileProblem, type EvidenceItem } from "../_shared/collaboration.ts";
-import { issueSourcingRefundReceipts } from "../_shared/receipts.ts";
 
 /**
  * The SOURCER moves a funded request along: start buying -> record what they actually paid -> arrange delivery -> in transit ->
  * delivered. Every step is validated by the pure state machine and logged. The Sourcer can NEVER confirm receipt or settle:
- * only the client's confirmation releases money (confirm-sourcing-receipt). If the goods can't be bought, the whole escrow returns
- * to the client in one atomic ledger call.
+ * only the client's confirmation triggers provider releases. Procurement failure refunds each funded EscrowPay payee transaction,
+ * then mirrors the confirmed provider refund in the internal ledger.
  */
 const ACTIONS = ["start_procurement", "record_purchase", "procurement_failed", "arrange_delivery", "in_transit", "mark_delivered"] as const;
 type Action = (typeof ACTIONS)[number];
@@ -26,7 +24,26 @@ Deno.serve(async (req) => {
     if (!r) throw new HttpError(404, "Request not found.");
     if (r.sourcer_id !== sourcerId) throw new HttpError(403, "Only the Sourcer on this request can update it.");
 
-    if (action === "start_procurement") { await transitionSourcing(db, r, "PROCUREMENT_IN_PROGRESS", sourcerId); }
+    if (action === "start_procurement") {
+      const authorization = req.headers.get("Authorization");
+      const url = Deno.env.get("SUPABASE_URL");
+      const anon = Deno.env.get("SUPABASE_ANON_KEY");
+      if (!authorization || !url || !anon) throw new HttpError(503, "EscrowPay sourcing reconciliation is not configured.");
+      const response = await fetch(url + "/functions/v1/escrowpay-sourcing", {
+        method: "POST",
+        headers: { Authorization: authorization, apikey: anon, "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "reconcile_request", requestId: r.id }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.allFunded !== true || result.needsReview === true) {
+        throw new HttpError(409, "Every approved EscrowPay payee transaction must still be fully funded and free of provider holds before procurement can begin.");
+      }
+      const { data: latestRequest, error: latestRequestError } = await db.from("sourcing_requests").select("*").eq("id", r.id).maybeSingle();
+      if (latestRequestError || !latestRequest || latestRequest.status !== "FUNDED") {
+        throw new HttpError(409, "The sourcing request is not in the funded state. Refresh before starting procurement.");
+      }
+      await transitionSourcing(db, latestRequest, "PROCUREMENT_IN_PROGRESS", sourcerId);
+    }
     else if (action === "record_purchase") {
       const amountMinor = Math.round(Number(b.amountMinor));
       if (!Number.isSafeInteger(amountMinor) || amountMinor < 0) throw new HttpError(400, "Enter what you actually paid.");
@@ -52,16 +69,18 @@ Deno.serve(async (req) => {
     }
     else if (action === "procurement_failed") {
       if (!b.reason?.trim()) throw new HttpError(400, "Tell the client why the goods couldn't be bought.");
-      await transitionSourcing(db, r, "PROCUREMENT_FAILED", sourcerId, b.reason);
-      const lines = allocateSourcingRefund(Number(r.escrow_minor ?? 0));
-      if (lines.length) {
-        const { error } = await db.rpc("ledger_post_batch", { p_transfers: lines.map((l) => ({ from: `escrow:${r.id}`, to: `user_available:${r.client_id}`, amount: l.amountMinor, currency: r.currency, type: l.entryType, key: `sourcing-refund:${r.id}`, sourcing: r.id })) });
-        if (error) throw new HttpError(409, "The refund could not be posted; nothing was changed. Try again.");
-      }
-      await transitionSourcing(db, r, "REFUNDED", null, "Procurement failed — full refund.");
-      await issueSourcingRefundReceipts(db, r, Number(r.escrow_minor ?? 0), 0, Number(r.escrow_minor ?? 0));
-      await db.from("notifications").insert({ user_id: r.client_id, event_type: "order_status_change", title: "Your sourcing request was refunded", body: `${r.product_type}: the goods couldn't be bought, so your full payment is back in your wallet. Reason: ${b.reason}` });
-      return jsonResponse({ ok: true, status: "REFUNDED" });
+      if (r.status !== "PROCUREMENT_FAILED") await transitionSourcing(db, r, "PROCUREMENT_FAILED", sourcerId, b.reason);
+      const authorization = req.headers.get("Authorization");
+      const url = Deno.env.get("SUPABASE_URL");
+      const anon = Deno.env.get("SUPABASE_ANON_KEY");
+      if (!authorization || !url || !anon) throw new HttpError(503, "EscrowPay sourcing refunds are not configured.");
+      const response = await fetch(url + "/functions/v1/escrowpay-sourcing", {
+        method: "POST",
+        headers: { Authorization: authorization, apikey: anon, "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "refund_all", requestId: r.id }),
+      });
+      const result = await response.json().catch(() => ({}));
+      return new Response(JSON.stringify(result), { status: response.status, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
     }
     else if (action === "arrange_delivery") { await transitionSourcing(db, r, "DELIVERY_PENDING", sourcerId); }
     else if (action === "in_transit") { await transitionSourcing(db, r, "IN_TRANSIT", sourcerId); }

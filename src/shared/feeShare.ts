@@ -1,10 +1,9 @@
 /**
  * Delivery-fee share rules — pure, integer minor units.
  *
- * settlement.ts assumes escrow = dealValue + buyerShareOfFee. The deposit only covers dealValue, so when
- * the buyer owes a share of the delivery fee (buyer_pays / split) it must be paid IN before the goods
- * leave the seller. `pay-delivery-fee-share` records that payment; shipping and settlement both check it.
- * The seller's share needs no payment step — it is withheld from the seller's payout at settlement.
+ * Every non-zero buyer or seller share is funded through a separate EscrowPay delivery transaction
+ * before shipment. Split fees create one transaction per payer; the transporter is the beneficiary.
+ * Platform-absorbed delivery is fail-closed until a platform-funded transaction is configured.
  */
 export type FeePayer = "seller_pays" | "buyer_pays" | "split" | "platform_absorbs";
 
@@ -17,17 +16,18 @@ export function feeShares(feeMinor: number, payer: FeePayer): { buyerMinor: numb
 
 export type FeeShareStatus = "not_required" | "unpaid" | "paid";
 export function feeShareStatus(opts: { feeMinor: number; payer: FeePayer; paidAt: string | null }): { dueMinor: number; status: FeeShareStatus } {
-  const { buyerMinor } = feeShares(opts.feeMinor, opts.payer);
-  if (buyerMinor === 0) return { dueMinor: 0, status: "not_required" };
-  return { dueMinor: buyerMinor, status: opts.paidAt ? "paid" : "unpaid" };
+  const shares = feeShares(opts.feeMinor, opts.payer);
+  const dueMinor = shares.buyerMinor + shares.sellerMinor + shares.platformMinor;
+  if (dueMinor === 0) return { dueMinor: 0, status: "not_required" };
+  return { dueMinor, status: opts.paidAt ? "paid" : "unpaid" };
 }
 
-/** Throws a user-safe message when the buyer's share is still outstanding. */
+/** Throws a user-safe message until every required delivery-fee share is provider-funded. */
 export function assertFeeShareSettled(opts: { feeMinor: number; payer: FeePayer; paidAt: string | null }, action: "ship" | "settle"): void {
   const s = feeShareStatus(opts);
   if (s.status === "unpaid") {
     throw new Error(action === "ship"
-      ? "The buyer still owes their share of the delivery fee. The goods can ship once it is paid."
-      : "The buyer's share of the delivery fee has not been paid, so this order can't be settled.");
+      ? "The delivery-fee shares are not fully funded. The goods can ship once every required share is confirmed."
+      : "The delivery-fee shares are not fully funded, so this order can't be settled.");
   }
 }

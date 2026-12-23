@@ -58,7 +58,7 @@ export function sourcingStage(status: string): Stage {
   return "awaiting_funding";
 }
 
-export interface SourcingBreakdownInput { quotedGoodsMinor: number; quotedSourcerFeeMinor: number; quotedDeliveryFeeMinor: number; quotedPlatformFeeMinor: number; actualGoodsMinor: number | null }
+export interface SourcingBreakdownInput { quotedGoodsMinor: number; quotedSourcerFeeMinor: number; quotedDeliveryFeeMinor: number; quotedPlatformFeeMinor: number; actualGoodsMinor: number | null; hasDeliveryAgent?: boolean }
 /** What the client approved, and (once the Sourcer has bought) how much of it is refundable because the goods cost less. */
 export function sourcingBreakdown(r: SourcingBreakdownInput): Breakdown | null {
   if (r.quotedGoodsMinor + r.quotedSourcerFeeMinor + r.quotedDeliveryFeeMinor <= 0) return null;
@@ -66,7 +66,7 @@ export function sourcingBreakdown(r: SourcingBreakdownInput): Breakdown | null {
   const lines: BreakdownLine[] = [
     { key: "goods", label: "Goods (paid to the market seller by the Sourcer)", amountMinor: r.actualGoodsMinor ?? r.quotedGoodsMinor, note: r.actualGoodsMinor != null ? "Actual purchase cost" : "Approved ceiling" },
     { key: "sourcer", label: "Sourcer fee", amountMinor: r.quotedSourcerFeeMinor },
-    { key: "delivery", label: "Delivery", amountMinor: r.quotedDeliveryFeeMinor },
+    { key: "delivery", label: r.hasDeliveryAgent ? "Delivery (assigned transporter)" : "Delivery (Sourcer)", amountMinor: r.quotedDeliveryFeeMinor },
     ...(r.quotedPlatformFeeMinor > 0 ? [{ key: "platform", label: "TES fee", amountMinor: r.quotedPlatformFeeMinor }] : []),
   ];
   return { totalMinor: a.clientTotalMinor, lines, refundableMinor: r.actualGoodsMinor != null ? r.quotedGoodsMinor - r.actualGoodsMinor : 0 };

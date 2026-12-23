@@ -17,7 +17,7 @@ export interface AccountRequestRec { id: string; userId: string; userName: strin
 export interface SourcingRequestRec {
   id: string; clientId: string; clientName: string; clientRole: Role; sourcerId: string | null; sourcerName: string | null; status: SourcingStatus;
   category: string; productType: string; quantity: number; unit: string | null; attributes: Record<string, unknown>;
-  marketId: string | null; marketName: string | null; locationText?: string | null; locationLat?: number | null; locationLng?: number | null; marketAutoResolved?: boolean; country: string; currency: string; budgetMinor: number; reservedMinor: number;
+  marketId: string | null; marketName: string | null; transporterId?: string | null; deliveryDestination?: Record<string, unknown> | null; locationText?: string | null; locationLat?: number | null; locationLng?: number | null; marketAutoResolved?: boolean; country: string; currency: string; budgetMinor: number; reservedMinor: number;
   requiredBy: string | null; bargainingMode: "sourcer" | "client" | "both"; instructions: string | null; createdAt: string; updatedAt: string;
   /** Frozen from the approved quote — settlement is computed from THESE, never from anything editable later. */
   quotedGoodsMinor: number; quotedSourcerFeeMinor: number; quotedDeliveryFeeMinor: number; quotedPlatformFeeMinor: number; escrowMinor: number;

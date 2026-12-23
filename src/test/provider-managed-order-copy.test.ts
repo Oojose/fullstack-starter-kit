@@ -26,8 +26,8 @@ describe("provider-managed order settlement copy", () => {
   it("removes legacy wallet and provider implementation wording from customer order instructions", () => {
     expect(contract).not.toContain("TES has retired wallet-based delivery-fee collection");
     expect(contract).not.toContain("old TES virtual account");
-    expect(contract).toContain("Delivery-fee payment is not available for this order yet.");
+    expect(contract).toContain("TES-funded delivery is not enabled. The buyer and seller must agree on who pays this fee before shipping.");
     expect(createOrder).not.toContain("EscrowPay bank-transfer checkout");
-    expect(createOrder).toContain("Any delivery fee is handled separately through the payment option shown in the order.");
+    expect(createOrder).toContain("No transporter payout is included in this checkout.");
   });
 });

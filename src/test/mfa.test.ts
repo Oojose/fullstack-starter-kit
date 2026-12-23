@@ -43,7 +43,10 @@ describe("policy settings", () => {
 describe("wiring", () => {
   const read = (f: string) => readFileSync(`supabase/functions/${f}/index.ts`, "utf8");
   it("admin dispute decisions need the second step", () => {
-    for (const f of ["resolve-sourcing-dispute", "add-dispute-entry"]) expect(read(f)).toContain("requireMfa(");
+    for (const f of ["add-dispute-entry"]) expect(read(f)).toContain("requireMfa(");
+    const sourcingProvider = read("escrowpay-sourcing");
+    expect(sourcingProvider).toContain("requireMfa(req, db, adminId");
+    expect(sourcingProvider).toContain("parseAdminRequirement(Deno.env.get(\"MFA_ADMIN_POLICY\"))");
     const providerDispute = read("resolve-dispute");
     expect(providerDispute).toContain('requireMfa(req, db, adminId, "always")');
     const guard = readFileSync("supabase/functions/_shared/mfaGuard.ts", "utf8");

@@ -114,6 +114,7 @@ export function aggregateProviderOrderState(rows: Array<{
   providerLastStatus?: string | null;
   providerSettlementStatus?: string | null;
   refundStatus?: string | null;
+  providerFeePayer?: string | null;
   amount?: number | null;
   providerFundedAmount?: number | null;
   providerFundingFeeDeductedAmount?: number | null;
@@ -121,17 +122,21 @@ export function aggregateProviderOrderState(rows: Array<{
   providerRefundedAmount?: number | null;
 }>): "pending" | "funded" | "settled" | "refunded" | "mixed_terminal" {
   if (!rows.length) return "pending";
-  const allRefunded = rows.every((row) => row.status !== "funding_review" && (row.status === "refunded" || row.refundStatus === "succeeded"));
+  const feePayerIsVerified = (row: { amount?: number | null; providerFeePayer?: string | null }) =>
+    row.amount == null || row.providerFeePayer === "payer";
+  const allRefunded = rows.every((row) => feePayerIsVerified(row)
+    && row.status !== "funding_review" && (row.status === "refunded" || row.refundStatus === "succeeded"));
   if (allRefunded) return "refunded";
-  const allSettled = rows.every((row) =>
-    row.status !== "funding_review" && row.status !== "refunded" && row.refundStatus !== "succeeded"
+  const allSettled = rows.every((row) => feePayerIsVerified(row)
+    && row.status !== "funding_review" && row.status !== "refunded" && row.refundStatus !== "succeeded"
       && (row.status === "settled" || row.providerSettlementStatus === "settled")
   );
   if (allSettled) return "settled";
   const allFunded = rows.every((row) => {
     const hasBalanceSnapshot = row.amount != null;
     const exactHeldBalance = !hasBalanceSnapshot || (
-      row.providerFundedAmount != null
+      row.providerFeePayer === "payer"
+      && row.providerFundedAmount != null
       && Math.round(Number(row.providerFundedAmount) * 100) + Math.round(Number(row.providerFundingFeeDeductedAmount ?? 0) * 100) === Math.round(Number(row.amount) * 100)
       && Number(row.providerFundingFeeDeductedAmount ?? 0) === 0
       && Number(row.providerReleasedAmount ?? 0) === 0
@@ -160,7 +165,7 @@ export function deliveryFeeSharesFunded(input: {
   sellerId: string;
   payments: Array<{
     payerId: string; amount: number; payeeRole?: string | null; status?: string | null;
-    providerLastStatus?: string | null; providerFundedAmount?: number | null;
+    providerLastStatus?: string | null; providerFeePayer?: string | null; providerFundedAmount?: number | null;
     providerFundingFeeDeductedAmount?: number | null; providerReleasedAmount?: number | null; providerRefundedAmount?: number | null;
   }>;
 }): boolean {
@@ -178,6 +183,7 @@ export function deliveryFeeSharesFunded(input: {
       && payment.payerId === share.payerId
       && Math.round(Number(payment.amount) * 100) === share.amountMinor
       && String(payment.providerLastStatus ?? "").toLowerCase() === "funded"
+      && payment.providerFeePayer === "payer"
       && Math.round(Number(payment.providerFundedAmount ?? 0) * 100) + Math.round(Number(payment.providerFundingFeeDeductedAmount ?? 0) * 100) === Math.round(Number(payment.amount) * 100)
       && Number(payment.providerFundingFeeDeductedAmount ?? 0) === 0
       && Number(payment.providerReleasedAmount ?? 0) === 0

@@ -14,7 +14,7 @@ describe("EscrowPay onboarding and checkout security contract", () => {
   });
 
   it("creates a server-side consent record and provider reference", () => {
-    expect(source).toContain("crypto.randomUUID()");
+    expect(source).toContain("stableUuid(\"consent:\" + userId + \":\" + body.idempotencyKey)");
     expect(source).toContain("marketplace_provider_consent_records");
     expect(source).toContain("consent_reference: consentReference");
     expect(source).not.toContain("consent_reference.trim()");

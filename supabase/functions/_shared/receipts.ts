@@ -73,8 +73,14 @@ export function issueSourcingReceipts(db: Db, r: SourcingRequestRow, a: { actual
 }
 
 /** A sourcing request that ended with money going back to the client: a decision by TES or a jury (some to the Sourcer) or a full refund (`sourcerMinor` 0). */
-export function issueSourcingRefundReceipts(db: Db, r: SourcingRequestRow, escrowMinor: number, sourcerMinor: number, clientMinor: number): Promise<void> {
-  return neverFail("sourcing refund", r.id, () => storeReceipts(db, { sourcingRequestId: r.id }, r.currency, buildSourcingRefundReceipts({ escrowMinor, sourcerMinor, clientMinor, parties: { clientId: r.client_id, sourcerId: r.sourcer_id } })));
+export function issueSourcingRefundReceipts(
+  db: Db, r: SourcingRequestRow, escrowMinor: number, sourcerMinor: number, clientMinor: number,
+  deliveryAgentMinor = 0, deliveryAgentId: string | null = null,
+): Promise<void> {
+  return neverFail("sourcing refund", r.id, () => storeReceipts(db, { sourcingRequestId: r.id }, r.currency, buildSourcingRefundReceipts({
+    escrowMinor, sourcerMinor, clientMinor, deliveryAgentMinor,
+    parties: { clientId: r.client_id, sourcerId: r.sourcer_id, deliveryAgentId },
+  })));
 }
 
 interface ReceiptRow {

@@ -2,7 +2,7 @@
  * Service charge and receipts — pure, integer minor units, no I/O. Used by the web app AND the Edge Functions (keep the two copies identical).
  *
  * THE MODEL (what the Terms say, and what the screens show):
- *   - TES charges ONE service charge: a percentage of the deal value (admin-set, 3.55% today).
+ *   - During the 0% pilot, TES charges no service commission. Any later rate must be published through the authenticated Admin + AAL2 workflow.
  *   - It is taken from the SELLER's payout at the moment funds are released — never from the deposit. A cancelled, refunded or fully-refunded order is never charged.
  *   - A seller's first completed deal carries no service charge. The database decides this when the order is created and records it on the order (`feeWaiver`).
  *   - Buyers pay the deal value plus their share of delivery (if any), and no TES fee.
@@ -12,7 +12,7 @@ import { allocateSettlement, type DisputeResult, type FeePayer } from "./settlem
 import type { ContractAllocation, PayeeRole } from "./allocation.ts";
 
 /** The rate used only if no active rate can be read. The live rate is platform_commission_configs (admin-tunable). */
-export const DEFAULT_SERVICE_CHARGE_PCT = 3.55;
+export const DEFAULT_SERVICE_CHARGE_PCT = 0;
 
 export type FeeWaiver = "first_deal";
 export type ReceiptRole = "buyer" | "seller" | "delivery_agent" | "deal_agent" | "client" | "sourcer";
@@ -139,10 +139,20 @@ export function buildSourcingReceipts(i: { actualGoodsMinor: number; savingMinor
 }
 
 /** Receipts when a sourcing request ends with money returned: a dispute decision (some or none to the Sourcer) or a full refund (sourcerMinor = 0). */
-export function buildSourcingRefundReceipts(i: { escrowMinor: number; sourcerMinor: number; clientMinor: number; parties: { clientId: string; sourcerId?: string | null } }): ReceiptDraft[] {
+export function buildSourcingRefundReceipts(i: {
+  escrowMinor: number; sourcerMinor: number; clientMinor: number; deliveryAgentMinor?: number;
+  parties: { clientId: string; sourcerId?: string | null; deliveryAgentId?: string | null };
+}): ReceiptDraft[] {
+  for (const [name, value] of Object.entries({ escrowMinor: i.escrowMinor, sourcerMinor: i.sourcerMinor, clientMinor: i.clientMinor, deliveryAgentMinor: i.deliveryAgentMinor ?? 0 })) {
+    if (!Number.isSafeInteger(value) || value < 0) throw new Error(name + " must be a non-negative integer in minor units.");
+  }
+  if (i.sourcerMinor + i.clientMinor + (i.deliveryAgentMinor ?? 0) !== i.escrowMinor) {
+    throw new Error("Sourcing refund receipts do not conserve the escrow amount.");
+  }
   const client: ReceiptLine[] = [paidIntoEscrow(i.escrowMinor)];
   if (i.clientMinor > 0) client.push({ key: "refund", label: "Returned to you", amountMinor: i.clientMinor, kind: "credit" });
   const out = [draft("client", i.parties.clientId, client)];
   if (i.sourcerMinor > 0 && i.parties.sourcerId) out.push(draft("sourcer", i.parties.sourcerId, [{ key: "decision_share", label: "Your share of the escrow after the decision", amountMinor: i.sourcerMinor, kind: "credit" }]));
+  if ((i.deliveryAgentMinor ?? 0) > 0 && i.parties.deliveryAgentId) out.push(draft("delivery_agent", i.parties.deliveryAgentId, [{ key: "delivery_fee", label: "Completed delivery fee", amountMinor: i.deliveryAgentMinor!, kind: "credit" }]));
   return out;
 }

@@ -108,6 +108,9 @@ verify_jwt = true
 [functions.escrowpay-marketplace]
 verify_jwt = true
 
+[functions.escrowpay-sourcing]
+verify_jwt = true
+
 [functions.execute-dispute-task]
 verify_jwt = true
 

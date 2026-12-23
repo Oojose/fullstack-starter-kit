@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { supabase } from "@/integrations/supabase/client";
+import type { Role } from "@/types/domain";
 
 type Bank = { bank_code?: string; code?: string; name?: string; bank_name?: string };
-type Props = { role: "buyer" | "seller" };
+type Props = { role: Role };
 
 export function EscrowPaySetupPanel({ role }: Props) {
   const [loading, setLoading] = useState(true);
@@ -29,7 +30,7 @@ export function EscrowPaySetupPanel({ role }: Props) {
     void (async () => {
       const [statusResult, bankResult] = await Promise.all([
         supabase.functions.invoke("escrowpay-marketplace", { body: { action: "get_setup_status" } }),
-        role === "seller" ? supabase.functions.invoke("escrowpay-marketplace", { body: { action: "list_banks" } }) : Promise.resolve({ data: null, error: null }),
+        role !== "buyer" ? supabase.functions.invoke("escrowpay-marketplace", { body: { action: "list_banks" } }) : Promise.resolve({ data: null, error: null }),
       ]);
       if (!active) return;
       if (statusResult.data) {
@@ -39,6 +40,7 @@ export function EscrowPaySetupPanel({ role }: Props) {
       }
       if (bankResult.data && Array.isArray(bankResult.data.banks)) setBanks(bankResult.data.banks as Bank[]);
       if (statusResult.error) setError("EscrowPay setup status could not be loaded. Please try again.");
+      else if (role !== "buyer" && bankResult.error) setError("The sandbox bank list could not be loaded. Refresh the page and try again.");
       setLoading(false);
     })();
     return () => { active = false; };
@@ -91,11 +93,11 @@ export function EscrowPaySetupPanel({ role }: Props) {
     <Card className="space-y-3">
       <div>
         <h3 className="font-semibold">EscrowPay test setup</h3>
-        <p className="mt-1 text-[12.5px] text-body">Test environment only. Identity numbers and full bank account numbers are sent directly to EscrowPay and are not stored in TES.</p>
+        <p className="mt-1 text-[12.5px] text-body">Test environment only. Use EscrowPay sandbox test fixtures; never enter real NIN/BVN or bank details here. Values are sent to EscrowPay and are not stored in TES.</p>
       </div>
       <div className="flex flex-wrap gap-2 text-[12px]">
         <span className={participantVerified ? "rounded-full bg-success-subtle px-2 py-1 text-success" : "rounded-full bg-warning-subtle px-2 py-1"}>Identity: {participantVerified ? "verified" : "required"}</span>
-        {role === "seller" && <span className={payoutVerified ? "rounded-full bg-success-subtle px-2 py-1 text-success" : "rounded-full bg-warning-subtle px-2 py-1"}>Payout account: {payoutVerified ? "verified" : "required"}</span>}
+        {role !== "buyer" && <span className={payoutVerified ? "rounded-full bg-success-subtle px-2 py-1 text-success" : "rounded-full bg-warning-subtle px-2 py-1"}>Payout account: {payoutVerified ? "verified" : "required"}</span>}
       </div>
       {!participantVerified && (
         <div className="space-y-2">
@@ -118,17 +120,21 @@ export function EscrowPaySetupPanel({ role }: Props) {
               </select>
             </label>
           )}
-          <label className="block text-[12.5px]">Email (must match CAC registry email for business verification)
-            <input type="email" value={email} onChange={(e) => { setEmail(e.target.value); setOnboardKey(crypto.randomUUID()); }} autoComplete="email" className="mt-1 min-h-10 w-full rounded-control border border-border px-3 text-[13px]" />
-          </label>
+          {type === "business_registration" ? (
+            <label className="block text-[12.5px]">Email on the CAC record
+              <input type="email" value={email} onChange={(e) => { setEmail(e.target.value); setOnboardKey(crypto.randomUUID()); }} autoComplete="email" className="mt-1 min-h-10 w-full rounded-control border border-border px-3 text-[13px]" />
+            </label>
+          ) : (
+            <p className="text-[12.5px] text-body">EscrowPay will use your verified TES account email for this personal identity check.</p>
+          )}
           <label className="flex items-start gap-2 text-[12px] text-body">
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5" />
             I consent to EscrowPay verifying these details for marketplace transactions.
           </label>
-          <Button disabled={!consent || !identifier.trim() || !email.includes("@") || (type !== "business_registration" && !dob)} loading={busy} onClick={onboard}>Verify with EscrowPay</Button>
+          <Button disabled={!consent || !identifier.trim() || (type === "business_registration" && !email.includes("@")) || (type !== "business_registration" && !dob)} loading={busy} onClick={onboard}>Verify with EscrowPay</Button>
         </div>
       )}
-      {role === "seller" && participantVerified && !payoutVerified && (
+      {role !== "buyer" && participantVerified && !payoutVerified && (
         <div className="space-y-2">
           <label className="block text-[12.5px]">Bank
             <select value={bankCode} onChange={(e) => setBankCode(e.target.value)} className="mt-1 min-h-10 w-full rounded-control border border-border bg-surface px-3 text-[13px]">
@@ -142,7 +148,7 @@ export function EscrowPaySetupPanel({ role }: Props) {
           <Button disabled={!bankCode || !/^\d{10}$/.test(accountNumber)} loading={busy} onClick={registerPayout}>Verify payout account</Button>
         </div>
       )}
-      {role === "seller" && payoutVerified && <p className="text-[13px] text-success">Verified payout destination ending in {accountLast4 ?? "••••"}.</p>}
+      {role !== "buyer" && payoutVerified && <p className="text-[13px] text-success">Verified payout destination ending in {accountLast4 ?? "••••"}.</p>}
       {error && <p role="alert" className="text-[12.5px] text-danger">{error}</p>}
     </Card>
   );

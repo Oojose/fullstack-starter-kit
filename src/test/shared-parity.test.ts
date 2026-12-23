@@ -13,7 +13,7 @@ const SERVER_ONLY_OR_SPLIT = new Set([
   "client.ts", "cors.ts", "deliveryAssignment.ts", "geocoding.ts",
   "paymentProvider.ts", "pricingEngine.ts", "routing.ts", "securityAlerts.ts", "settleOrder.ts",
 ]);
-const files = readdirSync(app).filter((f) => f.endsWith(".ts") && !SERVER_ONLY_OR_SPLIT.has(f));
+const files = readdirSync(app).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && !SERVER_ONLY_OR_SPLIT.has(f));
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

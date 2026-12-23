@@ -66,22 +66,68 @@ export const adminRepository = {
     return base.map((o: Order) => (byId.has(o.id) ? withExtras(o, byId.get(o.id)) : o));
   },
 
-  async resolveDispute(orderId: string, sellerPercent: number, note: string): Promise<void> {
+  async getOrderDisputeDecision(orderId: string): Promise<{ resolutionStatus: string | null; sellerPercent: 0 | 100 | null; note: string | null; decidedAt: string | null }> {
+    const { data, error } = await client().rpc("admin_order_dispute_decision", { p_order_id: orderId });
+    fail(error);
+    const row = data?.[0];
+    const percent = row?.seller_percent === 0 || row?.seller_percent === 100 ? row.seller_percent : null;
+    return { resolutionStatus: row?.resolution_status ?? null, sellerPercent: percent, note: row?.resolution_note ?? null, decidedAt: row?.decided_at ?? null };
+  },
+  async resolveDispute(orderId: string, sellerPercent: 0 | 100, note: string): Promise<{ settled: boolean; pending: boolean; blocked: boolean; auditLogIncomplete: boolean; providerState?: string }> {
     requireNote(note);
-    const { error } = await client().functions.invoke("resolve-dispute", { body: { orderId, sellerPercent, note } });
+    const { data, error } = await client().functions.invoke("resolve-dispute", { body: { orderId, sellerPercent, note } });
     if (error) throw new RepositoryError(error.message, "business");
+    return { settled: Boolean(data?.settled), pending: Boolean(data?.pending), blocked: Boolean(data?.blocked), auditLogIncomplete: Boolean(data?.auditLogIncomplete), providerState: typeof data?.providerState === "string" ? data.providerState : undefined };
   },
 
-  async listSourcingDisputes(): Promise<{ id: string; productType: string; clientName: string; sourcerName: string | null; escrowMinor: number; currency: string }[]> {
-    const { data, error } = await client().from("sourcing_requests").select("id, product_type, currency, escrow_minor, client_id, sourcer_id").eq("status", "DISPUTED").order("updated_at", { ascending: true });
-    fail(error);
+  async listSourcingDisputes(): Promise<{ id: string; productType: string; clientName: string; sourcerName: string | null; escrowMinor: number; currency: string; sourcerAmountMinor: number; deliveryAgentAmountMinor: number; platformAmountMinor: number; deliveryCompleted: boolean; sourcerPercent: number | null; resolutionNote: string | null; sourcerSettlementMinor: number | null; deliverySettlementMinor: number | null; decisionConflict: boolean }[]> {
+    const db = client();
+    const [requests, factsResult] = await Promise.all([
+      db.from("sourcing_requests").select("id, product_type, currency, escrow_minor, client_id, sourcer_id").eq("status", "DISPUTED").order("updated_at", { ascending: true }),
+      db.rpc("admin_sourcing_dispute_facts"),
+    ]);
+    fail(requests.error);
+    fail(factsResult.error);
+    type SourcingDisputeFact = {
+      request_id: string;
+      sourcer_amount_minor: number;
+      delivery_agent_amount_minor: number;
+      platform_amount_minor: number;
+      delivery_completed: boolean;
+      sourcer_percent: number | null;
+      resolution_note: string | null;
+      sourcer_settlement_minor: number | null;
+      delivery_settlement_minor: number | null;
+      decision_conflict: boolean;
+    };
+    const facts = (factsResult.data ?? []) as unknown as SourcingDisputeFact[];
+    const factsById = new Map<string, SourcingDisputeFact>(facts.map((f: SourcingDisputeFact) => [f.request_id, f]));
     // deno-lint-ignore no-explicit-any
-    return (data ?? []).map((r: any) => ({ id: r.id, productType: r.product_type, clientName: "Client", sourcerName: null, escrowMinor: Number(r.escrow_minor ?? 0), currency: r.currency }));
+    return (requests.data ?? []).map((r: any) => {
+      const facts = factsById.get(r.id);
+      return {
+        id: r.id, productType: r.product_type, clientName: "Client", sourcerName: null,
+        escrowMinor: Number(r.escrow_minor ?? 0), currency: r.currency,
+        sourcerAmountMinor: Number(facts?.sourcer_amount_minor ?? 0),
+        deliveryAgentAmountMinor: Number(facts?.delivery_agent_amount_minor ?? 0),
+        platformAmountMinor: Number(facts?.platform_amount_minor ?? 0),
+        deliveryCompleted: Boolean(facts?.delivery_completed),
+        sourcerPercent: facts?.sourcer_percent == null ? null : Number(facts.sourcer_percent),
+        resolutionNote: facts?.resolution_note ?? null,
+        sourcerSettlementMinor: facts?.sourcer_settlement_minor == null ? null : Number(facts.sourcer_settlement_minor),
+        deliverySettlementMinor: facts?.delivery_settlement_minor == null ? null : Number(facts.delivery_settlement_minor),
+        decisionConflict: Boolean(facts?.decision_conflict),
+      };
+    });
   },
-  async resolveSourcingDispute(requestId: string, sourcerPercent: number, note: string): Promise<void> {
+  async resolveSourcingDispute(requestId: string, sourcerPercent: number, note: string): Promise<{ ok: boolean; settled: boolean; pending: boolean; blocked: boolean; settlementType?: string }> {
     requireNote(note);
-    const { error } = await client().functions.invoke("resolve-sourcing-dispute", { body: { requestId, sourcerPercent, note } });
+    const { data, error } = await client().functions.invoke("resolve-sourcing-dispute", { body: { requestId, sourcerPercent, note } });
     if (error) throw new RepositoryError(error.message, "business");
+    return {
+      ok: Boolean(data?.ok), settled: Boolean(data?.settled), pending: Boolean(data?.pending),
+      blocked: Boolean(data?.blocked), settlementType: typeof data?.settlementType === "string" ? data.settlementType : undefined,
+    };
   },
 
   async listFeeRules(): Promise<FeeRuleVersion[]> {

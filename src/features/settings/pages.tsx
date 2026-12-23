@@ -19,6 +19,7 @@ import { NotificationPreferences } from "@/features/agent/NotificationsPage";
 import { openExternal } from "@/lib/safe-url";
 import { CategoryMultiPicker } from "@/components/ui/CategoryPicker";
 import { ClaimAccountCard } from "@/features/transporters/ClaimAccountCard";
+import { EscrowPaySetupPanel } from "@/features/orders/EscrowPaySetupPanel";
 
 const VEHICLE_OPTIONS: { id: VehicleMode; label: string }[] = [
   { id: "bicycle", label: "Bicycle" }, { id: "bike", label: "Motorbike" }, { id: "car", label: "Car" },
@@ -255,9 +256,10 @@ export function SettingsPage({ role }: { role: Role }) {
           <NavLink key={s} to={`/${routeBase(role)}/settings/${s}`} className={clsx("whitespace-nowrap rounded-control px-3 py-2 text-[13.5px] capitalize", s === section ? "bg-primary-subtle text-primary" : "text-body hover:bg-canvas")}>{s}</NavLink>
         ))}
       </nav>
-
+      <div className="min-w-0 space-y-4">
       {section === "payments" && role === "agent" && <ClaimAccountCard />}
       {section === "payments" && (
+        <>
         <Card className="space-y-4">
           <h2>Payments</h2>
           <div className="rounded-control border border-border p-3">
@@ -276,6 +278,8 @@ export function SettingsPage({ role }: { role: Role }) {
             <p className="text-[12.5px] text-body">Crypto payments are not currently supported.</p>
           )}
         </Card>
+        <EscrowPaySetupPanel role={role} />
+        </>
       )}
 
       {section === "capabilities" && <CapabilitiesSection />}
@@ -288,6 +292,7 @@ export function SettingsPage({ role }: { role: Role }) {
       {section === "notifications" && <Card><NotificationPreferences withHeading={false} /></Card>}
       {section === "security" && <SecuritySection />}
       {section === "privacy" && <PrivacySection />}
+      </div>
       </div>
     </div>
   );

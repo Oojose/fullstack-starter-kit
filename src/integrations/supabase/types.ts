@@ -6292,6 +6292,109 @@ export type Database = {
           },
         ]
       }
+      sourcing_provider_payments: {
+        Row: {
+          amount_minor: number
+          created_at: string
+          currency: string
+          id: string
+          payee_id: string | null
+          payee_role: string
+          payer_id: string
+          provider_checkout_session_id: string | null
+          provider_checkout_url: string | null
+          provider_environment: string
+          provider_funded_minor: number
+          provider_last_status: string | null
+          provider_metadata: NonNullable<Json>
+          provider_name: string
+          provider_party_id: string
+          provider_payout_account_id: string
+          provider_refunded_minor: number
+          provider_released_minor: number
+          provider_settlement_status: string
+          provider_transaction_id: string | null
+          quote_id: string
+          refund_status: string
+          request_id: string
+          settled_at: string | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_minor: number
+          created_at?: string
+          currency?: string
+          id?: string
+          payee_id?: string | null
+          payee_role: string
+          payer_id: string
+          provider_checkout_session_id?: string | null
+          provider_checkout_url?: string | null
+          provider_environment?: string
+          provider_funded_minor?: number
+          provider_last_status?: string | null
+          provider_metadata?: NonNullable<Json>
+          provider_name?: string
+          provider_party_id: string
+          provider_payout_account_id: string
+          provider_refunded_minor?: number
+          provider_released_minor?: number
+          provider_settlement_status?: string
+          provider_transaction_id?: string | null
+          quote_id: string
+          refund_status?: string
+          request_id: string
+          settled_at?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          amount_minor?: number
+          created_at?: string
+          currency?: string
+          id?: string
+          payee_id?: string | null
+          payee_role?: string
+          payer_id?: string
+          provider_checkout_session_id?: string | null
+          provider_checkout_url?: string | null
+          provider_environment?: string
+          provider_funded_minor?: number
+          provider_last_status?: string | null
+          provider_metadata?: NonNullable<Json>
+          provider_name?: string
+          provider_party_id?: string
+          provider_payout_account_id?: string
+          provider_refunded_minor?: number
+          provider_released_minor?: number
+          provider_settlement_status?: string
+          provider_transaction_id?: string | null
+          quote_id?: string
+          refund_status?: string
+          request_id?: string
+          settled_at?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sourcing_provider_payments_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "sourcing_requests"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sourcing_provider_payments_quote_id_fkey"
+            columns: ["quote_id"]
+            isOneToOne: false
+            referencedRelation: "sourcing_quotes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       sourcing_quotes: {
         Row: {
           charges_minor: number
@@ -6409,6 +6512,9 @@ export type Database = {
           preferred_market_text: string | null
           preferred_sourcer_id: string | null
           product_type: string
+          provider_funded_at: string | null
+          provider_funded_minor: number
+          provider_refunded_at: string | null
           purchased_at: string | null
           quantity: number
           quoted_delivery_fee_minor: number | null
@@ -6460,6 +6566,9 @@ export type Database = {
           preferred_market_text?: string | null
           preferred_sourcer_id?: string | null
           product_type: string
+          provider_funded_at?: string | null
+          provider_funded_minor?: number
+          provider_refunded_at?: string | null
           purchased_at?: string | null
           quantity: number
           quoted_delivery_fee_minor?: number | null
@@ -6510,6 +6619,9 @@ export type Database = {
           preferred_market_text?: string | null
           preferred_sourcer_id?: string | null
           product_type?: string
+          provider_funded_at?: string | null
+          provider_funded_minor?: number
+          provider_refunded_at?: string | null
           purchased_at?: string | null
           quantity?: number
           quoted_delivery_fee_minor?: number | null
@@ -7604,8 +7716,12 @@ export type Database = {
           closed_at: string | null
           created_at: string
           currency: string
+          funded_at: string | null
           id: string
+          provider_payment_count: number
+          provider_reference: string | null
           purpose: string
+          reservation_source: string
           sourcing_request_id: string | null
           status: string
           user_id: string
@@ -7616,8 +7732,12 @@ export type Database = {
           closed_at?: string | null
           created_at?: string
           currency: string
+          funded_at?: string | null
           id?: string
+          provider_payment_count?: number
+          provider_reference?: string | null
           purpose: string
+          reservation_source?: string
           sourcing_request_id?: string | null
           status?: string
           user_id: string
@@ -7627,8 +7747,12 @@ export type Database = {
           closed_at?: string | null
           created_at?: string
           currency?: string
+          funded_at?: string | null
           id?: string
+          provider_payment_count?: number
+          provider_reference?: string | null
           purpose?: string
+          reservation_source?: string
           sourcing_request_id?: string | null
           status?: string
           user_id?: string
@@ -8444,6 +8568,30 @@ export type Database = {
       admin_publish_category_schema: {
         Args: { p: Json; p_note: string }
         Returns: undefined
+      }
+      admin_order_dispute_decision: {
+        Args: { p_order_id: string }
+        Returns: {
+          decided_at: string | null
+          resolution_note: string | null
+          resolution_status: string
+          seller_percent: number | null
+        }[]
+      }
+      admin_sourcing_dispute_facts: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          decision_conflict: boolean
+          delivery_agent_amount_minor: number
+          delivery_completed: boolean
+          delivery_settlement_minor: number | null
+          platform_amount_minor: number
+          request_id: string
+          resolution_note: string | null
+          sourcer_amount_minor: number
+          sourcer_percent: number | null
+          sourcer_settlement_minor: number | null
+        }[]
       }
       admin_publish_commission: {
         Args: { p_note: string; p_pct: number }
@@ -9345,6 +9493,63 @@ export type Database = {
         }
       }
       shipment_view: { Args: { p_order: string }; Returns: Json }
+      get_sourcing_provider_payment_status: {
+        Args: { p_request_id: string }
+        Returns: {
+          amount_minor: number
+          checkout_url: string | null
+          currency: string
+          id: string
+          payee_role: string
+          provider_funded_minor: number
+          provider_last_status: string | null
+          provider_refunded_minor: number
+          provider_released_minor: number
+          status: string
+        }[]
+      }
+      get_transporter_sourcing_request: {
+        Args: { p_request: string }
+        Returns: Json
+      }
+      list_transporter_sourcing_requests: {
+        Args: Record<PropertyKey, never>
+        Returns: Json[]
+      }
+      claim_sourcing_quote_for_payment: {
+        Args: { p_client_id: string; p_expected_transporter_id: string | null; p_quote_id: string; p_request_id: string }
+        Returns: Json
+      }
+      submit_sourcing_quote_atomic: {
+        Args: {
+          p_actor_id: string
+          p_charges_minor: number
+          p_delivery_fee_minor: number
+          p_delivery_terms?: string | null
+          p_expires_at?: string | null
+          p_goods_cost_minor: number
+          p_platform_fee_minor: number
+          p_proposer_role: string
+          p_quality_terms?: string | null
+          p_quantity?: number | null
+          p_request_id: string
+          p_seller_terms?: string | null
+          p_sourcer_fee_minor: number
+        }
+        Returns: Json
+      }
+      transition_sourcing_request: {
+        Args: {
+          p_actor_id: string | null
+          p_expected_status: string
+          p_metadata?: Json
+          p_patch?: Json
+          p_reason?: string | null
+          p_request_id: string
+          p_to_status: string
+        }
+        Returns: undefined
+      }
       sourcing_transporter: { Args: { p_request: string }; Returns: Json }
       staff_has_any_role: { Args: { p_roles: string[] }; Returns: boolean }
       staff_has_role: { Args: { p_role: string }; Returns: boolean }

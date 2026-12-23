@@ -1,13 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 
 /** Every config change needs a reason (it lands in the audit log) and an explicit confirmation —
  *  these values move real money, so a single stray click must not publish them. */
-export function PublishBar({ label, onPublish, disabled, summary }: { label: string; onPublish: (note: string) => Promise<void>; disabled?: boolean; summary?: string }) {
-  const [note, setNote] = useState("");
+export function PublishBar({ label, onPublish, disabled, summary, defaultNote }: { label: string; onPublish: (note: string) => Promise<void>; disabled?: boolean; summary?: string; defaultNote?: string }) {
+  const [note, setNote] = useState(defaultNote ?? "");
+  useEffect(() => { if (defaultNote !== undefined) setNote(defaultNote); }, [defaultNote]);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
-  const run = async () => { setBusy(true); try { await onPublish(note.trim()); setNote(""); setConfirming(false); } finally { setBusy(false); } };
+  const run = async () => { setBusy(true); try { await onPublish(note.trim()); setNote(""); setConfirming(false); } catch { /* Keep the reason and confirmation open so a failed publish is never mistaken for success. */ } finally { setBusy(false); } };
   return (
     <div className="space-y-2 rounded-card border border-border bg-surface p-4">
       <label htmlFor="publish-note" className="text-[13px] font-medium">Why are you changing this?</label>

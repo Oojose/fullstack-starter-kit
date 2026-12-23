@@ -16,6 +16,15 @@ alter table security_events enable row level security;
 drop policy if exists security_events_admin_read on security_events;
 create policy security_events_admin_read on security_events for select using (exists (select 1 from profiles p where p.id = auth.uid() and p.is_platform_admin));
 
+-- Define the append-only truncate guard before attaching the trigger. A later
+-- migration repeats this definition for existing databases that predate the guard.
+create or replace function public.block_ledger_truncate() returns trigger
+language plpgsql set search_path = public, pg_temp as $function$
+begin
+  raise exception '% is append-only.', tg_table_name using errcode = 'restrict_violation';
+end $function$;
+revoke all on function public.block_ledger_truncate() from public, anon, authenticated;
+
 drop trigger if exists security_events_append_only on security_events;
 create trigger security_events_append_only before update or delete on security_events for each row execute function block_ledger_mutation();
 drop trigger if exists security_events_no_truncate on security_events;

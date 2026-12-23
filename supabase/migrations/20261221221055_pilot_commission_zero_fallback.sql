@@ -102,8 +102,6 @@ begin
       returning id into v_order;
     insert into order_items (order_id, description, quantity, unit_price, currency)
       values (v_order, v_b.item_summary, v_b.quantity, v_price, v_b.currency);
-    insert into payments (order_id, payer_id, payee_id, rail, amount, currency, status)
-      values (v_order, v_b.buyer_id, v_uid, v_b.rail::payment_rail, v_total, v_b.currency, 'pending');
     update order_broadcasts set order_id = v_order where id = p_id;
     insert into order_events (order_id, actor_user_id, event_type, from_status, to_status, metadata)
       values (v_order, v_uid, 'ORDER_FROM_BROADCAST', null, 'SUBMITTED', jsonb_build_object('broadcast', p_id));
@@ -121,7 +119,7 @@ begin
     insert into notifications (user_id, event_type, title, body)
       values (v_b.buyer_id, 'broadcast_claimed', 'A Sourcer will take your request',
               coalesce(v_name, 'A Sourcer') || ' can find ' || v_b.item_summary ||
-              '. Confirm the Sourcer request to start (your budget is reserved from your wallet).');
+              '. Confirm the request to continue; no funds are taken until you approve a quote and complete EscrowPay checkout.');
   end if;
 
   return jsonb_build_object('ok', true, 'role', v_role, 'orderId', v_order, 'unitPrice', v_price);
@@ -161,3 +159,13 @@ $function$;
 
 comment on column public.orders.platform_commission_pct is
   'Commission rate locked at order creation. The zero default is a pilot-safe fallback; the active Admin-published rate is authoritative.';
+
+-- Security-definer RPCs are callable only by authenticated users or trusted server code.
+revoke all on function public.my_service_charge() from public, anon;
+grant execute on function public.my_service_charge() to authenticated, service_role;
+
+revoke all on function public.claim_broadcast(uuid, numeric) from public, anon;
+grant execute on function public.claim_broadcast(uuid, numeric) to authenticated, service_role;
+
+revoke all on function public.admin_publish_commission(numeric, text) from public, anon;
+grant execute on function public.admin_publish_commission(numeric, text) to authenticated, service_role;
