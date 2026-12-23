@@ -1,0 +1,35 @@
+import * as Sentry from "@sentry/react";
+
+let initialized = false;
+
+/** Initialise browser monitoring once; never send user-identifying data by default. */
+export function initSentry(): void {
+  if (typeof window === "undefined" || initialized) return;
+
+  const dsn = import.meta.env.VITE_SENTRY_DSN;
+  if (!dsn) return;
+
+  initialized = true;
+  Sentry.init({
+    dsn,
+    environment: import.meta.env.MODE,
+    tracesSampleRate: import.meta.env.PROD ? 0.1 : 0,
+    beforeSend(event) {
+      if (event.user) delete event.user;
+      if (event.request) {
+        delete event.request.cookies;
+        delete event.request.headers;
+        delete event.request.data;
+        if (event.request.url) {
+          try {
+            const url = new URL(event.request.url);
+            event.request.url = url.origin + url.pathname;
+          } catch {
+            event.request.url = undefined;
+          }
+        }
+      }
+      return event;
+    },
+  });
+}
