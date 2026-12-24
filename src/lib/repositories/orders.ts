@@ -1,7 +1,7 @@
 import { supabase } from "@/lib/supabase";
 import { RepositoryError, notConfiguredError } from "./errors";
 import { invokeFn } from "./invoke";
-import type { Order, PaymentRail } from "@/types/domain";
+import type { Order, PaymentRail, VehicleMode } from "@/types/domain";
 import type { HandoverReport, ReceiptReport } from "@/lib/handover";
 import { evidenceFileProblem, type EvidenceItem } from "@/lib/collaboration";
 import type { DisputeEntry, DisputeRole } from "@/lib/disputes";
