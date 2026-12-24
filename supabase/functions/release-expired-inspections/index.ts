@@ -186,8 +186,8 @@ Deno.serve(async (req: Request) => {
         if (refundRequestUpdateError) throw new Error("Could not persist the provider-confirmed refund request.");
       }
       if (order) {
-        await syncOrderProviderStatus(db, payment.order_id);
-        await syncDeliveryFeePaidAt(db, order as unknown as Record<string, unknown>);
+        await syncOrderProviderStatus(db, payment.order_id, providerEnvironment);
+        await syncDeliveryFeePaidAt(db, order as unknown as Record<string, unknown>, providerEnvironment);
       }
       const { error: processedError } = await db.from("marketplace_provider_webhook_events").update({
         processing_status: "processed", processed_at: new Date().toISOString(),
@@ -283,8 +283,8 @@ Deno.serve(async (req: Request) => {
       }).eq("id", payment.id);
       if (paymentUpdateError) throw new Error("payment reconciliation update failed");
       const { data: reconciledOrder } = await db.from("orders").select("*").eq("id", payment.order_id).maybeSingle();
-      await syncOrderProviderStatus(db, payment.order_id);
-      if (reconciledOrder) await syncDeliveryFeePaidAt(db, reconciledOrder as unknown as Record<string, unknown>);
+      await syncOrderProviderStatus(db, payment.order_id, providerEnvironment);
+      if (reconciledOrder) await syncDeliveryFeePaidAt(db, reconciledOrder as unknown as Record<string, unknown>, providerEnvironment);
       await db.from("reconciliation_runs").insert({
         currency: payment.currency, severity: hold ? "warning" : "ok", held_minor: held, provider_minor: funded,
         drift_minor: 0,
@@ -385,8 +385,8 @@ Deno.serve(async (req: Request) => {
       }).eq("id", payment.id);
       if (paymentUpdateError) throw new Error("payment state update failed");
       const { data: reconciledOrder } = await db.from("orders").select("*").eq("id", payment.order_id).maybeSingle();
-      await syncOrderProviderStatus(db, payment.order_id);
-      if (reconciledOrder) await syncDeliveryFeePaidAt(db, reconciledOrder as unknown as Record<string, unknown>);
+      await syncOrderProviderStatus(db, payment.order_id, providerEnvironment);
+      if (reconciledOrder) await syncDeliveryFeePaidAt(db, reconciledOrder as unknown as Record<string, unknown>, providerEnvironment);
       const nextStatus = completed ? "succeeded" : hold ? "under_review" : "unknown";
       const { error: operationUpdateError } = await db.from("marketplace_provider_operations").update({
         status: nextStatus,
