@@ -393,7 +393,7 @@ Deno.serve(async (req) => {
     const db = serviceClient();
     const key = apiKey();
     if (!key) throw new HttpError(503, "EscrowPay test credentials are not configured.");
-    const ep = createEscrowPayClient(key);
+    const ep = createEscrowPayClient(key, fetch, providerEnvironment);
 
     if (action === "get_setup_status") {
       const [{ data: participant }, { data: payout }] = await Promise.all([
@@ -781,6 +781,8 @@ Deno.serve(async (req) => {
         }
       }
       const status = String(tx.status ?? "").toLowerCase();
+      const hold = ["under_review", "compliance_hold", "administrative_hold", "on_hold", "held"].includes(status)
+        || tx.compliance_hold === true || tx.administrative_hold === true || tx.hold_active === true;
       const fundedMinor = Number(tx.funded_minor ?? 0);
       const fundingFeeDeductedMinor = Number(tx.funding_fee_deducted_minor ?? savedMetadata.funding_fee_deducted_minor ?? 0);
       const releasedMinor = Number(tx.released_minor ?? tx.released_amount_minor ?? 0);
@@ -794,11 +796,11 @@ Deno.serve(async (req) => {
       const fullyRefunded = fundedMinor > 0 && refundedMinor === fundedMinor;
       const fullySettled = fundedMinor > 0 && releasedMinor + refundedMinor === fundedMinor;
       const fundingFeeValid = Number.isSafeInteger(fundingFeeDeductedMinor) && fundingFeeDeductedMinor >= 0;
-      const fundingReview = (status === "funded" || fullyRefunded || fullySettled) && (!fundingFeeValid || fundingFeeDeductedMinor !== 0 || fundedMinor + fundingFeeDeductedMinor !== expectedMinor);
-      const fullyFundedAndHeld = status === "funded" && !fundingReview && releasedMinor === 0 && refundedMinor === 0;
+      const fundingReview = hold || ((status === "funded" || fullyRefunded || fullySettled) && (!fundingFeeValid || fundingFeeDeductedMinor !== 0 || fundedMinor + fundingFeeDeductedMinor !== expectedMinor));
+      const fullyFundedAndHeld = status === "funded" && !hold && !fundingReview && releasedMinor === 0 && refundedMinor === 0;
       const { error: updateError } = await db.from("payments").update({
         provider_last_status: status,
-        provider_metadata: { ...savedMetadata, fee_payer: "payer", funding_fee_deducted_minor: fundingFeeValid ? fundingFeeDeductedMinor : null },
+        provider_metadata: { ...savedMetadata, fee_payer: "payer", compliance_hold: hold, provider_compliance_hold: hold, funding_fee_deducted_minor: fundingFeeValid ? fundingFeeDeductedMinor : null },
         provider_funded_amount: fundedMinor / 100,
         provider_released_amount: releasedMinor / 100,
         provider_refunded_amount: refundedMinor / 100,
@@ -807,7 +809,7 @@ Deno.serve(async (req) => {
         provider_refunded_at: refundedMinor > 0 ? new Date().toISOString() : null,
         provider_settlement_status: fullySettled && !fundingReview ? "settled" : "pending",
         refund_status: fullyRefunded ? "succeeded" : refundedMinor > 0 ? "processing" : "not_requested",
-        status: fundingReview ? "funding_review" : fullyRefunded ? "refunded" : fullySettled ? "settled" : fullyFundedAndHeld ? "funded" : "processing",
+        status: hold || fundingReview ? "funding_review" : fullyRefunded ? "refunded" : fullySettled ? "settled" : fullyFundedAndHeld ? "funded" : "processing",
       }).eq("id", payment.id);
       if (updateError) throw new HttpError(500, "Could not save provider status.");
       await syncOrderProviderStatus(db, payment.order_id);
@@ -917,7 +919,8 @@ Deno.serve(async (req) => {
         const early = !systemRelease && !adminRelease && body.early === true;
         const inspectionEnd = order.inspection_ends_at ? new Date(order.inspection_ends_at).getTime() : 0;
         if (!early && !systemRelease && !adminRelease && inspectionEnd > Date.now()) throw new HttpError(409, "The inspection period has not ended.");
-        const amountMinor = body.amountMinor === undefined ? availableMinor : Number(body.amountMinor);
+        if (body.amountMinor !== undefined) throw new HttpError(400, "Release amount is calculated from the provider-confirmed held balance; client-supplied amounts are not accepted.");
+        const amountMinor = availableMinor;
         if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) throw new HttpError(400, "Release amount must be a positive integer in minor units.");
         const operation = amountMinor === availableMinor ? "release" : "partial_release";
         const idempotencyKey = await stableUuid(`tes:${operation}:${orderId}:${payment.id}:${amountMinor}`);
