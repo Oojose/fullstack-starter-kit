@@ -73,6 +73,7 @@ jobs:
           fi
       - run: bun run check:edge-auth
       - run: node --check scripts/test-edge-auth-live.mjs
+      - run: node --check scripts/verify-edge-function-parity.mjs
       - run: bun run check:edge-dependencies
       - run: bun run test
       - run: bun run build
