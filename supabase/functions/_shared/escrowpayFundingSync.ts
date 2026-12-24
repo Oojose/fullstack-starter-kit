@@ -5,7 +5,7 @@ import type { FeePayer } from "./feeShare.ts";
 const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 
-async function syncOrderProviderStatus(db: ReturnType<typeof createClient<any>>, orderId: string) {
+export async function syncOrderProviderStatus(db: ReturnType<typeof createClient<any>>, orderId: string) {
   const [{ data: rows, error: rowsError }, { data: order, error: orderError }] = await Promise.all([
     db.from("payments").select("payer_id,payee_id,amount,status,provider_last_status,provider_settlement_status,refund_status,provider_funded_amount,provider_released_amount,provider_refunded_amount,provider_metadata")
       .eq("order_id", orderId).eq("provider_name", "escrowpay").eq("payment_model", "escrowpay_marketplace"),
@@ -89,7 +89,7 @@ async function syncOrderProviderStatus(db: ReturnType<typeof createClient<any>>,
   return state;
 }
 
-async function syncDeliveryFeePaidAt(db: ReturnType<typeof createClient<any>>, order: Record<string, unknown>) {
+export async function syncDeliveryFeePaidAt(db: ReturnType<typeof createClient<any>>, order: Record<string, unknown>) {
   const feeMinor = Math.round(Number(order.delivery_fee ?? 0) * 100);
   if (!Number.isSafeInteger(feeMinor) || feeMinor <= 0) return false;
   const { data: rows, error } = await db.from("payments").select("payer_id,amount,status,provider_last_status,provider_funded_amount,provider_released_amount,provider_refunded_amount,provider_metadata")
