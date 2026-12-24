@@ -1,8 +1,7 @@
 import { supabase } from "@/lib/supabase";
 import { RepositoryError, notConfiguredError } from "./errors";
 import { invokeFn } from "./invoke";
-import type { Order, PaymentRail, VehicleMode, FeePayer } from "@/types/domain";
-import type { SelectionMode } from "@/lib/contract";
+import type { Order, PaymentRail } from "@/types/domain";
 import type { HandoverReport, ReceiptReport } from "@/lib/handover";
 import { evidenceFileProblem, type EvidenceItem } from "@/lib/collaboration";
 import type { DisputeEntry, DisputeRole } from "@/lib/disputes";
@@ -176,20 +175,7 @@ export const ordersRepository = {
     await invokeOrderFn("open-dispute", { orderId, reason, category: extra?.category, requestedOutcome: extra?.requestedOutcome });
   },
 
-  /** docs/JOURNEYS.md Stage 3. Buyer deposits (SUBMITTED -> APPROVED), seller confirms
-   *  (APPROVED -> FUNDED, triggers agent matching). Two distinct, visible steps — not implied
-   *  by order creation the way the simpler buyer-direct-order path (create()) works. */
-  async deposit(orderId: string, input: { deliveryCity: string; deliveryLat?: number; deliveryLng?: number; rail: PaymentRail; deliveryRequirements?: string }, idempotencyKey?: string): Promise<{ distanceKm: number | null }> {
-    const data = await invokeOrderFn<{ distanceKm?: number | null }>("deposit-funds", { orderId, deliveryCity: input.deliveryCity, deliveryLatitude: input.deliveryLat, deliveryLongitude: input.deliveryLng, rail: input.rail, deliveryRequirements: input.deliveryRequirements }, undefined, idempotencyKey);
-    return { distanceKm: data.distanceKm ?? null };
-  },
 
-  async confirmDeposit(orderId: string, input: { deliveryMode: VehicleMode; feePayer: FeePayer; readyAt?: string; selectionMode?: SelectionMode; selectedAgentId?: string | null; deliveryRequirements?: string; specialHandling?: string }): Promise<{ deliveryFee: number; agentsOffered: number }> {
-    if (!supabase) throw notConfiguredError("Supabase");
-    const { data, error } = await supabase.functions.invoke("confirm-deposit", { body: { orderId, ...input } });
-    if (error) throw new RepositoryError(error.message, "business");
-    return { deliveryFee: data.deliveryFee, agentsOffered: data.agentsOffered };
-  },
 };
 
 async function invokeOrderFn<T = unknown>(fn: string, body: Record<string, unknown>, unwrapKey?: string, idempotencyKey?: string): Promise<T> {
