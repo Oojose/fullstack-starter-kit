@@ -8,7 +8,7 @@ import { paymentsRepository } from "@/lib/repositories";
 import { money } from "@/lib/format";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import type { PaymentRail } from "@/types/domain";
-import { ReceiptsPanel } from "@/features/wallet/ReceiptsPanel";
+import { ReceiptsPanel } from "@/features/payments/ReceiptsPanel";
 
 const RAIL_ICON: Record<PaymentRail, typeof Landmark> = { bank_transfer: Landmark, card: CreditCard, mobile_money: Smartphone, escrow_ton: Link2 };
 const RAIL_LABEL: Record<PaymentRail, string> = { bank_transfer: "Bank transfer", card: "Card", mobile_money: "Mobile money", escrow_ton: "Crypto escrow (TON)" };
