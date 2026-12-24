@@ -45,7 +45,7 @@ export function PaymentsHomePage({ embedded = false }: { embedded?: boolean } = 
         <h2 className="mb-2">Payment methods</h2>
         <Card className="space-y-1">
           <p className="text-[13.5px] font-medium">Available at checkout</p>
-          <p className="text-[12.5px] text-body">Payment options are shown by the provider for each order. Live payments are not enabled; current checkout is for testing only and does not collect real money.</p>
+          <p className="text-[12.5px] text-body">Current EscrowPay test checkout supports bank transfer only. Card and mobile money are not enabled on the provider contract. Live payments remain disabled; no real money is collected.</p>
         </Card>
       </div>
 
