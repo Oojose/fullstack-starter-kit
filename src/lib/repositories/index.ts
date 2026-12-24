@@ -2,6 +2,7 @@ export { ordersRepository } from "./orders";
 export { sellersRepository } from "./sellers";
 export { dealsRepository } from "./deals";
 export { paymentsRepository } from "./payments";
+export { escrowpayRepository, type EscrowPaySetupStatus } from "./escrowpay";
 export { notificationsRepository, type AppNotification } from "./inbox";
 export { conversationsRepository } from "./conversations";
 export { messagesRepository } from "./messages";
