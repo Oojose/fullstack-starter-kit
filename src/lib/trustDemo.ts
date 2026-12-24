@@ -3,7 +3,7 @@ import { canTransition, proposalOutcome, type DisputeStatus } from "@/lib/rules/
 import { offRouteM, judgePoint, shouldAlert } from "@/lib/rules/routeDeviation";
 import type {
   DisputeCase, DisputeListItem, DisputeProposal, DisputeQueueRow, JuryProfile, LogisticsAlert, MyVerification, PaymentMethodOption, ShipmentView,
-  StaffRow, SupportMessage, SupportQueueRow, SupportTicket, VerificationCase, VerificationQueueRow, WalletSummary, CountryRow, SupportCategory,
+  StaffRow, SupportMessage, SupportQueueRow, SupportTicket, VerificationCase, VerificationQueueRow, CountryRow, SupportCategory,
 } from "@/types/trust";
 
 /** Local twin of the trust-layer database functions, for the demo build only. Same rules, same shapes; shared across tabs through localStorage.
@@ -13,17 +13,15 @@ interface Store {
   disputes: Omit<DisputeCase, "my">[]; jury: Record<string, JuryProfile>; vcases: (VerificationCase & { user_id: string; first_name: string })[];
   methods: (PaymentMethodOption & { country: string; enabled: boolean })[]; countries: CountryRow[];
   shipments: Record<string, { status: string; origin?: { lat: number; lng: number }; dest?: { lat: number; lng: number }; points: { lat: number; lng: number; acc: number; at: string; off: number | null }[]; events: { kind: string; at: string }[]; transporter: string; lastPointAt: number | null }>;
-  alerts: LogisticsAlert[]; staff: StaffRow[]; deposits: { id: string; user_id: string; amount_minor: number; currency: string; status: string; reason: string; created_at: string }[];
+  alerts: LogisticsAlert[]; staff: StaffRow[];
 }
 const KEY = "tes_demo_trust_v1";
 const now = () => new Date().toISOString();
 function seed(): Store {
   return {
-    seq: 100, tickets: [], ticketUser: {}, ticketMsgs: [], disputes: [], jury: {}, vcases: [], shipments: {}, alerts: [], staff: [], deposits: [],
+    seq: 100, tickets: [], ticketUser: {}, ticketMsgs: [], disputes: [], jury: {}, vcases: [], shipments: {}, alerts: [], staff: [],
     methods: [
-      { country: "NG", method: "bank_transfer", provider: "paystack", currency: "NGN", min_minor: null, max_minor: null, enabled: false },
-      { country: "NG", method: "virtual_account", provider: "paystack", currency: "NGN", min_minor: null, max_minor: null, enabled: false },
-      { country: "NG", method: "card", provider: "paystack", currency: "NGN", min_minor: null, max_minor: null, enabled: false },
+      { country: "NG", method: "bank_transfer", provider: "escrowpay", currency: "NGN", min_minor: null, max_minor: null, enabled: false },
     ],
     countries: [{ iso2: "NG", name: "Nigeria", default_currency: "NGN", enabled: true, features: { sourcing: true, transport: true, deposits: true } }, { iso2: "GH", name: "Ghana", default_currency: "GHS", enabled: false, features: {} }, { iso2: "KE", name: "Kenya", default_currency: "KES", enabled: false, features: {} }],
   };
@@ -191,22 +189,13 @@ export const verificationDemo = {
   },
 };
 
-// ---- wallet, countries, payment methods ---------------------------------------------------------------------------------------
+// ---- payment methods and country configuration ---------------------------------------------------------------------------------------
 export const moneyDemo = {
   methods(country: string): PaymentMethodOption[] { refresh(); return S.methods.filter((m) => m.country === country && m.enabled && S.countries.find((c) => c.iso2 === country)?.enabled).map(({ country: _c, enabled: _e, ...m }) => m); },
   allMethods() { refresh(); return S.methods; },
   setMethod(country: string, method: string, enabled: boolean, note: string) { refresh(); if (note.trim().length < 5) fail("A note is required."); const m = S.methods.find((x) => x.country === country && x.method === method) ?? fail("That method is not configured for this country."); m.enabled = enabled; save(); },
   countries(): CountryRow[] { refresh(); return S.countries; },
   setCountry(iso2: string, enabled: boolean, note: string) { refresh(); if (note.trim().length < 5) fail("A note is required."); (S.countries.find((c) => c.iso2 === iso2) ?? fail("Unknown country.")).enabled = enabled; save(); },
-  summary(balances: { available: number; reserved: number; pending: number }, currency: string): WalletSummary {
-    refresh(); const u = me(); const v = S.vcases.filter((c) => c.user_id === u.id);
-    const idOk = v.some((c) => c.checks.some((k) => k.check_type === "identity" && k.status === "passed")); const poOk = v.some((c) => c.checks.some((k) => k.check_type === "payout" && k.status === "passed"));
-    const missing = [!idOk && "identity", !poOk && "payout"].filter(Boolean) as string[];
-    return { balances: [{ currency, available_minor: balances.available, reserved_minor: balances.reserved, pending_minor: balances.pending }], pending_deposits: [], pending_withdrawals: [],
-      under_dispute: S.disputes.filter((d) => d.participants.some((p) => p.user_id === u.id) && !["resolved", "withdrawn", "closed"].includes(d.dispute.status) && d.dispute.amount_minor).map((d) => ({ dispute_id: d.dispute.id, ref: d.dispute.ref, amount_minor: d.dispute.amount_minor ?? 0, currency: d.dispute.currency ?? currency, status: d.dispute.status })),
-      virtual_accounts: [], withdraw: { allowed: missing.length === 0, missing } };
-  },
-  heldDeposits() { refresh(); return S.deposits.filter((d) => d.status === "held"); },
 };
 
 // ---- logistics ---------------------------------------------------------------------------------------------------------------------
