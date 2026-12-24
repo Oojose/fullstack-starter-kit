@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { deliveryFeeSharesFunded } from "../../supabase/functions/_shared/escrowpayMultiPayee";
-import { isEscrowPayFundingHold } from "../../supabase/functions/_shared/escrowpayFundingSync";
+import { isEscrowPayFundingHold } from "../../supabase/functions/_shared/escrowpayFundingHold";
 
 const valid = {
   payerId: "seller",
