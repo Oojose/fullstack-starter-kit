@@ -243,6 +243,8 @@ Deno.serve(async (req: Request) => {
       const savedMetadata = payment.provider_metadata && typeof payment.provider_metadata === "object"
         ? payment.provider_metadata as Record<string, unknown> : {};
       const reference = String(metadata.tes_order_id ?? "");
+      const { data: order, error: orderRiskError } = await db.from("orders").select("*").eq("id", payment.order_id).maybeSingle();
+      if (orderRiskError || !order) throw new Error("Could not load the order risk state for payment reconciliation.");
       const multiPayeeMismatch = typeof savedMetadata.payee_role === "string" && (
         String(metadata.tes_payee_role ?? "") !== savedMetadata.payee_role
         || String(metadata.tes_payer_role ?? "") !== String(savedMetadata.payer_role ?? "")
@@ -252,19 +254,23 @@ Deno.serve(async (req: Request) => {
         || String(metadata.tes_payout_account_id ?? "") !== String(savedMetadata.payout_account_id ?? "")
         || String(tx.external_reference ?? "") !== `${payment.order_id}:${String(savedMetadata.payee_role)}:${String(savedMetadata.payer_role ?? "")}`
       );
-      const hold = ["under_review","compliance_hold","administrative_hold","on_hold","held"].includes(status) ||
-        tx.compliance_hold === true || tx.administrative_hold === true || tx.hold_active === true;
+      const hold = isEscrowPayFundingHold({
+        paymentStatus: payment.status, paymentMetadata: savedMetadata, orderRiskState: order.risk_state,
+        providerStatus: status,
+        providerMetadata: { ...metadata, compliance_hold: tx.compliance_hold, administrative_hold: tx.administrative_hold, hold_active: tx.hold_active },
+      });
       if (![funded,released,refunded,held].every(Number.isSafeInteger) || funded < 0 || released < 0 || refunded < 0 || held < 0 ||
           released + refunded + held !== funded || !Number.isSafeInteger(actual) || actual !== expected ||
           String(tx.currency ?? "NGN").toUpperCase() !== String(payment.currency).toUpperCase() ||
           reference !== payment.order_id || multiPayeeMismatch) {
-        await db.from("reconciliation_runs").insert({
+        const { error: reconciliationRunError } = await db.from("reconciliation_runs").insert({
           currency: payment.currency, severity: "critical", held_minor: Number.isSafeInteger(held) ? held : 0,
           provider_minor: Number.isSafeInteger(funded) ? funded : 0,
           drift_minor: Number.isSafeInteger(actual) ? expected - actual : expected,
           snapshot: { payment_id: payment.id, order_id: payment.order_id, provider_transaction_id: payment.provider_transaction_id, provider_status: status },
           findings: ["Stuck payment does not match provider payee identity, amount, currency, reference or balance invariants."],
         });
+        if (reconciliationRunError) throw new Error("Could not persist the stuck-payment reconciliation finding.");
         stats.failures.push("A stuck payment has a provider mismatch and requires operator review.");
         continue;
       }
@@ -287,9 +293,8 @@ Deno.serve(async (req: Request) => {
           fullyFundedAndHeld ? { status: "funded" } : funded > 0 ? { status: "processing" } : {}),
       }).eq("id", payment.id);
       if (paymentUpdateError) throw new Error("payment reconciliation update failed");
-      const { data: reconciledOrder } = await db.from("orders").select("*").eq("id", payment.order_id).maybeSingle();
       await syncOrderProviderStatus(db, payment.order_id, providerEnvironment);
-      if (reconciledOrder) await syncDeliveryFeePaidAt(db, reconciledOrder as unknown as Record<string, unknown>, providerEnvironment);
+      await syncDeliveryFeePaidAt(db, order as unknown as Record<string, unknown>, providerEnvironment);
       await db.from("reconciliation_runs").insert({
         currency: payment.currency, severity: hold ? "warning" : "ok", held_minor: held, provider_minor: funded,
         drift_minor: 0,
