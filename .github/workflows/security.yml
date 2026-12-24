@@ -67,7 +67,7 @@ jobs:
       - run: bunx tsc --noEmit
       - name: Install pinned Edge Function dependencies
         run: deno install --config supabase/functions/deno.json --no-lock
-      - name: Type-check changed Edge Functions
+      - name: Type-check active payment and settlement Edge Functions
         run: |
           deno check --config supabase/functions/deno.json --no-lock \
             supabase/functions/escrowpay-marketplace/index.ts \
@@ -75,9 +75,8 @@ jobs:
             supabase/functions/escrowpay-webhook/index.ts \
             supabase/functions/release-expired-inspections/index.ts \
             supabase/functions/confirm-delivery/index.ts \
-            supabase/functions/resolve-dispute/index.ts \
-            supabase/functions/initialize-marketplace-payment/index.ts \
-            supabase/functions/marketplace-payment-webhook/index.ts       - name: Lint changed source files
+            supabase/functions/resolve-dispute/index.ts
+      - name: Lint changed source files
         run: |
           git fetch origin main --depth=1
           mapfile -t files < <(git diff --name-only origin/main...HEAD -- '*.ts' '*.tsx' '*.js' '*.jsx' | grep -vE '(^src/integrations/supabase/types\.ts$|^supabase/types\.ts$|^public/sw\.js$)' | while IFS= read -r file; do [ -f "$file" ] && printf '%s\n' "$file"; done)
