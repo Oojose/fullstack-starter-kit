@@ -3,7 +3,7 @@ import { readFixture } from "./readFixture";
 import { normalizePhone, maskPhone, whatsappInviteLink } from "../shared/phone";
 import { decideAutoPayout, autopayKey, isAutopayKey } from "../shared/autoPayoutRules";
 import { planSelection, SELECTION_MODES } from "../shared/deliverySelection";
-import { transporterBadge, payoutStatusText, validAccountNumber } from "../features/transporters/helpers";
+import { transporterBadge, payoutStatusText } from "../features/transporters/helpers";
 
 const read = (rel: string) => readFixture(rel);
 
@@ -71,34 +71,26 @@ describe("choosing a transporter you know", () => {
 
 describe("what people are told", () => {
   it("labels on-app, off-app and paid-automatically transporters", () => {
-    expect(transporterBadge({ managed: false, claimed: false, hasPayout: false, autoPayout: false, bankName: null, accountLast4: null })).toMatchObject({ label: "On TES", detail: "Paid into their TES wallet" });
-    expect(transporterBadge({ managed: true, claimed: false, hasPayout: false, autoPayout: false, bankName: null, accountLast4: null }).label).toBe("Not on the app yet");
-    expect(transporterBadge({ managed: true, claimed: false, hasPayout: true, autoPayout: true, bankName: "GTBank", accountLast4: "4321" }).detail).toContain("GTBank ••••4321");
-    expect(transporterBadge({ managed: true, claimed: true, hasPayout: true, autoPayout: true, bankName: "GTBank", accountLast4: "4321" }).label).toBe("On TES");
+    expect(transporterBadge({ managed: false, claimed: false, hasPayout: false, autoPayout: false, bankName: null, accountLast4: null })).toMatchObject({ label: "On TES", detail: "Payment is held and released through TES" });
+    expect(transporterBadge({ managed: true, claimed: false }).label).toBe("Not on TES");
+    expect(transporterBadge({ managed: true, claimed: false }).detail).toContain("claim a TES account");
+    expect(transporterBadge({ managed: true, claimed: true }).label).toBe("On TES");
   });
   it("describes the payout in words", () => {
-    expect(payoutStatusText({ payoutStatus: "completed" })).toContain("Paid");
-    expect(payoutStatusText({ payoutStatus: "processing" })).toContain("Waiting for the bank");
-    expect(payoutStatusText({ orderStatus: "FUNDED", hasPayout: false })).toContain("Add their bank account");
-    expect(payoutStatusText({ orderStatus: "FUNDED", hasPayout: true })).toContain("paid automatically");
-    expect(payoutStatusText({ orderStatus: "SETTLED", hasPayout: false })).toContain("Add their bank account");
+    expect(payoutStatusText({ payoutStatus: "completed" })).toContain("EscrowPay confirms");
+    expect(payoutStatusText({ payoutStatus: "processing" })).toContain("reconciled with EscrowPay");
+    expect(payoutStatusText({ orderStatus: "FUNDED", hasPayout: false })).toContain("EscrowPay confirmation");
+    expect(payoutStatusText({ orderStatus: "FUNDED", hasPayout: true })).toContain("EscrowPay confirmation");
+    expect(payoutStatusText({ orderStatus: "SETTLED", hasPayout: false })).toContain("order is settled");
   });
-  it("accepts only 10-digit account numbers", () => {
-    expect(validAccountNumber("0123456789")).toBe(true);
-    expect(validAccountNumber("0123 456 789")).toBe(true);
-    expect(validAccountNumber("12345")).toBe(false);
-    expect(validAccountNumber("01234567890")).toBe(false);
-  });
+
 });
 
 // Server-side properties, pinned by reading the code (the functions and SQL could not be executed where this was written).
 describe("transporter and payout rules (static checks)", () => {
   const fn = (p: string) => read(`../../supabase/functions/${p}`);
-  it("legacy wallet withdrawal is retired and cannot invoke a payout provider", () => {
-    const withdrawal = fn("request-withdrawal/index.ts");
-    expect(withdrawal).toContain("LEGACY_WITHDRAWAL_RETIRED");
-    expect(withdrawal).toContain("status: 410");
-    expect(withdrawal).not.toMatch(/ledger_post|initiateTransfer|resolveAccount/);
+  it("legacy wallet withdrawal endpoint is removed", () => {
+    expect(existsSync("supabase/functions/request-withdrawal/index.ts")).toBe(false);
   });
   it("off-platform payout entry remains disabled until separately approved", () => {
     const source = fn("set-transporter-payout/index.ts");
