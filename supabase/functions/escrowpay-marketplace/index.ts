@@ -9,7 +9,7 @@ import { buildOrderPaymentPlan, buildDeliveryFeePaymentPlan, aggregateProviderOr
 import type { FeePayer } from "../_shared/feeShare.ts";
 import { getEscrowPayEnvironment } from "../_shared/escrowpayEnvironment.ts";
 
-const providerEnvironment = getEscrowPayEnvironment();
+const providerEnvironment = getEscrowPayEnvironment(Deno.env.get("ESCROWPAY_ENV"));
 
 const apiKey = () => Deno.env.get("ESCROWPAY_SECRET_KEY") ?? Deno.env.get("ESCROWPAY_API_KEY") ?? "";
 const record = (value: unknown): Record<string, unknown> =>
