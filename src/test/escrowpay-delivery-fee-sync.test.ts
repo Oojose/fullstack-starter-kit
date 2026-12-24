@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { deliveryFeeSharesFunded } from "../../supabase/functions/_shared/escrowpayMultiPayee";
+import { isEscrowPayFundingHold } from "../../supabase/functions/_shared/escrowpayFundingSync";
 
 const valid = {
   payerId: "seller",
@@ -42,4 +43,13 @@ describe("EscrowPay delivery-fee funding reconciliation", () => {
     expect(deliveryFeeSharesFunded(input([{ ...valid, providerReleasedAmount: 1 }]))).toBe(false);
     expect(deliveryFeeSharesFunded(input([{ ...valid, providerRefundedAmount: 1 }]))).toBe(false);
   });
+  it("treats stored compliance, administrative and risk-review flags as sticky holds", () => {
+    expect(isEscrowPayFundingHold({ paymentStatus: "funding_review" })).toBe(true);
+    expect(isEscrowPayFundingHold({ paymentMetadata: { compliance_hold: true } })).toBe(true);
+    expect(isEscrowPayFundingHold({ paymentMetadata: { administrative_hold: true } })).toBe(true);
+    expect(isEscrowPayFundingHold({ orderRiskState: "at_risk" })).toBe(true);
+    expect(isEscrowPayFundingHold({ providerStatus: "under_review" })).toBe(true);
+    expect(isEscrowPayFundingHold({ providerStatus: "funded", paymentStatus: "processing" })).toBe(false);
+  });
+
 });
