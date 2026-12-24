@@ -100,7 +100,7 @@ export const verificationRepository = {
   async addDocument(caseId: string, docType: string, file: File | null, expires: string | null): Promise<void> {
     if (!file) throw new RepositoryError("Choose a file to upload.", "business");
     const db = client(); const { data: u } = await db.auth.getUser(); if (!u.user) throw new RepositoryError("Sign in first.", "auth");
-    const path = `${u.user.id}/${crypto.randomUUID()}-${file.name.replace(/[^\w.\-]/g, "_")}`;
+    const path = `${u.user.id}/${crypto.randomUUID()}-${file.name.replace(/[^\w.-]/g, "_")}`;
     const up = await db.storage.from("verification-docs").upload(path, file, { contentType: file.type, upsert: false });
     if (up.error) throw new RepositoryError(up.error.message, "network");
     await rpc("verification_add_document", { p_case: caseId, p_doc_type: docType, p_path: path, p_issued: null, p_expires: expires });
