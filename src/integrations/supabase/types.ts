@@ -4910,7 +4910,6 @@ export type Database = {
           payee_id: string | null
           payer_id: string
           payment_model: string
-          paystack_reference: string | null
           platform_commission_minor: number | null
           provider: string | null
           provider_checkout_expires_at: string | null
@@ -4950,7 +4949,6 @@ export type Database = {
           payee_id?: string | null
           payer_id: string
           payment_model?: string
-          paystack_reference?: string | null
           platform_commission_minor?: number | null
           provider?: string | null
           provider_checkout_expires_at?: string | null
@@ -4989,7 +4987,6 @@ export type Database = {
           payee_id?: string | null
           payer_id?: string
           payment_model?: string
-          paystack_reference?: string | null
           platform_commission_minor?: number | null
           provider?: string | null
           provider_checkout_expires_at?: string | null
