@@ -82,7 +82,7 @@ describe("transporter and payout rules (static checks)", () => {
     expect(source).not.toMatch(/auth\.admin\.createUser|ledger_post_batch|initiateTransfer/);
   });
   it("removes bank payout data from the transporter address book RPC", () => {
-    const sql = read("../../supabase/migrations/20261224130000_remove_legacy_transporter_payout_surface.sql");
+    const sql = read("../../supabase/migrations/20261224160000_remove_legacy_transporter_payout_surface.sql");
     expect(sql).toContain("drop column if exists auto_payout");
     expect(sql).toContain("revoke all on function public.my_transporters() from public, anon");
     expect(sql).not.toContain("bank_name");
