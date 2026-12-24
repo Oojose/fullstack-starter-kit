@@ -1,0 +1,38 @@
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+
+const read = (p: string) => readFileSync(p, "utf8");
+
+describe("legacy payment retirement boundaries", () => {
+  const migration = read("supabase/migrations/20261224150000_drop_legacy_wallet_rpcs.sql");
+  const retirement = read("supabase/migrations/20261224130000_remove_legacy_transporter_payout_surface.sql");
+  const ledger = read("supabase/functions/reconcile-ledger/index.ts");
+  const settlement = read("supabase/functions/_shared/settleOrder.ts");
+  const repository = read("src/lib/repositories/trust.ts");
+  const payments = read("src/features/payments/pages.tsx");
+
+  it("drops only obsolete wallet/deposit/withdrawal RPCs without CASCADE", () => {
+    for (const fn of ["wallet_summary", "payment_ops_overview", "deposit_decide", "deposit_list_held", "deposit_reconciliation", "admin_list_withdrawals", "my_withdrawal_tier_facts"]) {
+      expect(migration).toContain("drop function if exists public." + fn);
+    }
+    expect(migration.toLowerCase()).not.toContain("cascade");
+    expect(repository).not.toContain('rpc("wallet_summary")');
+    expect(repository).not.toContain("walletSummary(");
+    expect(payments).not.toContain("Historical account balances");
+  });
+
+  it("keeps compliance review, ledger reconciliation and provider-held settlement protections", () => {
+    expect(migration).toContain("admin_list_withdrawal_structuring_flags");
+    expect(migration).toContain("admin_resolve_withdrawal_structuring_flag");
+    expect(ledger).toContain("ledger_integrity_snapshot");
+    expect(ledger).not.toMatch(/ledger_post_transfer|ledger_post_batch/);
+    expect(settlement).toContain('p.provider_name === "escrowpay"');
+    expect(settlement).toContain('p.payment_model === "escrowpay_marketplace"');
+  });
+
+  it("keeps transporter choice optional and removes off-platform payout fields", () => {
+    expect(retirement).toContain("drop column if exists auto_payout");
+    expect(retirement).toContain("drop function if exists public.order_transporter_payout");
+    expect(retirement).not.toContain("set not null");
+  });
+});
