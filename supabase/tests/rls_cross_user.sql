@@ -4,9 +4,9 @@ select plan(11);
 -- Deterministic, transaction-scoped fixtures. The auth trigger creates profiles.
 insert into auth.users (id, aud, role, email, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
 values
-  ('10000000-0000-4000-8000-000000000001','authenticated','authenticated','rls-a-0001@example.test',now(),'{"provider":"email","providers":["email"]}'::jsonb,'{"username":"rls-a-0001","display_name":"RLS Buyer","role":"buyer"}'::jsonb,now(),now()),
-  ('10000000-0000-4000-8000-000000000002','authenticated','authenticated','rls-b-0002@example.test',now(),'{"provider":"email","providers":["email"]}'::jsonb,'{"username":"rls-b-0002","display_name":"RLS Seller","role":"seller"}'::jsonb,now(),now()),
-  ('10000000-0000-4000-8000-000000000003','authenticated','authenticated','rls-c-0003@example.test',now(),'{"provider":"email","providers":["email"]}'::jsonb,'{"username":"rls-c-0003","display_name":"RLS Outsider","role":"buyer"}'::jsonb,now(),now());
+  ('10000000-0000-4000-8000-000000000001','authenticated','authenticated','rls_a_0001@example.test',now(),'{"provider":"email","providers":["email"]}'::jsonb,'{"username":"rls_a_0001","display_name":"RLS Buyer","role":"buyer"}'::jsonb,now(),now()),
+  ('10000000-0000-4000-8000-000000000002','authenticated','authenticated','rls_b_0002@example.test',now(),'{"provider":"email","providers":["email"]}'::jsonb,'{"username":"rls_b_0002","display_name":"RLS Seller","role":"seller"}'::jsonb,now(),now()),
+  ('10000000-0000-4000-8000-000000000003','authenticated','authenticated','rls_c_0003@example.test',now(),'{"provider":"email","providers":["email"]}'::jsonb,'{"username":"rls_c_0003","display_name":"RLS Outsider","role":"buyer"}'::jsonb,now(),now());
 
 insert into public.orders (id,buyer_id,seller_id,subtotal,total,item_summary)
 values ('20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002',100,100,'RLS cross-user test order');
