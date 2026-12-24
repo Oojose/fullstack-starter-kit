@@ -144,7 +144,7 @@ describe("EscrowPay multi-payee order allocation", () => {
     expect(deliveryFeeSharesFunded(input)).toBe(false);
     expect(deliveryFeeSharesFunded({
       ...input,
-      payments: input.payments.map((p) => ({ ...p, providerLastStatus: "funded", providerFeePayer: "payer", providerFundedAmount: p.amount, providerReleasedAmount: 0, providerRefundedAmount: 0 })),
+      payments: input.payments.map((p) => ({ ...p, status: "funded", providerLastStatus: "funded", providerFeePayer: "payer", providerFundedAmount: p.amount, providerReleasedAmount: 0, providerRefundedAmount: 0 })),
     })).toBe(true);
   });
 });
