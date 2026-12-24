@@ -467,11 +467,11 @@ Deno.serve(async (req: Request) => {
       if (![baselineReleased, baselineRefunded, amount].every(Number.isSafeInteger) || baselineReleased < 0 || baselineRefunded < 0 || amount <= 0) {
         throw new Error("operation baseline or amount is invalid");
       }
-      const completed = ["release","partial_release"].includes(operation.operation)
-        ? released >= baselineReleased + amount
-        : operation.operation === "refund" && refunded >= baselineRefunded + amount;
       const hold = ["under_review","compliance_hold","administrative_hold","on_hold","held"].includes(status) ||
         tx.compliance_hold === true || tx.administrative_hold === true || tx.hold_active === true;
+      const completed = !hold && (["release","partial_release"].includes(operation.operation)
+        ? released >= baselineReleased + amount
+        : operation.operation === "refund" && refunded >= baselineRefunded + amount);
       const fullyRefunded = funded > 0 && refunded === funded && released === 0;
       const fullySettled = funded > 0 && released + refunded === funded;
       const fullyFundedAndHeld = status === "funded" && !hold && funded === expected && released === 0 && refunded === 0;
