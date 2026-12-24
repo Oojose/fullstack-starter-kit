@@ -37,7 +37,7 @@ values
   ('NG', 'bank_transfer', 'escrowpay', 'NGN', true, null, null)
 on conflict (country, method, provider) do update
 set currency = excluded.currency,
-    enabled = excluded.enabled,
+    enabled = false,
     min_minor = excluded.min_minor,
     max_minor = excluded.max_minor;
 
