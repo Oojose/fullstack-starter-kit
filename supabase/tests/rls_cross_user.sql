@@ -38,7 +38,8 @@ select is((select count(*)::integer from public.orders),0,'unrelated user cannot
 select is((select count(*)::integer from public.payments),0,'unrelated user cannot read another payment');
 select is((select count(*)::integer from public.call_sessions),0,'unrelated user cannot read another call session');
 select is((select count(*)::integer from public.profiles),1,'unrelated user sees only their own profile');
-select is((with changed as (update public.orders set item_summary='cross-user write' where id='20000000-0000-4000-8000-000000000001' returning id) select count(*)::integer from changed),0,'unrelated user cannot update another order');
+with changed as (update public.orders set item_summary='cross-user write' where id='20000000-0000-4000-8000-000000000001' returning id)
+select is((select count(*)::integer from changed),0,'unrelated user cannot update another order');
 
 select * from finish();
 rollback;
