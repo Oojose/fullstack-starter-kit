@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: deploy-supabase-edge-functions-production
@@ -35,6 +36,15 @@ jobs:
         run: |
           test "$(git ls-remote https://github.com/Oojose/fullstack-starter-kit.git refs/heads/main | cut -f1)" = "$APPROVED_MAIN_SHA" || {
             echo "::error::main advanced after CI; refusing to deploy a stale commit."
+            exit 1
+          }
+      - name: Require a merged pull request for this main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          merged_pr="$(gh api -H 'Accept: application/vnd.github+json' "/repos/$GITHUB_REPOSITORY/commits/$APPROVED_MAIN_SHA/pulls" --jq 'any(.[]; .merged_at != null and .base.ref == "main")')"
+          test "$merged_pr" = "true" || {
+            echo "::error::This main commit is not associated with a merged pull request; refusing deployment."
             exit 1
           }
       - uses: supabase/setup-cli@v1
