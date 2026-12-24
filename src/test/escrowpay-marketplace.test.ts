@@ -245,7 +245,7 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(scheduler).toContain("syncDeliveryFeePaidAt");
     expect(fundingSync).toContain("providerFeePayer: String(record(row.provider_metadata).fee_payer ?? \"\")");
     expect(fundingSync).toContain('eq("payment_model", "escrowpay_delivery_fee")');
-    expect(fundingSync).toContain("deliveryAgentId: String(order.selected_delivery_agent_id");
+    expect(fundingSync).toContain("deliveryAgentId: String(order.agent_id");
     expect(multiPayee).toContain("matches.length === 1");
     expect(fundingSync).toContain('eq("provider_environment", providerEnvironment)');
     expect(fundingSync).toContain("if (rowsError || orderError) throw");
