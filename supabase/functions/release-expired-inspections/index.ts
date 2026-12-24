@@ -351,6 +351,8 @@ Deno.serve(async (req: Request) => {
       const txMetadata = tx.metadata && typeof tx.metadata === "object" ? tx.metadata as Record<string, unknown> : {};
       const savedMetadata = payment.provider_metadata && typeof payment.provider_metadata === "object"
         ? payment.provider_metadata as Record<string, unknown> : {};
+      const { data: order, error: orderRiskError } = await db.from("orders").select("*").eq("id", payment.order_id).maybeSingle();
+      if (orderRiskError || !order) throw new Error("Could not load the order risk state for operation recovery.");
       const reference = String(txMetadata.tes_order_id ?? String(tx.external_reference ?? "").split(":")[0]);
       const multiPayeeMismatch = typeof savedMetadata.payee_role === "string" && (
         String(txMetadata.tes_payee_role ?? "") !== savedMetadata.payee_role
@@ -373,8 +375,11 @@ Deno.serve(async (req: Request) => {
       if (![baselineReleased, baselineRefunded, amount].every(Number.isSafeInteger) || baselineReleased < 0 || baselineRefunded < 0 || amount <= 0) {
         throw new Error("operation baseline or amount is invalid");
       }
-      const hold = ["under_review","compliance_hold","administrative_hold","on_hold","held"].includes(status) ||
-        tx.compliance_hold === true || tx.administrative_hold === true || tx.hold_active === true;
+      const hold = isEscrowPayFundingHold({
+        paymentStatus: payment.status, paymentMetadata: savedMetadata, orderRiskState: order.risk_state,
+        providerStatus: status,
+        providerMetadata: { ...txMetadata, compliance_hold: tx.compliance_hold, administrative_hold: tx.administrative_hold, hold_active: tx.hold_active },
+      });
       const completed = !hold && (["release","partial_release"].includes(operation.operation)
         ? released >= baselineReleased + amount
         : operation.operation === "refund" && refunded >= baselineRefunded + amount);
@@ -394,9 +399,8 @@ Deno.serve(async (req: Request) => {
           fullyFundedAndHeld ? { status: "funded" } : funded > 0 ? { status: "processing" } : {}),
       }).eq("id", payment.id);
       if (paymentUpdateError) throw new Error("payment state update failed");
-      const { data: reconciledOrder } = await db.from("orders").select("*").eq("id", payment.order_id).maybeSingle();
       await syncOrderProviderStatus(db, payment.order_id, providerEnvironment);
-      if (reconciledOrder) await syncDeliveryFeePaidAt(db, reconciledOrder as unknown as Record<string, unknown>, providerEnvironment);
+      await syncDeliveryFeePaidAt(db, order as unknown as Record<string, unknown>, providerEnvironment);
       const nextStatus = completed ? "succeeded" : hold ? "under_review" : "unknown";
       const { error: operationUpdateError } = await db.from("marketplace_provider_operations").update({
         status: nextStatus,
