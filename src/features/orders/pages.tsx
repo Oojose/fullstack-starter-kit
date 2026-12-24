@@ -245,8 +245,8 @@ export function OrderDetailPage() {
     enabled: Boolean(orderId && Number(data?.deliveryFee ?? 0) > 0),
   });
   const hasTransporter = Boolean(data?.agentId || data?.selectedDeliveryAgentId);
-  const payoutInfo = useQuery({ queryKey: ["order-payout", orderId], queryFn: () => transportersRepository.payoutInfo(orderId!), enabled: (role === "buyer" || role === "seller") && hasTransporter });
-  const offAppTransporter = Boolean(payoutInfo.data && !payoutInfo.data.claimed);   // Unclaimed managed accounts cannot accept handover or provider payment.
+  const transporterStatus = useQuery({ queryKey: ["order-transporter-status", orderId], queryFn: () => transportersRepository.status(orderId!), enabled: (role === "buyer" || role === "seller") && hasTransporter });
+  const offAppTransporter = Boolean(transporterStatus.data && !transporterStatus.data.claimed);   // Unclaimed managed accounts cannot accept handover or provider payment.
 
   const advance = useMutation({
     // Route to the right command based on the order's current status (SHIPPED -> SHIPPED is not a valid transition).
