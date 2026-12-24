@@ -8,7 +8,7 @@ import { enforceRateLimit } from "../_shared/rateLimit.ts";
 import { buildOrderPaymentPlan, buildDeliveryFeePaymentPlan, aggregateProviderOrderState, deliveryFeeSharesFunded, isEscrowPayFeeConfigurationSafe } from "../_shared/escrowpayMultiPayee.ts";
 import type { FeePayer } from "../_shared/feeShare.ts";
 import { getEscrowPayEnvironment } from "../_shared/escrowpayEnvironment.ts";
-import { syncOrderProviderStatus, syncDeliveryFeePaidAt } from "../_shared/escrowpayFundingSync.ts";
+import { syncOrderProviderStatus, syncDeliveryFeePaidAt, isEscrowPayFundingHold } from "../_shared/escrowpayFundingSync.ts";
 
 const providerEnvironment = getEscrowPayEnvironment(Deno.env.get("ESCROWPAY_ENV"));
 
@@ -631,7 +631,7 @@ Deno.serve(async (req) => {
       const transactionId = body.transactionId;
       if (typeof transactionId !== "string") throw new HttpError(400, "transactionId is required.");
       const { data: payment, error: paymentError } = await db.from("payments")
-        .select("id,order_id,payer_id,payee_id,amount,currency,provider_metadata,provider_transaction_id,provider_funded_amount,provider_funded_at")
+        .select("id,order_id,payer_id,payee_id,amount,currency,status,provider_metadata,provider_transaction_id,provider_funded_amount,provider_funded_at")
         .eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).eq("provider_transaction_id", transactionId).maybeSingle();
       if (paymentError) throw new HttpError(500, "Could not load the saved provider payment.");
       if (!payment) throw new HttpError(404, "EscrowPay payment not found.");
@@ -672,8 +672,13 @@ Deno.serve(async (req) => {
         }
       }
       const status = String(tx.status ?? "").toLowerCase();
-      const hold = ["under_review", "compliance_hold", "administrative_hold", "on_hold", "held"].includes(status)
-        || tx.compliance_hold === true || tx.administrative_hold === true || tx.hold_active === true;
+      const hold = isEscrowPayFundingHold({
+        paymentStatus: payment.status,
+        paymentMetadata: savedMetadata,
+        orderRiskState: order.risk_state,
+        providerStatus: status,
+        providerMetadata: { ...transactionMetadata, compliance_hold: tx.compliance_hold, administrative_hold: tx.administrative_hold, hold_active: tx.hold_active },
+      });
       const fundedMinor = Number(tx.funded_minor ?? 0);
       const fundingFeeDeductedMinor = Number(tx.funding_fee_deducted_minor ?? savedMetadata.funding_fee_deducted_minor ?? 0);
       const releasedMinor = Number(tx.released_minor ?? tx.released_amount_minor ?? 0);
