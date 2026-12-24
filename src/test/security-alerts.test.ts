@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import { failedSignInBursts, FAILED_SIGN_IN_WINDOW_MS, payoutAlerts, shouldNotify, formatAlert, parseThresholds, NOTIFY_WINDOW_MS, DEFAULT_LARGE_WITHDRAWAL_MINOR, DEFAULT_HOURLY_PAYOUT_MINOR } from "../shared/securityAlerts";
 
 const t = { largeWithdrawalMinor: 1000, hourlyPayoutMinor: 5000 };
@@ -31,13 +31,8 @@ describe("wiring", () => {
   for (const f of ["ingest-whatsapp-webhook", "ingest-telegram-webhook"])
     it(`${f} records a failed signature`, () => expect(readFileSync(`supabase/functions/${f}/index.ts`, "utf8")).toContain('reportSecurityEvent("webhook_signature_failed"'));
   for (const f of ["payment-webhook", "payout-webhook"])
-    it(`${f} is retired and cannot mutate payment or wallet state`, () => {
-      const source = readFileSync(`supabase/functions/${f}/index.ts`, "utf8");
-      expect(source).toContain("RETIRED_FAIL_CLOSED");
-      expect(source).toContain("status: 410");
-      expect(source).not.toContain("reportSecurityEvent");
-      expect(source).not.toContain("ledger_post");
-      expect(source).not.toContain("initiateTransfer");
+    it(`${f} legacy endpoint is absent from deployable Edge Function source`, () => {
+      expect(existsSync(`supabase/functions/${f}/index.ts`)).toBe(false);
     });
   it("alerting can never break the caller", () => expect(readFileSync("supabase/functions/_shared/securityEvents.ts", "utf8")).toMatch(/catch \(e\)[\s\S]*console\.error/));
   it("events table is append-only and server-written", () => {
