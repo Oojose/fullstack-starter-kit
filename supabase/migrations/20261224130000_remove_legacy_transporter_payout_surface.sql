@@ -46,9 +46,50 @@ $$;
 revoke all on function public.my_transporters() from public, anon;
 grant execute on function public.my_transporters() to authenticated;
 
--- This legacy status RPC has no remaining app caller. Delivery-fee status is now
--- read from provider-confirmed EscrowPay payment rows by the active order panel.
+-- This legacy payout-named RPC is replaced by a status-only, non-financial query.
 drop function if exists public.order_transporter_payout(uuid);
+
+create function public.order_transporter_status(p_order uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public, pg_temp
+as $
+declare
+  v_uid uuid := auth.uid();
+  v_order public.orders%rowtype;
+  v_agent uuid;
+  v_name text;
+  v_managed boolean := false;
+  v_claimed_at timestamptz;
+  v_claimed boolean := false;
+begin
+  if v_uid is null then raise exception 'Not authenticated.' using errcode = '42501'; end if;
+  select * into v_order from public.orders where id = p_order;
+  if not found or (v_uid is distinct from v_order.buyer_id and v_uid is distinct from v_order.seller_id) then
+    raise exception 'Order not found.' using errcode = '42501';
+  end if;
+  v_agent := coalesce(v_order.agent_id, v_order.selected_delivery_agent_id);
+  if v_agent is null then return jsonb_build_object('hasTransporter', false); end if;
+  select display_name into v_name from public.profiles where id = v_agent;
+  select managed, claimed_at into v_managed, v_claimed_at from public.agent_profiles where user_id = v_agent;
+  if found then
+    v_managed := coalesce(v_managed, false);
+    v_claimed := not v_managed or v_claimed_at is not null;
+  else
+    v_managed := false;
+    v_claimed := false;
+  end if;
+  return jsonb_build_object(
+    'hasTransporter', true, 'agentId', v_agent, 'name', v_name,
+    'managed', v_managed, 'claimed', v_claimed
+  );
+end;
+$;
+
+revoke all on function public.order_transporter_status(uuid) from public, anon;
+grant execute on function public.order_transporter_status(uuid) to authenticated;
 
 -- Remove the automatic bank-payout switch. The EscrowPay delivery-fee payment
 -- remains separate from seller releases; no transporter bank transfer is triggered.
