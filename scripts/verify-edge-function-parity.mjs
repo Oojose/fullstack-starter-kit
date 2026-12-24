@@ -7,7 +7,7 @@ async function snapshot(root, current = root, files = new Map()) {
   for (const entry of entries) {
     const absolute = path.join(current, entry.name);
     if (entry.isDirectory()) await snapshot(root, absolute, files);
-    else if (entry.isFile()) {
+    else if (entry.isFile() && !["deno.json", "deno.jsonc", "deno.lock", "import_map.json"].includes(entry.name)) {
       const relative = path.relative(root, absolute).split(path.sep).join("/");
       const digest = createHash("sha256").update(await readFile(absolute)).digest("hex");
       files.set(relative, digest);
