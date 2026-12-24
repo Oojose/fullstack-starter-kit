@@ -1,14 +1,15 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.0";
 import { buildOrderPaymentPlan, aggregateProviderOrderState, deliveryFeeSharesFunded } from "./escrowpayMultiPayee.ts";
 import type { FeePayer } from "./feeShare.ts";
+import type { EscrowPayEnvironment } from "./escrowpayEnvironment.ts";
 
 const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 
-export async function syncOrderProviderStatus(db: ReturnType<typeof createClient<any>>, orderId: string) {
+export async function syncOrderProviderStatus(db: ReturnType<typeof createClient<any>>, orderId: string, providerEnvironment: EscrowPayEnvironment) {
   const [{ data: rows, error: rowsError }, { data: order, error: orderError }] = await Promise.all([
     db.from("payments").select("payer_id,payee_id,amount,status,provider_last_status,provider_settlement_status,refund_status,provider_funded_amount,provider_released_amount,provider_refunded_amount,provider_metadata")
-      .eq("order_id", orderId).eq("provider_name", "escrowpay").eq("payment_model", "escrowpay_marketplace"),
+      .eq("order_id", orderId).eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).eq("payment_model", "escrowpay_marketplace"),
     db.from("orders").select("id,status,marketplace_resolution_status,marketplace_resolution_seller_percent,buyer_id,seller_id,total,platform_commission_pct,deal_agent_id")
       .eq("id", orderId).maybeSingle(),
   ]);
@@ -89,7 +90,7 @@ export async function syncOrderProviderStatus(db: ReturnType<typeof createClient
   return state;
 }
 
-export async function syncDeliveryFeePaidAt(db: ReturnType<typeof createClient<any>>, order: Record<string, unknown>) {
+export async function syncDeliveryFeePaidAt(db: ReturnType<typeof createClient<any>>, order: Record<string, unknown>, providerEnvironment: EscrowPayEnvironment) {
   const feeMinor = Math.round(Number(order.delivery_fee ?? 0) * 100);
   if (!Number.isSafeInteger(feeMinor) || feeMinor <= 0) return false;
   const { data: rows, error } = await db.from("payments").select("payer_id,amount,status,provider_last_status,provider_funded_amount,provider_released_amount,provider_refunded_amount,provider_metadata")
