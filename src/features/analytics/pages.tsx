@@ -6,7 +6,7 @@ import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/ErrorState";
-import { ordersRepository, walletRepository, sourcingRepository } from "@/lib/repositories";
+import { ordersRepository, sourcingRepository } from "@/lib/repositories";
 import { summarizeOrders, summarizeSourcing, type Perspective } from "@/lib/analytics";
 import { useRole } from "@/app/RoleContext";
 import { money } from "@/lib/format";
@@ -17,23 +17,21 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
   return <Card><p className="text-meta uppercase text-body">{label}</p><p className="text-[24px] font-semibold">{value}</p>{hint && <p className="text-[12px] text-body">{hint}</p>}</Card>;
 }
 
-/** Everything here is calculated from the person's own orders and wallet — no estimates, no invented trend lines. */
+/** Everything here is calculated from the person's own orders and sourcing history — no estimates, no invented trend lines. */
 export function AnalyticsPage() {
   const { role, userId } = useRole();
   const orders = useQuery({ queryKey: ["orders", "analytics", role], queryFn: () => ordersRepository.listForBuyer() });
-  const wallet = useQuery({ queryKey: ["wallet", "NGN"], queryFn: () => walletRepository.get("NGN") });
   const sourcing = useQuery({ queryKey: ["sourcing"], queryFn: () => sourcingRepository.list() });
   const perspective: Perspective = role === "seller" ? "seller" : role === "agent" ? "agent" : "buyer";
   const mine = useMemo(() => (orders.data ?? []).filter((o) => (role === "agent" ? o.agentId === userId : true)), [orders.data, role, userId]);
   const stats = useMemo(() => summarizeOrders(mine, perspective), [mine, perspective]);
   const src = useMemo(() => summarizeSourcing(sourcing.data?.requests ?? []), [sourcing.data]);
 
-  if (orders.isLoading || wallet.isLoading) return <div className="space-y-3"><Skeleton className="h-24" /><Skeleton className="h-48" /></div>;
+  if (orders.isLoading || sourcing.isLoading) return <div className="space-y-3"><Skeleton className="h-24" /><Skeleton className="h-48" /></div>;
   if (orders.isError) return <ErrorState message="Analytics couldn't load." onRetry={() => orders.refetch()} />;
 
   const label = perspective === "buyer" ? { value: "Spent", party: "Top sellers" } : perspective === "seller" ? { value: "Sales", party: "Top buyers" } : { value: "Delivery fees earned", party: "Delivered for" };
   const monthMax = Math.max(1, ...stats.months.map((m) => m.value));
-  const received30 = (wallet.data?.activity ?? []).filter((a) => a.direction === "in" && Date.now() - new Date(a.at).getTime() < 30 * 86_400_000).reduce((t, a) => t + a.amountMinor, 0) / 100;
   const hasAnything = stats.total > 0 || src.total > 0;
   const seg = [["Settled", stats.settled, "bg-success"], ["In progress", stats.open, "bg-primary"], ["Disputed", stats.disputed, "bg-danger"], ["Refunded", stats.refunded, "bg-warning"], ["Cancelled", stats.cancelled, "bg-border"]] as const;
 
@@ -95,7 +93,6 @@ export function AnalyticsPage() {
             </Card>
           )}
 
-          <p className="text-[12px] text-body">Money received in the last 30 days (wallet): <b className="text-ink">{money(received30, "NGN")}</b></p>
         </>
       )}
     </div>
