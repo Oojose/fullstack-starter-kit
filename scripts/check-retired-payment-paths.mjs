@@ -39,6 +39,14 @@ async function scan(current) {
 }
 
 for (const root of roots) await scan(root);
+for (const retiredPath of ["src/features/wallet", "src/lib/repositories/wallet.ts", "src/shared/paymentProvider.ts", "src/shared/payout.ts", "src/shared/payoutEngine.ts"]) {
+  try {
+    await stat(retiredPath);
+    violations.push(retiredPath + ": retired wallet/payment source path still exists");
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+}
 for (const slug of retired) {
   try {
     await stat(path.join("supabase/functions", slug));
