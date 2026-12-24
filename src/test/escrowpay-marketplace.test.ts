@@ -126,7 +126,7 @@ describe("EscrowPay marketplace payment migration", () => {
 
   it("gates delivery-fee checkout on an accepted transporter and complete buyer agreement", () => {
     const controls = read("src/features/orders/ContractControls.tsx");
-    const panel = read("src/features/transporters/TransporterPayoutPanel.tsx");
+    const panel = read("src/features/transporters/TransporterPaymentPanel.tsx");
     expect(controls).toContain("const transporterReady = Boolean(order.agentId) && transporterAgreed");
     expect(controls).toContain("Both parties must agree to the selected transporter before payment can begin.");
     const ordersRepository = read("src/lib/repositories/orders.ts");
