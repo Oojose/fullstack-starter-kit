@@ -1,13 +1,10 @@
 name: Deploy Supabase Edge Functions
 
 on:
-  push:
+  workflow_run:
+    workflows: ["security"]
+    types: [completed]
     branches: [main]
-    paths:
-      - "supabase/functions/**"
-      - "supabase/config.toml"
-      - ".github/workflows/deploy-escrowpay.yml"
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -18,7 +15,8 @@ concurrency:
 
 jobs:
   deploy:
-    name: Deploy and prune production Edge Functions
+    name: Deploy, prune and verify production Edge Functions
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'
     runs-on: ubuntu-latest
     environment: production
     env:
@@ -27,11 +25,21 @@ jobs:
       PRODUCTION_ORIGIN: https://fullstack-starter-kit-iwr4.vercel.app
       SUPABASE_URL: https://lsiijedcrbutnelurynw.supabase.co
       SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+      APPROVED_MAIN_SHA: ${{ github.event.workflow_run.head_sha }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: Verify the checked-out commit is still current main
+        run: |
+          test "$(git ls-remote https://github.com/Oojose/fullstack-starter-kit.git refs/heads/main | cut -f1)" = "$APPROVED_MAIN_SHA" || {
+            echo "::error::main advanced after CI; refusing to deploy a stale commit."
+            exit 1
+          }
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.8.0
       - name: Require production deployment credentials
         run: |
           test -n "$SUPABASE_ACCESS_TOKEN" || {
@@ -50,3 +58,10 @@ jobs:
           }
       - name: Probe every gateway-exempt function without a bearer token
         run: node scripts/test-edge-auth-live.mjs
+      - name: Download the deployed function source into an isolated workspace
+        run: |
+          mkdir -p /tmp/edge-deployed/supabase
+          cp supabase/config.toml /tmp/edge-deployed/supabase/config.toml
+          supabase functions download --use-api --project-ref "$PROJECT_ID" --workdir /tmp/edge-deployed
+      - name: Verify deployed function source exactly matches the approved main commit
+        run: node scripts/verify-edge-function-parity.mjs supabase/functions /tmp/edge-deployed/supabase/functions
