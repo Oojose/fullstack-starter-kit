@@ -120,10 +120,11 @@ export const ordersRepository = {
   },
 
   /** Creates the caller's separate EscrowPay delivery-fee transaction. The server derives the payer from auth.uid(). */
-  async payFeeShare(orderId: string): Promise<{ checkoutUrl?: string; amountMinor: number; alreadyFunded?: boolean; notRequired?: boolean }> {
+  async payFeeShare(orderId: string, idempotencyKey?: string): Promise<{ checkoutUrl?: string; amountMinor: number; alreadyFunded?: boolean; notRequired?: boolean }> {
     const result = await invokeFn<{ checkoutUrl?: string; amountMinor: number; alreadyFunded?: boolean; notRequired?: boolean }>(
       "escrowpay-marketplace",
       { action: "create_delivery_fee_checkout", orderId },
+      { idempotencyKey },
     );
     if (!result.alreadyFunded && !result.notRequired && (!result.checkoutUrl || !result.checkoutUrl.startsWith("https://"))) {
       throw new RepositoryError("EscrowPay did not return a valid delivery-fee checkout URL.", "business");
