@@ -231,12 +231,14 @@ async function syncOrderProviderStatus(db: EscrowPayDb, orderId: string) {
     db.from("orders").select("id,status,marketplace_resolution_status,marketplace_resolution_seller_percent,buyer_id,seller_id,total,platform_commission_pct,deal_agent_id")
       .eq("id", orderId).maybeSingle(),
   ]);
-  if (rowsError || orderError || !order || !rows?.length) return "pending";
+  if (rowsError || orderError) throw new HttpError(500, "Could not load provider payees or order for reconciliation.");
+  if (!order || !rows?.length) return "pending";
   let dealAgentCommissionPct = 0;
   if (order.deal_agent_id) {
     const { data: deal, error: dealError } = await db.from("deals").select("commission_pct")
       .eq("order_id", orderId).eq("agent_id", order.deal_agent_id).limit(1).maybeSingle();
-    if (dealError || !deal) return "pending";
+    if (dealError) throw new HttpError(500, "Could not load deal-agent commission for reconciliation.");
+    if (!deal) return "pending";
     dealAgentCommissionPct = Number(deal.commission_pct ?? 0);
   }
   let plan: ReturnType<typeof buildOrderPaymentPlan>;
@@ -311,7 +313,7 @@ async function syncDeliveryFeePaidAt(db: EscrowPayDb, order: Record<string, unkn
   if (!Number.isSafeInteger(feeMinor) || feeMinor <= 0) return false;
   const { data: rows, error } = await db.from("payments").select("payer_id,amount,status,provider_last_status,provider_funded_amount,provider_released_amount,provider_refunded_amount,provider_metadata")
     .eq("order_id", String(order.id)).eq("provider_name", "escrowpay").eq("payment_model", "escrowpay_marketplace");
-  if (error) return false;
+  if (error) throw new HttpError(500, "Could not load delivery-fee payees for reconciliation.");
   const deliveryRows = (rows ?? []).filter((row) =>
     row.provider_metadata && typeof row.provider_metadata === "object"
       && (row.provider_metadata as Record<string, unknown>).payee_role === "delivery_agent"
@@ -329,7 +331,7 @@ async function syncDeliveryFeePaidAt(db: EscrowPayDb, order: Record<string, unkn
   });
   if (funded) {
     const { error: feeUpdateError } = await db.from("orders").update({ fee_share_paid_at: new Date().toISOString() }).eq("id", String(order.id)).is("fee_share_paid_at", null);
-    if (feeUpdateError) return false;
+    if (feeUpdateError) throw new HttpError(500, "Could not persist funded delivery-fee status.");
   }
   return funded;
 }
