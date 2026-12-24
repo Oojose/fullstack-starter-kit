@@ -55,7 +55,7 @@ language plpgsql
 stable
 security definer
 set search_path = public, pg_temp
-as $
+as $$
 declare
   v_uid uuid := auth.uid();
   v_order public.orders%rowtype;
@@ -86,7 +86,7 @@ begin
     'managed', v_managed, 'claimed', v_claimed
   );
 end;
-$;
+$$;
 
 revoke all on function public.order_transporter_status(uuid) from public, anon;
 grant execute on function public.order_transporter_status(uuid) to authenticated;
