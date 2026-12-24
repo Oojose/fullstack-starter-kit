@@ -68,7 +68,7 @@ function KnownTransporterChooser({ order, onDone }: { order: Order; onDone: () =
 export function ChooseAgentPanel({ order }: { order: Order }) {
   const refresh = useRefresh(order.id);
   const [open, setOpen] = useState(false);
-  const [sel, setSel] = useState<Selection>({ mode: "seller_selects", agentId: null });
+  const [sel, setSel] = useState<Selection>({ mode: "seller_known", agentId: null });
   const waitingOnBuyer = order.deliverySelectionMode === "buyer_seller_agree" && order.selectedDeliveryAgentId && !order.deliveryAgentAgreedByBuyer;
   const assign = useMutation({
     mutationFn: () => ordersRepository.selectDeliveryAgent(order.id, { mode: sel.mode, agentId: sel.agentId }),
