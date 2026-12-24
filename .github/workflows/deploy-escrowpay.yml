@@ -46,6 +46,8 @@ jobs:
             echo "::error::Add SUPABASE_ACCESS_TOKEN to the production GitHub environment secrets."
             exit 1
           }
+      - name: Pin EscrowPay to test environment
+        run: supabase secrets set "ESCROWPAY_ENV=test" --project-ref "$PROJECT_ID" --yes
       - name: Deploy repository functions with config-driven JWT verification and prune removed functions
         run: supabase functions deploy --project-ref "$PROJECT_ID" --use-api --prune --yes
       - name: Pin browser CORS origin in Supabase
