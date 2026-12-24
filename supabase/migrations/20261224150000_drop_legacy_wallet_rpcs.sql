@@ -25,3 +25,14 @@ alter table public.seller_profiles
 alter table public.orders
   drop column if exists agent_payout_withdrawal_id,
   drop column if exists agent_payout_note;
+
+alter table public.payments
+  drop column if exists paystack_subaccount_code,
+  drop column if exists paystack_reference;
+
+alter table public.payments
+  drop constraint if exists payments_payment_model_check,
+  add constraint payments_payment_model_check
+    check (payment_model = any (array['legacy'::text, 'escrowpay_marketplace'::text])),
+  add constraint payments_provider_name_check
+    check (provider_name = any (array['legacy'::text, 'escrowpay'::text]));
