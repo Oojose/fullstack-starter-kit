@@ -300,12 +300,13 @@ Deno.serve(async (req: Request) => {
       if (paymentUpdateError) throw new Error("payment reconciliation update failed");
       await syncOrderProviderStatus(db, payment.order_id, providerEnvironment);
       await syncDeliveryFeePaidAt(db, order as unknown as Record<string, unknown>, providerEnvironment);
-      await db.from("reconciliation_runs").insert({
+      const { error: reconciliationRunError } = await db.from("reconciliation_runs").insert({
         currency: payment.currency, severity: hold ? "warning" : "ok", held_minor: held, provider_minor: funded,
         drift_minor: 0,
         snapshot: { payment_id: payment.id, order_id: payment.order_id, provider_transaction_id: payment.provider_transaction_id, provider_status: status, released_minor: released, refunded_minor: refunded },
         findings: hold ? ["Provider compliance or administrative hold is active; no funds operation is permitted."] : [],
       });
+      if (reconciliationRunError) throw new Error("Could not persist the payment reconciliation audit.");
       stats.stuckPaymentsReconciled++;
     } catch {
       stats.failures.push("A stuck payment could not be reconciled; it remains queued for the next scheduled pass.");
