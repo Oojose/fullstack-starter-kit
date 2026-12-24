@@ -1,5 +1,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.0";
 import { handleWebhook } from "../_shared/escrowpayWebhook.ts";
+import { getEscrowPayEnvironment } from "../_shared/escrowpayEnvironment.ts";
+
+const providerEnvironment = getEscrowPayEnvironment(Deno.env.get("ESCROWPAY_ENV"));
 
 /** Deploy with JWT verification OFF: EscrowPay cannot send a Supabase JWT. Trust comes only from the HMAC signature. */
 Deno.serve((req) =>
@@ -10,7 +13,7 @@ Deno.serve((req) =>
       const url = Deno.env.get("SUPABASE_URL")!;
       const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
       const db = createClient(url, service);
-      const { error: insertError } = await db.from("marketplace_provider_webhook_events").insert(row);
+      const { error: insertError } = await db.from("marketplace_provider_webhook_events").insert({ ...row, provider_environment: providerEnvironment });
       const duplicate = insertError?.code === "23505";
       if (insertError && !duplicate) throw new Error("insert failed");
 
