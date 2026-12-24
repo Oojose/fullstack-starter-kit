@@ -389,8 +389,6 @@ export function AdminFinancePage() {
           <MoneyKpi label="Platform revenue" value={o.money.platformRevenueMinor} />
           <MoneyKpi label="Refunds" value={o.money.refundsMinor} />
           <MoneyKpi label="Held in escrow now" value={o.money.heldInEscrowMinor} />
-          <MoneyKpi label="Awaiting payout" value={o.money.outstandingPayoutsMinor} />
-          <MoneyKpi label="Paid out (period)" value={o.money.paidOutMinor} />
           {Object.entries(o.money.earningsByRoleMinor).map(([k, v]) => { const [role, currency] = k.split(":") as [string, string]; return <div key={k} className="rounded-control border border-border bg-surface p-3"><p className="text-[12.5px] text-body">{role === "delivery_agent" ? "Transporter" : role === "deal_agent" ? "Deal broker" : roleName(role)} earnings</p><p className="mt-0.5 text-[20px] font-semibold leading-tight text-ink">{money(Number(v), currency)}</p></div>; })}
         </div>
       )}
