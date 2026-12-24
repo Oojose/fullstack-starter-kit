@@ -10,20 +10,19 @@ const retired = [
 const roots = ["src", "supabase/functions"];
 const violations = [];
 
-async function scan(root, current = root) {
+async function scan(current) {
   for (const entry of await readdir(current, { withFileTypes: true })) {
     const file = path.join(current, entry.name);
     if (entry.isDirectory()) {
       if (entry.name === "node_modules" || entry.name === ".git") continue;
-      await scan(root, file);
+      await scan(file);
       continue;
     }
     if (!entry.isFile() || !/\.(?:ts|tsx|js|jsx)$/.test(entry.name) || /\.test\./.test(entry.name)) continue;
     const source = await readFile(file, "utf8");
     for (const slug of retired) {
-      const escaped = slug.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const invoke = new RegExp(`(?:functions\\.invoke\\s*\\(\\s*["'`]${escaped}["'`]|/functions/v1/${escaped})`);
-      if (invoke.test(source)) violations.push(`${file}: runtime reference to retired function ${slug}`);
+      const invoke = new RegExp("(?:functions\\.invoke\\s*\\(\\s*['\"]" + slug + "['\"]|/functions/v1/" + slug + ")");
+      if (invoke.test(source)) violations.push(file + ": runtime reference to retired function " + slug);
     }
   }
 }
@@ -31,7 +30,7 @@ async function scan(root, current = root) {
 for (const root of roots) await scan(root);
 if (violations.length) {
   console.error("Retired payment/wallet Edge Function references remain:");
-  for (const violation of violations) console.error(`- ${violation}`);
+  for (const violation of violations) console.error("- " + violation);
   process.exit(1);
 }
-console.log(`No runtime references to ${retired.length} retired Paystack/wallet functions remain.`);
+console.log("No runtime references to " + retired.length + " retired Paystack/wallet functions remain.");
