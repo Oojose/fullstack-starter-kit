@@ -42,7 +42,7 @@ describe("back-office access boundaries", () => {
     expect(mfaSql).toContain("auth.jwt()");
   });
   it("legacy wallet deposit review is removed from the back office", () => {
-    expect(layout).toContain('"/admin/deposits": ["finance_operator"]');
+    expect(layout).not.toContain('"/admin/deposits": ["finance_operator"]');
     expect(layout).not.toContain('"/admin/finance": ["finance_operator"]');
     expect(layout).not.toContain('"/admin/transactions": ["finance_operator"');
     expect(layout).not.toContain('"/admin/requests": ["support_agent"');
