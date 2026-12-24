@@ -11,6 +11,7 @@ describe("legacy payment retirement boundaries", () => {
   const repository = read("src/lib/repositories/trust.ts");
   const payments = read("src/features/payments/pages.tsx");
   const types = read("src/integrations/supabase/types.ts");
+  const demo = read("src/lib/trustDemo.ts");
 
   it("drops only obsolete wallet/deposit/withdrawal RPCs without CASCADE", () => {
     for (const fn of ["wallet_summary", "payment_ops_overview", "deposit_decide", "deposit_list_held", "deposit_reconciliation", "admin_list_withdrawals", "my_withdrawal_tier_facts"]) {
@@ -22,6 +23,9 @@ describe("legacy payment retirement boundaries", () => {
     expect(types).not.toContain("wallet_summary:");
     expect(types).not.toContain("payment_ops_overview:");
     expect(payments).not.toContain("Historical account balances");
+    expect(demo.toLowerCase()).not.toContain("paystack");
+    expect(demo).not.toContain("WalletSummary");
+    expect(demo).not.toContain("heldDeposits");
   });
 
   it("keeps compliance review, ledger reconciliation and provider-held settlement protections", () => {
