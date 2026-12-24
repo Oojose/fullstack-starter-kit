@@ -21,7 +21,7 @@ describe("back-office access boundaries", () => {
 
   it("staff navigation is limited to the role's work area", () => {
     expect(layout).toContain('"/admin/support": ["support_agent", "support_lead"]');
-    expect(layout).toContain('"/admin/deposits": ["finance_operator"]');
+    expect(layout).not.toContain('"/admin/deposits": ["finance_operator"]');
     expect(layout).toContain('"/admin/verification": ["verification_reviewer"]');
     expect(layout).toContain('"/admin/jury": ["jury_coordinator"]');
     expect(layout).toContain('"/admin/delivery-alerts": ["logistics_operator"]');
@@ -41,14 +41,14 @@ describe("back-office access boundaries", () => {
     expect(mfaSql).toContain("admin_session_ok()");
     expect(mfaSql).toContain("auth.jwt()");
   });
-  it("finance staff receive only the dedicated deposit-review route", () => {
+  it("legacy wallet deposit review is removed from the back office", () => {
     expect(layout).toContain('"/admin/deposits": ["finance_operator"]');
     expect(layout).not.toContain('"/admin/finance": ["finance_operator"]');
     expect(layout).not.toContain('"/admin/transactions": ["finance_operator"');
     expect(layout).not.toContain('"/admin/requests": ["support_agent"');
     expect(layout).not.toContain('"/admin/disputes": ["dispute_mediator"');
-    expect(routes).toContain("AdminDepositReviewPage");
-    expect(workspace).toContain("moneyRepository.heldDeposits");
+    expect(routes).not.toContain("AdminDepositReviewPage");
+    expect(workspace).not.toContain("moneyRepository.heldDeposits");
   });
 
   it("scopes admin indicators and access results to the authenticated account", () => {
