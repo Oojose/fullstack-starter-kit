@@ -21,7 +21,8 @@ const retiredSymbols = ["walletRepository", "LegacyBalanceSummary", "startTopUp"
   "paystack_subaccount_verified_at",
   "paystack_reference",
   "agent_payout_withdrawal_id",
-  "agent_payout_note"
+  "agent_payout_note",
+  "auto_payout_config"
 ];
 const retiredModules = ["_shared/paymentProvider", "_shared/dvaDeposit", "_shared/dvaProvision", "_shared/virtualAccount", "@/shared/paymentProvider", "_shared/withdrawalSettle", "_shared/payoutEngine", "_shared/payout", "_shared/autoPayout", "_shared/autoPayoutRules", "@/shared/autoPayoutRules", "@/features/wallet"];
 const roots = ["src", "supabase/functions"];
