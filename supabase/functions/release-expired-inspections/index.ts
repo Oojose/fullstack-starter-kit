@@ -161,7 +161,7 @@ Deno.serve(async (req: Request) => {
   if (cronError || cronAuthorized !== true) return json({ error: "Forbidden" }, 403);
   const key = Deno.env.get("ESCROWPAY_SECRET_KEY") ?? Deno.env.get("ESCROWPAY_API_KEY") ?? "";
   if (!key) return json({ error: "EscrowPay server credential is missing" }, 503);
-  const contextRes = await fetch(base + "/credential-context", { headers: headers(key) });
+  const contextRes = await providerFetch(base + "/credential-context", { headers: headers(key) });
   const context = unwrap(await contextRes.json().catch(() => ({})));
   if (!contextRes.ok || context.environment !== providerEnvironment) return json({ error: "EscrowPay credential context does not match configured environment; no provider operation was attempted." }, 503);
 
@@ -338,7 +338,7 @@ Deno.serve(async (req: Request) => {
   for (const payment of stalePayments ?? []) {
     stats.stuckPaymentsChecked++;
     try {
-      const response = await fetch(base + "/transactions/" + encodeURIComponent(payment.provider_transaction_id), { headers: headers(key) });
+      const response = await providerFetch(base + "/transactions/" + encodeURIComponent(payment.provider_transaction_id), { headers: headers(key) });
       const tx = unwrap(await response.json().catch(() => ({})));
       if (!response.ok) throw new Error("provider lookup failed");
       const status = String(tx.status ?? "").toLowerCase();
@@ -442,7 +442,7 @@ Deno.serve(async (req: Request) => {
       if (paymentError || !payment?.provider_transaction_id || payment.order_id !== operation.order_id) {
         throw new Error("payment mapping unavailable or mismatched");
       }
-      const response = await fetch(base + "/transactions/" + encodeURIComponent(payment.provider_transaction_id), { headers: headers(key) });
+      const response = await providerFetch(base + "/transactions/" + encodeURIComponent(payment.provider_transaction_id), { headers: headers(key) });
       const tx = unwrap(await response.json().catch(() => ({})));
       if (!response.ok) throw new Error("provider lookup failed");
       const status = String(tx.status ?? "").toLowerCase();
