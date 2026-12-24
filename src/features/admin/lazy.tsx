@@ -25,7 +25,6 @@ export const AdminLeaderboardsPage = page(() => import("./backoffice"), "AdminLe
 export const AdminUsersPage = page(() => import("./backoffice"), "AdminUsersPage");
 export const AdminTransactionsPage = page(() => import("./backoffice"), "AdminTransactionsPage");
 export const AdminFinancePage = page(() => import("./backoffice"), "AdminFinancePage");
-export const AdminDepositReviewPage = page(() => import("./workspace"), "AdminDepositReviewPage");
 export const AdminRequestsPage = page(() => import("./backoffice"), "AdminRequestsPage");
 export const AdminDisputesPage = page(() => import("./pages"), "AdminDisputesPage");
 export const AdminFeesPage = page(() => import("./pages"), "AdminFeesPage");
