@@ -7,7 +7,17 @@ const retired = [
   "payout-webhook", "payout-banks", "reconcile-deposits", "reconcile-withdrawals",
   "refresh-withdrawal", "request-withdrawal", "set-transporter-payout", "verify-payout-account",
 ];
-const retiredSymbols = ["walletRepository", "LegacyBalanceSummary", "startTopUp", "requestWithdrawal", "refreshWithdrawal", "getVirtualAccount", "requestVirtualAccount", "tryAutoPayout", "autoPayout", "TransporterPayoutPanel", "payoutStatusText", "order_transporter_payout", "Historical account balances", "TES wallet deposits and withdrawals have been retired"];
+const retiredSymbols = ["walletRepository", "LegacyBalanceSummary", "startTopUp", "requestWithdrawal", "refreshWithdrawal", "getVirtualAccount", "requestVirtualAccount", "tryAutoPayout", "autoPayout", "TransporterPayoutPanel", "payoutStatusText", "order_transporter_payout", "Historical account balances", "TES wallet deposits and withdrawals have been retired",
+  "wallet_summary",
+  "payment_ops_overview",
+  "deposit_decide",
+  "deposit_list_held",
+  "deposit_reconciliation",
+  "admin_list_withdrawals",
+  "admin_list_withdrawal_structuring_flags",
+  "admin_resolve_withdrawal_structuring_flag",
+  "my_withdrawal_tier_facts"
+]
 const retiredModules = ["_shared/paymentProvider", "_shared/dvaDeposit", "_shared/dvaProvision", "_shared/virtualAccount", "@/shared/paymentProvider", "_shared/withdrawalSettle", "_shared/payoutEngine", "_shared/payout", "_shared/autoPayout", "_shared/autoPayoutRules", "@/shared/autoPayoutRules"];
 const roots = ["src", "supabase/functions"];
 const violations = [];
