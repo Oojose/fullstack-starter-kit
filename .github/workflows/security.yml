@@ -41,7 +41,7 @@ jobs:
       - name: Start isolated Supabase services with registry backoff
         run: |
           for attempt in 1 2 3 4; do
-            if supabase start --exclude studio,mailpit,edge-runtime,logflare,vector,analytics; then
+            if timeout 8m supabase start --exclude studio,mailpit,edge-runtime,logflare,vector,analytics; then
               exit 0
             fi
             sleep $((attempt * 30))
