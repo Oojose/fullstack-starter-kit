@@ -2,11 +2,11 @@ import { supabase } from "@/lib/supabase";
 import { RepositoryError, notConfiguredError } from "./errors";
 import type {
   CountryRow, DisputeCase, DisputeListItem, DisputeProposal, DisputeQueueRow, JuryAssignment, JuryProfile, LogisticsAlert, MyVerification, PaymentMethodOption,
-  ShipmentView, StaffRow, SupportCategory, SupportMessage, SupportQueueRow, SupportTicket, VerificationQueueRow, WalletSummary,
+  ShipmentView, StaffRow, SupportCategory, SupportMessage, SupportQueueRow, SupportTicket, VerificationQueueRow,
 } from "@/types/trust";
 
 /**
- * Support, disputes, jury, verification, wallet summary, countries and tracking. In production every call is a database function that re-checks who is
+ * Support, disputes, jury, verification, countries and tracking. In production every call is a database function that re-checks who is
  * asking (staff roles, party membership, separation of duties); the screens only decide what to show.
  */
 function client() { if (!supabase) throw notConfiguredError("Supabase"); return supabase; }
@@ -122,7 +122,6 @@ export const verificationRepository = {
 };
 
 export const moneyRepository = {
-  walletSummary(balances: { available: number; reserved: number; pending: number }, currency = "NGN"): Promise<WalletSummary> { return rpc("wallet_summary"); },
   paymentMethods(country = "NG"): Promise<PaymentMethodOption[]> { return rpc("country_payment_methods_available", { p_country: country }); },
   async countries(): Promise<CountryRow[]> {
     const { data, error } = await client().from("countries").select("iso2, name, default_currency, enabled, features").order("name");
