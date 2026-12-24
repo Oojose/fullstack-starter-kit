@@ -1085,10 +1085,10 @@ Deno.serve(async (req) => {
           throw new HttpError(409, "A concurrent refund operation exists. Reconcile before retrying.");
         }
       }
+      let unlockOperation = false;
       try {
         // EscrowPay's multi-seller refund beneficiary identifies the payee share being reversed;
         // EscrowPay routes that share back to the original payer.
-        let unlockOperation = false;
         const result = unwrapData(await ep.request<Record<string, unknown>>(
           `/transactions/${encodeURIComponent(payment.provider_transaction_id)}/refunds`,
           { method: "POST", idempotencyKey, body: { amount_minor: amountMinor, source: "escrow_held", beneficiary_party_id: String(savedPaymentMetadata.payee_party_id ?? ""), reason: String(refundRequest.reason ?? "TES approved refund") } },
