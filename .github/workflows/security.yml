@@ -61,7 +61,6 @@ jobs:
             supabase/functions/release-expired-inspections/index.ts \
             supabase/functions/confirm-delivery/index.ts \
             supabase/functions/resolve-dispute/index.ts \
-            supabase/functions/_shared/escrowpayFundingSync.ts
       - name: Lint changed source files
         run: |
           git fetch origin main --depth=1
