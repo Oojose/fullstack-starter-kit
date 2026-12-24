@@ -22,6 +22,8 @@ describe("legacy payment retirement boundaries", () => {
     expect(schemaCleanup).toContain("drop column if exists paystack_subaccount_code");
     expect(schemaCleanup).toContain("drop table if exists public.auto_payout_config");
     expect(schemaCleanup).toContain("payments_provider_name_check");
+    expect(schemaCleanup).toContain("enabled = false");
+    expect(schemaCleanup).toContain("'escrowpay', 'NGN', false");
     expect(repository).not.toContain('rpc("wallet_summary")');
     expect(repository).not.toContain("walletSummary(");
     expect(types).not.toContain("wallet_summary:");
