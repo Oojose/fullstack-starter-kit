@@ -23,6 +23,7 @@ describe("legacy payment retirement boundaries", () => {
     expect(types).not.toContain("wallet_summary:");
     expect(types).not.toContain("payment_ops_overview:");
     expect(types).not.toContain("paystack_subaccount_code:");
+    expect(types).not.toContain("paystack_reference:");
     expect(types).not.toContain("agent_payout_withdrawal_id:");
     expect(payments).not.toContain("Historical account balances");
     expect(demo.toLowerCase()).not.toContain("paystack");
