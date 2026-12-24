@@ -25,6 +25,9 @@ for (const file of files) {
       file + ": remote esm.sh import is not pinned through Deno npm resolution",
     );
   }
+  if (source.includes("npm:@supabase/supabase-js@2.45.0")) {
+    failures.push(file + ": Supabase JS SDK must be aligned to 2.118.0");
+  }
   if (/npm:[^"'\s]+@latest/.test(source)) {
     failures.push(file + ": floating npm @latest specifier is not allowed");
   }
