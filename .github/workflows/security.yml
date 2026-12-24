@@ -50,6 +50,8 @@ jobs:
           exit 1
       - name: Apply all migrations without seed data
         run: supabase db reset --local --no-seed
+      - name: Run database security tests
+        run: supabase test db --local
       - name: Stop isolated Supabase services
         if: always()
         run: supabase stop --no-backup
