@@ -9,7 +9,7 @@ export type EscrowPayClient = {
   transaction(id: string): Promise<Record<string, unknown>>;
 };
 
-export function createEscrowPayClient(apiKey: string, fetcher: typeof fetch = fetch): EscrowPayClient {
+export function createEscrowPayClient(apiKey: string, fetcher: typeof fetch = fetch, environment?: "test" | "live"): EscrowPayClient {
   // The provider credential-context endpoint is authoritative; never infer environment from a key prefix.
   if (!apiKey.trim()) throw new EscrowPayError("EscrowPay server credentials are missing.", 503, "credentials_missing");
 
@@ -34,7 +34,7 @@ export function createEscrowPayClient(apiKey: string, fetcher: typeof fetch = fe
     return (payload ?? {}) as T;
   }
 
-  const expectedEnvironment = getEscrowPayEnvironment();
+  const expectedEnvironment = getEscrowPayEnvironment(environment);
 
   async function assertConfiguredBook(): Promise<void> {
     const context = await rawRequest<Record<string, unknown>>("/credential-context");
