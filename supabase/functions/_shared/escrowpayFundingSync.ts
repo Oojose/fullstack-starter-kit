@@ -105,7 +105,7 @@ export async function syncDeliveryFeePaidAt(db: ReturnType<typeof createClient<a
   const funded = deliveryFeeSharesFunded({
     feeMinor, payer: (order.fee_payer ?? "seller_pays") as FeePayer,
     buyerId: String(order.buyer_id), sellerId: String(order.seller_id),
-    deliveryAgentId: String(order.selected_delivery_agent_id ?? ""),
+    deliveryAgentId: String(order.agent_id ?? order.selected_delivery_agent_id ?? ""),
     payments: deliveryRows.map((row) => ({
       payerId: String(row.payer_id), payeeId: String(row.payee_id), amount: Number(row.amount),
       payeeRole: String((row.provider_metadata as Record<string, unknown>).payee_role ?? ""), status: row.status,
