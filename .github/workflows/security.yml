@@ -4,8 +4,8 @@ on:
   pull_request:
   schedule: [{ cron: "17 5 * * 1" }]     # weekly, to catch newly published advisories
 concurrency:
-  group: security-ci-${{ github.repository }}
-  cancel-in-progress: false
+  group: security-ci-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
