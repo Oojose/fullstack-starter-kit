@@ -81,6 +81,13 @@ describe("transporter and payout rules (static checks)", () => {
     expect(source).toMatch(/return jsonResponse\(\{ error: .*account creation is disabled.*\}, 409\)/i);
     expect(source).not.toMatch(/auth\.admin\.createUser|ledger_post_batch|initiateTransfer/);
   });
+  it("removes bank payout data from the transporter address book RPC", () => {
+    const sql = read("../../supabase/migrations/20261224130000_remove_legacy_transporter_payout_surface.sql");
+    expect(sql).toContain("drop column if exists auto_payout");
+    expect(sql).toContain("revoke all on function public.my_transporters() from public, anon");
+    expect(sql).not.toContain("bank_name");
+    expect(sql).not.toContain("account_last4");
+  });
   it("the address book and generated accounts can't be written by signed-in users directly", () => {
     const sql = read("../../supabase/migrations/20261030120000_transporters_and_auto_payout.sql");
     expect(sql).toMatch(/revoke insert, update, delete on known_transporters from authenticated, anon/);
