@@ -33,18 +33,23 @@ end
 $function$;
 
 do $$
-declare r record;
 begin
-  for r in select jobid, jobname from cron.job
-    where jobname in ('edge-deliver-notifications','edge-expire-delivery-offers','edge-expire-sourcing-offers')
-  loop
-    perform cron.unschedule(r.jobid);
-  end loop;
-  perform cron.schedule('edge-deliver-notifications','* * * * *',$cmd$select public.invoke_edge_cron('deliver-notifications','cron_secret');$cmd$);
-  perform cron.schedule('edge-expire-delivery-offers','* * * * *',$cmd$select public.invoke_edge_cron('expire-and-advance-delivery-offers','cron_secret');$cmd$);
-  perform cron.schedule('edge-expire-sourcing-offers','* * * * *',$cmd$select public.invoke_edge_cron('expire-sourcing-offers','cron_secret');$cmd$);
+  -- Update existing registrations by their target slug to avoid duplicate schedules.
+  update cron.job set command = $cmd$select public.invoke_edge_cron('deliver-notifications','cron_secret');$cmd$
+    where command like '%deliver-notifications%';
+  if not found then perform cron.schedule('edge-deliver-notifications','* * * * *',$cmd$select public.invoke_edge_cron('deliver-notifications','cron_secret');$cmd$); end if;
+
+  update cron.job set command = $cmd$select public.invoke_edge_cron('expire-and-advance-delivery-offers','cron_secret');$cmd$
+    where command like '%expire-and-advance-delivery-offers%';
+  if not found then perform cron.schedule('edge-expire-delivery-offers','* * * * *',$cmd$select public.invoke_edge_cron('expire-and-advance-delivery-offers','cron_secret');$cmd$); end if;
+
+  update cron.job set command = $cmd$select public.invoke_edge_cron('expire-sourcing-offers','cron_secret');$cmd$
+    where command like '%expire-sourcing-offers%';
+  if not found then perform cron.schedule('edge-expire-sourcing-offers','* * * * *',$cmd$select public.invoke_edge_cron('expire-sourcing-offers','cron_secret');$cmd$); end if;
+
   update cron.job set command = $cmd$select public.invoke_edge_cron('release-expired-inspections','cron_secret');$cmd$
-    where jobname = 'edge-release-expired-inspections';
+    where command like '%release-expired-inspections%';
+  if not found then perform cron.schedule('edge-release-expired-inspections','* * * * *',$cmd$select public.invoke_edge_cron('release-expired-inspections','cron_secret');$cmd$); end if;
 end $$;
 
 revoke all on function public.invoke_edge_cron(text,text) from public, anon, authenticated;
