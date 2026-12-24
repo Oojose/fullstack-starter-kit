@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 
 const read = (path: string) => readFileSync(path, "utf8");
 
@@ -216,7 +216,6 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(edge).toContain("payout.payout_eligible");
   });
   it("hard-disables Paystack provider configuration", () => {
-    const provider = read("supabase/functions/_shared/paymentProvider.ts");
-    expect(provider).toContain("return null;");
+    expect(existsSync("supabase/functions/_shared/paymentProvider.ts")).toBe(false);
   });
 });
