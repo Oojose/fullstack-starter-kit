@@ -215,6 +215,36 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(edge).toContain("payout.account_name_match !== true");
     expect(edge).toContain("payout.payout_eligible");
   });
+  it("keeps compliance-held manual reconciliations in funding review", () => {
+    expect(edge).toContain("const hold = [\"under_review\", \"compliance_hold\", \"administrative_hold\", \"on_hold\", \"held\"]");
+    expect(edge).toContain("const fundingReview = hold ||");
+    expect(edge).toContain("provider_compliance_hold: hold");
+    expect(edge).toContain("status: hold || fundingReview ? \"funding_review\"");
+  });
+
+  it("never unlocks an unknown release/refund outcome", () => {
+    expect(edge).toContain("status: definiteRejection ? \"failed\" : \"unknown\"");
+    expect(edge).toContain("unlockOperation = definiteRejection && !failureJournalError");
+    expect(edge).toContain("if (unlockOperation)");
+    expect(edge).toContain("Release amount is calculated from the provider-confirmed held balance");
+    expect(edge).toContain("const amountMinor = availableMinor;");
+  });
+
+  it("uses strict payee-aware fee-payer reconciliation in the scheduled worker", () => {
+    expect(scheduler).toContain("buildOrderPaymentPlan");
+    expect(scheduler).toContain("providerFeePayer: String(record(row.provider_metadata).fee_payer ?? \"\")");
+    expect(scheduler).toContain("if (rowsError || orderError) throw");
+    expect(scheduler).toContain("if (error) throw new Error(\"Could not load delivery-fee payees");
+  });
+
+  it("checks bounded provider calls and decouples webhook acknowledgement from processing", () => {
+    expect(client).toContain("AbortSignal.timeout(15_000)");
+    expect(scheduler).toContain("AbortSignal.timeout(15_000)");
+    const receiver = read("supabase/functions/escrowpay-webhook/index.ts");
+    expect(receiver).not.toContain("/functions/v1/release-expired-inspections");
+    expect(receiver).toContain("return duplicate ? \"duplicate\" : \"stored\";");
+  });
+
   it("hard-disables Paystack provider configuration", () => {
     const provider = read("supabase/functions/_shared/paymentProvider.ts");
     expect(provider).toContain("return null;");
