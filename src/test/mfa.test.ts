@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import { jwtAal, mfaDecision, parseAdminRequirement, parseWithdrawalRequirement } from "../shared/mfa";
 
 const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
@@ -54,28 +54,19 @@ describe("wiring", () => {
     expect(guard).toContain('jwtAal(req.headers.get("Authorization"))');
     expect(guard).toContain("mfaDecision(");
   });
-  it("legacy wallet withdrawals are retired and gateway JWT verification remains enabled", () => {
-    const s = read("request-withdrawal");
-    expect(s).toContain("LEGACY_WITHDRAWAL_RETIRED");
-    expect(s).toContain("status: 410");
-    expect(s).not.toContain("ledger_post");
-    expect(s).not.toContain("initiateTransfer");
+  it("legacy wallet withdrawal endpoint and gateway configuration are removed", () => {
+    expect(existsSync("supabase/functions/request-withdrawal/index.ts")).toBe(false);
     const config = readFileSync("supabase/config.toml", "utf8");
-    const section = config.match(/\[functions\.request-withdrawal\]([\s\S]*?)(?=\n\[|$)/);
-    expect(section?.[1]).toContain("verify_jwt = true");
+    expect(config).not.toContain("[functions.request-withdrawal]");
   });
   it("fails closed when the check cannot run", () => expect(readFileSync("supabase/functions/_shared/mfaGuard.ts", "utf8")).toMatch(/if \(error\) throw new HttpError\(503/));
   it("the back office screen is behind the gate", () => expect(readFileSync("src/features/admin/AdminLayout.tsx", "utf8")).toContain("<AdminMfaGate>"));
-  it("wallet screens are removed and legacy withdrawal remains retired", () => {
+  it("wallet and withdrawal screens are absent", () => {
     const routes = readFileSync("src/app/routes.tsx", "utf8");
-    expect(routes).toContain('path="wallet" element={<Navigate to="/buyer/payments" replace />}');
+    expect(routes).not.toContain("<WalletPage");
     const payments = readFileSync("src/features/payments/pages.tsx", "utf8");
     expect(payments).not.toContain("WithdrawForm");
-    const withdrawal = readFileSync("supabase/functions/request-withdrawal/index.ts", "utf8");
-    expect(withdrawal).toContain("LEGACY_WITHDRAWAL_RETIRED");
-    expect(withdrawal).toContain("status: 410");
-    expect(withdrawal).not.toContain("ledger_post");
-    expect(withdrawal).not.toContain("initiateTransfer");
+    expect(payments).not.toContain("WithdrawalLevelCard");
   });
   it("Settings → Security offers set-up", () => expect(readFileSync("src/features/settings/AccountSections.tsx", "utf8")).toMatch(/<TwoStepCard(?:\s+intro="[^"]*")?\s*\/>/));
 });
