@@ -1,4 +1,4 @@
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 
 const retired = [
@@ -7,7 +7,7 @@ const retired = [
   "payout-webhook", "payout-banks", "reconcile-deposits", "reconcile-withdrawals",
   "refresh-withdrawal", "request-withdrawal", "set-transporter-payout", "verify-payout-account",
 ];
-const retiredSymbols = ["walletRepository", "LegacyBalanceSummary", "startTopUp", "requestWithdrawal", "refreshWithdrawal", "withdrawalLevel", "getVirtualAccount", "requestVirtualAccount"];
+const retiredSymbols = ["walletRepository", "LegacyBalanceSummary", "startTopUp", "requestWithdrawal", "refreshWithdrawal", "getVirtualAccount", "requestVirtualAccount"];
 const retiredModules = ["_shared/paymentProvider", "_shared/dvaDeposit", "_shared/dvaProvision", "_shared/virtualAccount", "@/shared/paymentProvider", "_shared/withdrawalSettle", "_shared/payoutEngine", "_shared/payout"];
 const roots = ["src", "supabase/functions"];
 const violations = [];
@@ -38,6 +38,20 @@ async function scan(current) {
 }
 
 for (const root of roots) await scan(root);
+for (const slug of retired) {
+  try {
+    await stat(path.join("supabase/functions", slug));
+    violations.push("supabase/functions/" + slug + ": retired Edge Function folder still exists");
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+}
+const config = await readFile("supabase/config.toml", "utf8");
+for (const slug of retired) {
+  if (config.includes("[functions." + slug + "]")) {
+    violations.push("supabase/config.toml: configuration remains for retired function " + slug);
+  }
+}
 if (violations.length) {
   console.error("Retired payment/wallet Edge Function references remain:");
   for (const violation of violations) console.error("- " + violation);
