@@ -584,7 +584,7 @@ Deno.serve(async (req) => {
       );
       const providerFeeFunded = deliveryFeeSharesFunded({
         feeMinor, payer: (order.fee_payer ?? "seller_pays") as FeePayer,
-        buyerId: order.buyer_id, sellerId: order.seller_id, deliveryAgentId: String(order.agent_id ?? order.selected_delivery_agent_id ?? ""),
+        buyerId: order.buyer_id, sellerId: order.seller_id, deliveryAgentId: String(order.agent_id ?? ""),
         payments: deliveryRows.map((row) => ({
           payerId: row.payer_id, payeeId: row.payee_id, amount: Number(row.amount),
           payeeRole: String((row.provider_metadata as Record<string, unknown>).payee_role ?? ""),
