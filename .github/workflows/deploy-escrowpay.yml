@@ -65,6 +65,10 @@ jobs:
             echo "::error::Add SUPABASE_ACCESS_TOKEN to the production GitHub environment secrets."
             exit 1
           }
+      - name: Preview production database migrations
+        run: supabase db push --dry-run --remote="$PROJECT_ID"
+      - name: Apply reviewed production database migrations
+        run: supabase db push --remote="$PROJECT_ID" --yes
       - name: Pin EscrowPay to test environment
         run: supabase secrets set "ESCROWPAY_ENV=test" --project-ref "$PROJECT_ID" --yes
       - name: Deploy repository functions with config-driven JWT verification and prune removed functions

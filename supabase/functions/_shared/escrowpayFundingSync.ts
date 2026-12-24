@@ -1,4 +1,4 @@
-import { createClient } from "npm:@supabase/supabase-js@2.45.0";
+import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { buildOrderPaymentPlan, aggregateProviderOrderState, deliveryFeeSharesFunded } from "./escrowpayMultiPayee.ts";
 import type { FeePayer } from "./feeShare.ts";
 import type { EscrowPayEnvironment } from "./escrowpayEnvironment.ts";

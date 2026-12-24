@@ -1,4 +1,4 @@
-import { createClient } from "npm:@supabase/supabase-js@2.45.0";
+import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { isServiceRoleBearer } from "../_shared/requireServiceRole.ts";
 import { syncOrderProviderStatus, syncDeliveryFeePaidAt, isEscrowPayFundingHold } from "../_shared/escrowpayFundingSync.ts";
 import { getEscrowPayEnvironment } from "../_shared/escrowpayEnvironment.ts";
