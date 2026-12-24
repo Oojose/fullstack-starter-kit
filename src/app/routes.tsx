@@ -33,7 +33,7 @@ import { SourcerProfilePage } from "@/features/sourcing/ProfilePage";
 import { routeBase } from "@/app/nav";
 import { LandingPage } from "@/features/public/LandingPage";
 import { PrivacyPage, TermsPage, CookiesPage, FundsPolicyPage } from "@/features/legal/pages";
-import { AdminGate, AdminDisputesPage, AdminFeesPage, AdminCommissionPage, AdminDispatchPage, AdminOverviewPage, AdminLeaderboardsPage, AdminUsersPage, AdminTransactionsPage, AdminFinancePage, AdminDepositReviewPage, AdminRequestsPage, AdminSourcersPage, AdminSourcerDispatchPage, AdminCategoriesPage, AdminAuditPage, AdminSupportPage, AdminDisputeWorkspacePage, AdminVerificationPage, AdminLogisticsPage, AdminCountriesPage, AdminStaffPage, AdminJuryPage } from "@/features/admin/lazy";
+import { AdminGate, AdminDisputesPage, AdminFeesPage, AdminCommissionPage, AdminDispatchPage, AdminOverviewPage, AdminLeaderboardsPage, AdminUsersPage, AdminTransactionsPage, AdminFinancePage, AdminRequestsPage, AdminSourcersPage, AdminSourcerDispatchPage, AdminCategoriesPage, AdminAuditPage, AdminSupportPage, AdminDisputeWorkspacePage, AdminVerificationPage, AdminLogisticsPage, AdminCountriesPage, AdminStaffPage, AdminJuryPage } from "@/features/admin/lazy";
 import { SupportListPage, SupportTicketPage } from "@/features/trust/SupportPages";
 import { DisputesListPage, DisputeDetailPage, OpenDisputePage } from "@/features/trust/DisputePages";
 import { VerificationPage } from "@/features/trust/VerificationPage";
@@ -81,7 +81,6 @@ export const adminRoutes = (
         <Route path="users" element={<Suspense fallback={null}><AdminUsersPage /></Suspense>} />
         <Route path="transactions" element={<Suspense fallback={null}><AdminTransactionsPage /></Suspense>} />
         <Route path="finance" element={<Suspense fallback={null}><AdminFinancePage /></Suspense>} />
-        <Route path="deposits" element={<Suspense fallback={null}><AdminDepositReviewPage /></Suspense>} />
         <Route path="requests" element={<Suspense fallback={null}><AdminRequestsPage /></Suspense>} />
         <Route path="support" element={<Suspense fallback={null}><AdminSupportPage /></Suspense>} />
         <Route path="cases" element={<Suspense fallback={null}><AdminDisputeWorkspacePage /></Suspense>} />
