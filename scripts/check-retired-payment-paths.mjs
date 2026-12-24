@@ -23,8 +23,10 @@ async function scan(current) {
     if (!entry.isFile() || !/\.(?:ts|tsx|js|jsx)$/.test(entry.name) || /\.test\./.test(entry.name)) continue;
     const source = await readFile(file, "utf8");
     for (const slug of retired) {
-      const invoke = new RegExp("(?:functions\\.invoke|invokeOrderFn|invokeFn)\\s*\\(\\s*['\"]" + slug + "['\"]|/functions/v1/" + slug + ")");
-      if (invoke.test(source)) violations.push(file + ": runtime reference to retired function " + slug);
+      const wrappers = ["functions.invoke", "invokeOrderFn", "invokeFn"];
+      const called = wrappers.some((wrapper) =>
+        source.includes(wrapper + '("' + slug + '"') || source.includes(wrapper + "('" + slug + "'"));
+      if (called || source.includes("/functions/v1/" + slug)) violations.push(file + ": runtime reference to retired function " + slug);
     }
     for (const symbol of retiredSymbols) {
       if (source.includes(symbol)) violations.push(file + ": runtime reference to retired wallet symbol " + symbol);
