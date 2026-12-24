@@ -14,6 +14,7 @@ import {
   periodRange, previousRange, defaultBucket, changePct, PERIOD_LABEL, type PeriodKey, type Range, type LeaderRole, type SeriesMetric, type Bucket, type AdminOverview, type MoneyByCurrency,
 } from "@/lib/adminMetrics";
 import { pushToast } from "@/lib/toast-store";
+import { MoneyCheck } from "./MoneyCheck";
 import { ROLE_LABEL } from "@/app/nav";
 import type { Role } from "@/types/domain";
 
@@ -152,6 +153,7 @@ export function AdminOverviewPage() {
         </div>
       </ScreenHeader>
       {error && <p role="alert" className="rounded-control bg-warning-subtle px-3 py-2 text-[13px]">{error}</p>}
+      {showMoneyCheck && <MoneyCheck />}
       {cur.isLoading && <Loading />}
       {cur.isError && <ErrorState message={errMsg(cur.error)} onRetry={() => cur.refetch()} />}
       {o && (<>
@@ -373,6 +375,7 @@ export function AdminTransactionsPage() {
 
 // ------------------------------------------------------------------ finance
 export function AdminFinancePage() {
+  const showMoneyCheck = true;
   const { p, setP, range, error } = useRange("last30");
   const ov = useQuery({ queryKey: ["bo-overview", rangeKey(range)], queryFn: () => backofficeRepository.overview(range!), enabled: Boolean(range) });
   const o = ov.data;
