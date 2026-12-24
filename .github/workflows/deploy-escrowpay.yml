@@ -65,12 +65,16 @@ jobs:
             echo "::error::Add SUPABASE_ACCESS_TOKEN to the production GitHub environment secrets."
             exit 1
           }
+      - name: Preview production database migrations
+        run: supabase db push --dry-run --remote="$PROJECT_ID"
+      - name: Apply reviewed production database migrations
+        run: supabase db push --remote="$PROJECT_ID" --yes
       - name: Pin EscrowPay to test environment
-        run: supabase secrets set "ESCROWPAY_ENV=test" --project-ref "$PROJECT_ID" --yes
+        run: supabase secrets set "ESCROWPAY_ENV=test" --remote="$PROJECT_ID" --yes
       - name: Deploy repository functions with config-driven JWT verification and prune removed functions
         run: supabase functions deploy --remote="$PROJECT_ID" --use-api --prune --yes
       - name: Pin browser CORS origin in Supabase
-        run: supabase secrets set "ALLOWED_ORIGIN=$PRODUCTION_ORIGIN" --project-ref "$PROJECT_ID" --yes
+        run: supabase secrets set "ALLOWED_ORIGIN=$PRODUCTION_ORIGIN" --remote="$PROJECT_ID" --yes
       - name: Require the public Supabase key for unauthenticated-call probes
         run: |
           test -n "$SUPABASE_ANON_KEY" || {
