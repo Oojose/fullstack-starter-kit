@@ -569,8 +569,8 @@ Deno.serve(async (req) => {
         throw new HttpError(409, error instanceof Error ? error.message : "Delivery-fee allocation is invalid.");
       }
       const { data: existingFeeRows, error: existingFeeError } = await db.from("payments")
-        .select("payer_id,amount,status,provider_last_status,provider_funded_amount,provider_released_amount,provider_refunded_amount,provider_metadata")
-        .eq("order_id", orderId).eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).eq("payment_model", "escrowpay_marketplace");
+        .select("payer_id,payee_id,amount,status,payment_model,provider_last_status,provider_funded_amount,provider_released_amount,provider_refunded_amount,provider_metadata")
+        .eq("order_id", orderId).eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).in("payment_model", ["escrowpay_marketplace", "escrowpay_delivery_fee"]);
       if (existingFeeError) throw new HttpError(500, "Could not verify existing delivery-fee transactions.");
       const legacyDeliveryRows = (existingFeeRows ?? []).filter((row) => {
         const metadata = row.provider_metadata && typeof row.provider_metadata === "object" ? row.provider_metadata as Record<string, unknown> : {};
@@ -578,16 +578,17 @@ Deno.serve(async (req) => {
       });
       if (legacyDeliveryRows.length) throw new HttpError(409, "A legacy single-payee EscrowPay transaction exists for this order. Delivery-fee migration requires manual reconciliation before another checkout.");
       const deliveryRows = (existingFeeRows ?? []).filter((row) =>
-        row.provider_metadata && typeof row.provider_metadata === "object"
+        row.payment_model === "escrowpay_delivery_fee"
+          && row.provider_metadata && typeof row.provider_metadata === "object"
           && (row.provider_metadata as Record<string, unknown>).payee_role === "delivery_agent"
       );
       const providerFeeFunded = deliveryFeeSharesFunded({
         feeMinor, payer: (order.fee_payer ?? "seller_pays") as FeePayer,
-        buyerId: order.buyer_id, sellerId: order.seller_id,
+        buyerId: order.buyer_id, sellerId: order.seller_id, deliveryAgentId: String(order.agent_id ?? order.selected_delivery_agent_id ?? ""),
         payments: deliveryRows.map((row) => ({
-          payerId: row.payer_id, amount: Number(row.amount),
+          payerId: row.payer_id, payeeId: row.payee_id, amount: Number(row.amount),
           payeeRole: String((row.provider_metadata as Record<string, unknown>).payee_role ?? ""),
-          providerLastStatus: row.provider_last_status, status: row.status,
+          providerLastStatus: row.provider_last_status, status: row.status, providerFeePayer: String((row.provider_metadata as Record<string, unknown>).fee_payer ?? ""),
           providerFundedAmount: row.provider_funded_amount == null ? null : Number(row.provider_funded_amount),
           providerFundingFeeDeductedAmount: Number((row.provider_metadata as Record<string, unknown>).funding_fee_deducted_minor ?? 0) / 100,
           providerReleasedAmount: Number(row.provider_released_amount ?? 0), providerRefundedAmount: Number(row.provider_refunded_amount ?? 0),
