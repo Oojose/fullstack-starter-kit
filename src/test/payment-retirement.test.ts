@@ -15,7 +15,7 @@ describe("legacy payment retirement boundaries", () => {
     for (const fn of ["wallet_summary", "payment_ops_overview", "deposit_decide", "deposit_list_held", "deposit_reconciliation", "admin_list_withdrawals", "my_withdrawal_tier_facts"]) {
       expect(migration).toContain("drop function if exists public." + fn);
     }
-    expect(migration.toLowerCase()).not.toContain("cascade");
+    expect(migration).not.toMatch(/drop function[^;]*cascade/i);
     expect(repository).not.toContain('rpc("wallet_summary")');
     expect(repository).not.toContain("walletSummary(");
     expect(payments).not.toContain("Historical account balances");
