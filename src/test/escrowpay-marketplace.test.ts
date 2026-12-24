@@ -11,9 +11,9 @@ describe("EscrowPay marketplace payment migration", () => {
 
   it("processes signed webhooks inline and records deduplicated operator alerts", () => {
     const receiver = read("supabase/functions/escrowpay-webhook/index.ts");
-    expect(receiver).toContain('/functions/v1/release-expired-inspections');
-    expect(receiver).toContain("await fetch(url +");
-    expect(receiver).toContain("marketplace_provider_webhook_alerts");
+    expect(receiver).not.toContain('/functions/v1/release-expired-inspections');
+    expect(receiver).toContain("return duplicate ? \"duplicate\" : \"stored\";");
+    expect(scheduler).toContain("marketplace_provider_webhook_events");
     expect(scheduler).toContain("isServiceRoleBearer");
     expect(scheduler).toContain("retry_exhausted");
     expect(scheduler).toContain("alertOperators(db, event.id");
