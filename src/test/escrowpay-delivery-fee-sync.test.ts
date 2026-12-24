@@ -37,6 +37,7 @@ describe("EscrowPay delivery-fee funding reconciliation", () => {
 
   it("requires the payer fee rule and complete provider funding without release/refund", () => {
     expect(deliveryFeeSharesFunded(input([{ ...valid, providerFeePayer: "payee" }]))).toBe(false);
+    expect(deliveryFeeSharesFunded(input([{ ...valid, status: "processing" }]))).toBe(false);
     expect(deliveryFeeSharesFunded(input([{ ...valid, providerFundedAmount: 99 }]))).toBe(false);
     expect(deliveryFeeSharesFunded(input([{ ...valid, providerReleasedAmount: 1 }]))).toBe(false);
     expect(deliveryFeeSharesFunded(input([{ ...valid, providerRefundedAmount: 1 }]))).toBe(false);
