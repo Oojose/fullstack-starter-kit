@@ -5,7 +5,8 @@ const read = (p: string) => readFileSync(p, "utf8");
 
 describe("legacy payment retirement boundaries", () => {
   const migration = read("supabase/migrations/20261224150000_drop_legacy_wallet_rpcs.sql");
-  const retirement = read("supabase/migrations/20261224130000_remove_legacy_transporter_payout_surface.sql");
+  const retirement = read("supabase/migrations/20261224160000_remove_legacy_transporter_payout_surface.sql");
+  const schemaCleanup = read("supabase/migrations/20261224161000_retire_legacy_paystack_schema.sql");
   const ledger = read("supabase/functions/reconcile-ledger/index.ts");
   const settlement = read("supabase/functions/_shared/settleOrder.ts");
   const repository = read("src/lib/repositories/trust.ts");
@@ -18,6 +19,9 @@ describe("legacy payment retirement boundaries", () => {
       expect(migration).toContain("drop function if exists public." + fn);
     }
     expect(migration).not.toMatch(/drop function[^;]*cascade/i);
+    expect(schemaCleanup).toContain("drop column if exists paystack_subaccount_code");
+    expect(schemaCleanup).toContain("drop table if exists public.auto_payout_config");
+    expect(schemaCleanup).toContain("payments_provider_name_check");
     expect(repository).not.toContain('rpc("wallet_summary")');
     expect(repository).not.toContain("walletSummary(");
     expect(types).not.toContain("wallet_summary:");
