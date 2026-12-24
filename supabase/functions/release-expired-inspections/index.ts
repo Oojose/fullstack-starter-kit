@@ -79,7 +79,7 @@ Deno.serve(async (req: Request) => {
       if (paymentLookupError) throw new Error("Could not load the provider payment mapping.");
       if (!payment) {
         const { data: sourcingPayment, error: sourcingLookupError } = await db.from("sourcing_provider_payments").select("id,request_id")
-          .eq("provider_transaction_id", event.provider_transaction_id).maybeSingle();
+          .eq("provider_environment", providerEnvironment).eq("provider_transaction_id", event.provider_transaction_id).maybeSingle();
         if (sourcingLookupError) throw new Error("Could not load the sourcing payment mapping.");
         if (!sourcingPayment) throw new Error("Payment mapping is not available yet.");
         const result = await callSourcingEscrow(url, service, { action: "process_provider_event", transactionId: event.provider_transaction_id });
