@@ -32,25 +32,12 @@ begin
 end
 $function$;
 
-do $$
-begin
-  -- Update existing registrations by their target slug to avoid duplicate schedules.
-  update cron.job set command = $cmd$select public.invoke_edge_cron('deliver-notifications','cron_secret');$cmd$
-    where command like '%deliver-notifications%';
-  if not found then perform cron.schedule('edge-deliver-notifications','* * * * *',$cmd$select public.invoke_edge_cron('deliver-notifications','cron_secret');$cmd$); end if;
-
-  update cron.job set command = $cmd$select public.invoke_edge_cron('expire-and-advance-delivery-offers','cron_secret');$cmd$
-    where command like '%expire-and-advance-delivery-offers%';
-  if not found then perform cron.schedule('edge-expire-delivery-offers','* * * * *',$cmd$select public.invoke_edge_cron('expire-and-advance-delivery-offers','cron_secret');$cmd$); end if;
-
-  update cron.job set command = $cmd$select public.invoke_edge_cron('expire-sourcing-offers','cron_secret');$cmd$
-    where command like '%expire-sourcing-offers%';
-  if not found then perform cron.schedule('edge-expire-sourcing-offers','* * * * *',$cmd$select public.invoke_edge_cron('expire-sourcing-offers','cron_secret');$cmd$); end if;
-
-  update cron.job set command = $cmd$select public.invoke_edge_cron('release-expired-inspections','cron_secret');$cmd$
-    where command like '%release-expired-inspections%';
-  if not found then perform cron.schedule('edge-release-expired-inspections','* * * * *',$cmd$select public.invoke_edge_cron('release-expired-inspections','cron_secret');$cmd$); end if;
-end $$;
+-- cron.schedule(jobname, ...) updates an existing named job and creates it when absent.
+-- Do not write cron.job directly: its catalog table is not writable by the migration role.
+select cron.schedule('edge-deliver-notifications','* * * * *',$cmd$select public.invoke_edge_cron('deliver-notifications','cron_secret');$cmd$);
+select cron.schedule('edge-expire-delivery-offers','* * * * *',$cmd$select public.invoke_edge_cron('expire-and-advance-delivery-offers','cron_secret');$cmd$);
+select cron.schedule('edge-expire-sourcing-offers','* * * * *',$cmd$select public.invoke_edge_cron('expire-sourcing-offers','cron_secret');$cmd$);
+select cron.schedule('edge-release-expired-inspections','*/5 * * * *',$cmd$select public.invoke_edge_cron('release-expired-inspections','cron_secret');$cmd$);
 
 revoke all on function public.invoke_edge_cron(text,text) from public, anon, authenticated;
 grant execute on function public.invoke_edge_cron(text,text) to postgres, service_role;
