@@ -532,7 +532,7 @@ Deno.serve(async (req) => {
           payeeRole: planned.payeeRole, amountMinor: planned.amountMinor, checkoutUrl: result.checkoutUrl, status: result.status,
         });
       }
-      await syncOrderProviderStatus(db, orderId);
+      await syncOrderProviderStatus(db, orderId, providerEnvironment);
       const allFunded = fundedCount === plan.payments.length;
       return jsonResponse({
         checkoutLinks, checkoutUrl: checkoutLinks.length === 1 ? checkoutLinks[0].checkoutUrl : null,
@@ -594,7 +594,7 @@ Deno.serve(async (req) => {
         })),
       });
       if (providerFeeFunded) {
-        await syncDeliveryFeePaidAt(db, order as unknown as Record<string, unknown>);
+        await syncDeliveryFeePaidAt(db, order as unknown as Record<string, unknown>, providerEnvironment);
         return jsonResponse({ alreadyFunded: true, amountMinor: feeMinor });
       }
       const planned = plan.payments.find((p) => p.payerId === userId);
@@ -619,8 +619,8 @@ Deno.serve(async (req) => {
         payoutAccountId: transporterPayout.payout_account_id, amountMinor: planned.amountMinor,
         description: `TES delivery fee for order ${orderId}`,
       });
-      await syncDeliveryFeePaidAt(db, order);
-      await syncOrderProviderStatus(db, orderId);
+      await syncDeliveryFeePaidAt(db, order, providerEnvironment);
+      await syncOrderProviderStatus(db, orderId, providerEnvironment);
       if (result.funded) return jsonResponse({ alreadyFunded: true, amountMinor: planned.amountMinor, transactionId: result.transactionId });
       return jsonResponse({ checkoutUrl: result.checkoutUrl, amountMinor: planned.amountMinor, payerRole, transactionId: result.transactionId, reused: result.status === "awaiting_funding" });
     }
@@ -703,8 +703,8 @@ Deno.serve(async (req) => {
         status: hold || fundingReview ? "funding_review" : fullyRefunded ? "refunded" : fullySettled ? "settled" : fullyFundedAndHeld ? "funded" : "processing",
       }).eq("id", payment.id);
       if (updateError) throw new HttpError(500, "Could not save provider status.");
-      await syncOrderProviderStatus(db, payment.order_id);
-      await syncDeliveryFeePaidAt(db, order as unknown as Record<string, unknown>);
+      await syncOrderProviderStatus(db, payment.order_id, providerEnvironment);
+      await syncDeliveryFeePaidAt(db, order as unknown as Record<string, unknown>, providerEnvironment);
       return jsonResponse({ status, fundedMinor, releasedMinor, refundedMinor, heldMinor, transactionId, providerUpdatedAt: tx.updated_at ?? null });
     }
 
@@ -804,7 +804,7 @@ Deno.serve(async (req) => {
             provider_last_status: txStatus, provider_settlement_status: "settled", status: "settled", settled_at: new Date().toISOString(),
           }).eq("id", payment.id);
           if (paymentUpdateError) throw new HttpError(500, "EscrowPay confirms the release, but TES could not persist the payee settlement.");
-          await syncOrderProviderStatus(db, orderId);
+          await syncOrderProviderStatus(db, orderId, providerEnvironment);
           return jsonResponse({ ok: true, reused: true, fully_released: true, released_minor: releasedMinor });
         }
         const early = !systemRelease && !adminRelease && body.early === true;
@@ -873,7 +873,7 @@ Deno.serve(async (req) => {
             status: allReleased ? "settled" : "processing", settled_at: allReleased ? new Date().toISOString() : null,
           }).eq("id", payment.id);
           if (paymentUpdateError) throw new HttpError(500, "EscrowPay confirmed the release, but TES could not persist the payee settlement.");
-          if (allReleased) await syncOrderProviderStatus(db, orderId);
+          if (allReleased) await syncOrderProviderStatus(db, orderId, providerEnvironment);
           const summary = { provider_release_id: result.id ?? result.release_id ?? null, released_minor: nowReleased, fully_released: allReleased };
           const { error: operationUpdateError } = await db.from("marketplace_provider_operations").update({ status: "succeeded", provider_operation_id: String(summary.provider_release_id ?? ""), response_summary: summary, completed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("idempotency_key", idempotencyKey);
           if (operationUpdateError) throw new HttpError(500, "EscrowPay confirmed the release, but TES could not update the operation journal.");
@@ -924,7 +924,7 @@ Deno.serve(async (req) => {
           status: "refunded", completed_at: new Date().toISOString(), updated_at: new Date().toISOString(),
         }).eq("payment_id", payment.id).in("status", ["approved_for_provider_refund", "provider_pending", "provider_failed"]);
         if (requestUpdateError) throw new HttpError(500, "EscrowPay confirms the refund, but TES could not update the refund request.");
-        await syncOrderProviderStatus(db, orderId);
+        await syncOrderProviderStatus(db, orderId, providerEnvironment);
         return jsonResponse({ ok: true, reused: true, fully_refunded: true, refunded_minor: refundedMinor });
       }
       const { data: refundRequest, error: refundRequestError } = await db.from("marketplace_refund_requests").select("id,reason,status")
@@ -997,7 +997,7 @@ Deno.serve(async (req) => {
           status: allRefunded ? "refunded" : "processing",
         }).eq("id", payment.id);
         if (paymentUpdateError) throw new HttpError(500, "EscrowPay confirmed the refund, but TES could not persist the payee refund.");
-        if (allRefunded) await syncOrderProviderStatus(db, orderId);
+        if (allRefunded) await syncOrderProviderStatus(db, orderId, providerEnvironment);
         const { error: requestUpdateError } = await db.from("marketplace_refund_requests").update({
           status: allRefunded ? "refunded" : "provider_pending", provider_reference: payment.provider_transaction_id,
           provider_refund_id: String(result.id ?? result.refund_id ?? ""), provider_response: { status: confirmed.status ?? null, refunded_minor: nowRefunded },
