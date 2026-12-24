@@ -26,7 +26,7 @@ describe("EscrowPay marketplace payment migration", () => {
   it("uses provider credential context as the sandbox gate instead of assuming a key prefix", () => {
     expect(client).toContain("data.environment !== expectedEnvironment");
     expect(edge).toContain("ESCROWPAY_SECRET_KEY");
-    expect(scheduler).toContain("context.environment !== \"test\"");
+    expect(scheduler).toContain("context.environment !== providerEnvironment");
     expect(scheduler).not.toContain("ep_test_sk_");
   });
 
