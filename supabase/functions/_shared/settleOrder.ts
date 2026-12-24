@@ -44,10 +44,10 @@ export async function settleOrder(orderId: string, reason: ReleaseReason | "disp
     orderId, actorUserId, eventType: reason === "window_expired" ? "INSPECTION_EXPIRED_SETTLED" : reason === "receipt_confirmed" ? "RECEIPT_SETTLED" : "INSPECTION_AGREED_SETTLED",
     fromStatus: order.status, toStatus: "SETTLED",
     notify: [
-      { userId: order.seller_id, title: "Funds released", body: `${order.item_summary}: ${sellerMinor / 100} ${order.currency} is now in your TES balance.` },
+      { userId: order.seller_id, title: "Funds released", body: `${order.item_summary}: ${sellerMinor / 100} ${order.currency} has been allocated under the order terms.` },
       { userId: order.buyer_id, title: "Order settled", body: "Funds have been released under the agreed contract terms." },
-      ...(order.deal_agent_id ? [{ userId: order.deal_agent_id, title: "Commission allocated", body: `${order.item_summary}: your commission was added to your balance.` }] : []),
-      ...(order.agent_id ? [{ userId: order.agent_id, title: "Delivery completed", body: "Your delivery fee was added to your balance." }] : []),
+      ...(order.deal_agent_id ? [{ userId: order.deal_agent_id, title: "Commission allocated", body: `${order.item_summary}: your commission has been allocated under the order terms.` }] : []),
+      ...(order.agent_id ? [{ userId: order.agent_id, title: "Delivery completed", body: "Your delivery fee has been allocated under the order terms." }] : []),
     ],
   });
 
