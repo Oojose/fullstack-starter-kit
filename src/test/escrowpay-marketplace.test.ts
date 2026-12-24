@@ -9,6 +9,7 @@ describe("EscrowPay marketplace payment migration", () => {
   const scheduler = read("supabase/functions/release-expired-inspections/index.ts");
   const fundingSync = read("supabase/functions/_shared/escrowpayFundingSync.ts");
   const multiPayee = read("supabase/functions/_shared/escrowpayMultiPayee.ts");
+  const webhookEnvMigration = read("supabase/migrations/20261224120000_scope_escrowpay_webhooks_by_environment.sql");
   const receipt = read("supabase/functions/confirm-delivery/index.ts");
 
   it("processes signed webhooks inline and records deduplicated operator alerts", () => {
@@ -243,6 +244,14 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(fundingSync).toContain('eq("provider_environment", providerEnvironment)');
     expect(fundingSync).toContain("if (rowsError || orderError) throw");
     expect(fundingSync).toContain("if (error) throw new Error(\"Could not load delivery-fee payees");
+  });
+
+  it("isolates webhook deduplication and processing by configured environment", () => {
+    const receiver = read("supabase/functions/escrowpay-webhook/index.ts");
+    expect(receiver).toContain("provider_environment: providerEnvironment");
+    expect(scheduler).toContain('.eq("provider_environment", providerEnvironment)');
+    expect(webhookEnvMigration).toContain("unique (provider_name, provider_environment, provider_event_id)");
+    expect(webhookEnvMigration).toContain("provider_environment text not null default 'test'");
   });
 
   it("checks bounded provider calls and decouples webhook acknowledgement from processing", () => {
