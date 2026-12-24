@@ -8,6 +8,7 @@ describe("EscrowPay marketplace payment migration", () => {
   const client = read("supabase/functions/_shared/escrowpayClient.ts");
   const scheduler = read("supabase/functions/release-expired-inspections/index.ts");
   const fundingSync = read("supabase/functions/_shared/escrowpayFundingSync.ts");
+  const multiPayee = read("supabase/functions/_shared/escrowpayMultiPayee.ts");
   const receipt = read("supabase/functions/confirm-delivery/index.ts");
 
   it("processes signed webhooks inline and records deduplicated operator alerts", () => {
@@ -238,7 +239,7 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(fundingSync).toContain("providerFeePayer: String(record(row.provider_metadata).fee_payer ?? \"\")");
     expect(fundingSync).toContain('eq("payment_model", "escrowpay_delivery_fee")');
     expect(fundingSync).toContain("deliveryAgentId: String(order.selected_delivery_agent_id");
-    expect(fundingSync).toContain("matches.length !== 1");
+    expect(multiPayee).toContain("matches.length === 1");
     expect(fundingSync).toContain('eq("provider_environment", providerEnvironment)');
     expect(fundingSync).toContain("if (rowsError || orderError) throw");
     expect(fundingSync).toContain("if (error) throw new Error(\"Could not load delivery-fee payees");
