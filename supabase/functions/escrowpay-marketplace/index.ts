@@ -570,7 +570,7 @@ Deno.serve(async (req) => {
       }
       const { data: existingFeeRows, error: existingFeeError } = await db.from("payments")
         .select("payer_id,amount,status,provider_last_status,provider_funded_amount,provider_released_amount,provider_refunded_amount,provider_metadata")
-        .eq("order_id", orderId).eq("provider_name", "escrowpay").eq("payment_model", "escrowpay_marketplace");
+        .eq("order_id", orderId).eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).eq("payment_model", "escrowpay_marketplace");
       if (existingFeeError) throw new HttpError(500, "Could not verify existing delivery-fee transactions.");
       const legacyDeliveryRows = (existingFeeRows ?? []).filter((row) => {
         const metadata = row.provider_metadata && typeof row.provider_metadata === "object" ? row.provider_metadata as Record<string, unknown> : {};
@@ -632,7 +632,7 @@ Deno.serve(async (req) => {
       if (typeof transactionId !== "string") throw new HttpError(400, "transactionId is required.");
       const { data: payment, error: paymentError } = await db.from("payments")
         .select("id,order_id,payer_id,payee_id,amount,currency,provider_metadata,provider_transaction_id,provider_funded_amount,provider_funded_at")
-        .eq("provider_name", "escrowpay").eq("provider_transaction_id", transactionId).maybeSingle();
+        .eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).eq("provider_transaction_id", transactionId).maybeSingle();
       if (paymentError) throw new HttpError(500, "Could not load the saved provider payment.");
       if (!payment) throw new HttpError(404, "EscrowPay payment not found.");
       const { data: order, error: orderError } = await db.from("orders").select("*").eq("id", payment.order_id).maybeSingle();
