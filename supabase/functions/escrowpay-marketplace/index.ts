@@ -8,6 +8,7 @@ import { enforceRateLimit } from "../_shared/rateLimit.ts";
 import { buildOrderPaymentPlan, buildDeliveryFeePaymentPlan, aggregateProviderOrderState, deliveryFeeSharesFunded, isEscrowPayFeeConfigurationSafe } from "../_shared/escrowpayMultiPayee.ts";
 import type { FeePayer } from "../_shared/feeShare.ts";
 import { getEscrowPayEnvironment } from "../_shared/escrowpayEnvironment.ts";
+import { syncOrderProviderStatus, syncDeliveryFeePaidAt } from "../_shared/escrowpayFundingSync.ts";
 
 const providerEnvironment = getEscrowPayEnvironment(Deno.env.get("ESCROWPAY_ENV"));
 
