@@ -57,7 +57,7 @@ Deno.serve(async (req: Request) => {
   const { error: staleClaimRecoveryError } = await db.from("marketplace_provider_webhook_events").update({
     processing_status: "received", next_attempt_at: new Date().toISOString(),
     last_error: "Recovered after processor lease expired.",
-  }).eq("provider_name", "escrowpay").eq("processing_status", "processing").lt("last_attempt_at", staleBefore);
+  }).eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).eq("processing_status", "processing").lt("last_attempt_at", staleBefore);
   if (staleClaimRecoveryError) throw new Error("Could not recover expired webhook claims.");
 
   const { data: inbox, error: inboxError } = await db.from("marketplace_provider_webhook_events")
@@ -75,7 +75,7 @@ Deno.serve(async (req: Request) => {
     if (claimError || !claim) continue; // Another worker already claimed this event.
     try {
       const { data: payment, error: paymentLookupError } = await db.from("payments").select("id,order_id,amount,currency,provider_metadata")
-        .eq("provider_name", "escrowpay").eq("provider_transaction_id", event.provider_transaction_id).maybeSingle();
+        .eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).eq("provider_environment", providerEnvironment).eq("provider_transaction_id", event.provider_transaction_id).maybeSingle();
       if (paymentLookupError) throw new Error("Could not load the provider payment mapping.");
       if (!payment) {
         const { data: sourcingPayment, error: sourcingLookupError } = await db.from("sourcing_provider_payments").select("id,request_id")
@@ -427,7 +427,7 @@ Deno.serve(async (req: Request) => {
     .not("receipt_confirmed_at", "is", null).lte("inspection_ends_at", now).limit(100);
   for (const order of due ?? []) {
     const { data: payments } = await db.from("payments").select("id,status,provider_settlement_status")
-      .eq("order_id", order.id).eq("provider_name", "escrowpay").eq("payment_model", "escrowpay_marketplace");
+      .eq("order_id", order.id).eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).eq("payment_model", "escrowpay_marketplace");
     if (!payments?.length) continue; // Never fall back to retired internal-wallet settlement.
     if (Deno.env.get("ESCROWPAY_RELEASE_DESTINATION_VERIFIED") !== "true" || Deno.env.get("ESCROWPAY_AUTOMATIC_RELEASE_ENABLED") !== "true") {
       stats.releasesLocked++;
