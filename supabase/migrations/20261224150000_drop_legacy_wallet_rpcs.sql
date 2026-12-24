@@ -14,3 +14,14 @@ drop function if exists public.my_withdrawal_tier_facts();
 -- review controls, not payout execution. Keep withdrawal_tier_facts and its
 -- guards as defense in depth. Keep the ledger, order settlement and
 -- reconcile-ledger functions untouched.
+
+-- Remove unused Paystack subaccount and transporter off-platform payout columns.
+-- The production database contains zero rows using these fields, and no
+-- database function/view/trigger depends on them.
+alter table public.seller_profiles
+  drop column if exists paystack_subaccount_code,
+  drop column if exists paystack_subaccount_verified_at;
+
+alter table public.orders
+  drop column if exists agent_payout_withdrawal_id,
+  drop column if exists agent_payout_note;
