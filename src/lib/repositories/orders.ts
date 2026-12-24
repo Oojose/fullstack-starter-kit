@@ -7,6 +7,7 @@ import { evidenceFileProblem, type EvidenceItem } from "@/lib/collaboration";
 import type { DisputeEntry, DisputeRole } from "@/lib/disputes";
 import { afterCursorFilter, splitPage, PAGE_SIZE, type Cursor } from "@/lib/pageCursor";
 import type { SeenBy } from "@/lib/seenBy";
+import type { SelectionMode } from "@/lib/contract";
 export type DisputeEntryView = DisputeEntry & { seenBy: SeenBy[] };
 export interface DeliveryCandidate { agentId: string; name: string; rank: number; score: number; rating: number; completed: number; failed: number; activeWorkload: number }
 
