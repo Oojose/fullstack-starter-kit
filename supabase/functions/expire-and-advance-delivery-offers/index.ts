@@ -1,4 +1,5 @@
-import { serviceClient, jsonResponse, errorResponse, requireServiceRole } from "../_shared/client.ts";
+import { serviceClient, jsonResponse, errorResponse } from "../_shared/client.ts";
+import { isValidCronRequest } from "../_shared/cronSecret.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
 import { advanceToNextCandidate } from "../_shared/dispatchEngine.ts";
 
@@ -18,8 +19,8 @@ import { advanceToNextCandidate } from "../_shared/dispatchEngine.ts";
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   try {
-    requireServiceRole(req, "This job");   // scheduler-only; header: Authorization: Bearer <service role key>
     const db = serviceClient();
+    if (!await isValidCronRequest(req, db)) return jsonResponse({ error: "Forbidden" }, 403);
     const now = new Date().toISOString();
     const { data: expired } = await db.from("delivery_matches").select("order_id, agent_id").eq("status", "offered").lt("expires_at", now);
 

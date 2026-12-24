@@ -8,7 +8,7 @@ import { deliveryFeeSharesFunded } from "@/shared/escrowpayMultiPayee";
 import type { FeePayer } from "@/types/domain";
 
 export function TransporterPayoutPanel({
-  orderId, role, isOnApp, deliveryFee, buyerId, sellerId, feePayer,
+  orderId, role, isOnApp, deliveryFee, buyerId, sellerId, deliveryAgentId, feePayer,
 }: {
   orderId: string;
   role: "buyer" | "seller" | "agent";
@@ -16,6 +16,7 @@ export function TransporterPayoutPanel({
   deliveryFee: number;
   buyerId: string;
   sellerId: string;
+  deliveryAgentId: string;
   feePayer: FeePayer;
 }) {
   const query = useQuery({
@@ -31,9 +32,9 @@ export function TransporterPayoutPanel({
     ...(shares.sellerMinor > 0 ? [{ payerId: sellerId, amountMinor: shares.sellerMinor }] : []),
   ];
   const allSharesFunded = !shares.platformMinor && deliveryFeeSharesFunded({
-    feeMinor, payer: feePayer, buyerId, sellerId,
+    feeMinor, payer: feePayer, buyerId, sellerId, deliveryAgentId,
     payments: rows.map((payment) => ({
-      payerId: payment.payerId ?? "", amount: payment.amount, payeeRole: payment.payeeRole, status: payment.status,
+      payerId: payment.payerId ?? "", payeeId: payment.payeeId ?? "", providerFeePayer: payment.providerFeePayer, amount: payment.amount, payeeRole: payment.payeeRole, status: payment.status,
       providerLastStatus: payment.providerStatus, providerFundedAmount: payment.providerFundedAmount,
       providerFundingFeeDeductedAmount: payment.providerFundingFeeDeductedAmount,
       providerReleasedAmount: payment.providerReleasedAmount, providerRefundedAmount: payment.providerRefundedAmount,

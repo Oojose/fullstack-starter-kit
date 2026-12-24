@@ -117,6 +117,7 @@ export const PaymentIntentSchema = z.object({
   payeeRole: z.enum(["seller", "deal_agent", "delivery_agent", "platform"]).nullable().optional(),
   payerId: z.string().nullable().optional(),
   payeeId: z.string().nullable().optional(),
+  providerFeePayer: z.enum(["payer", "payee"]).nullable().optional(),
   providerStatus: z.string().nullable().optional(),
   providerSettlementStatus: z.string().nullable().optional(),
   providerFundedAmount: z.number().nullable().optional(),

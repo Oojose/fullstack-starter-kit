@@ -7,6 +7,10 @@ import { createEscrowPayClient, EscrowPayError, unwrapData } from "../_shared/es
 import { enforceRateLimit } from "../_shared/rateLimit.ts";
 import { buildOrderPaymentPlan, buildDeliveryFeePaymentPlan, aggregateProviderOrderState, deliveryFeeSharesFunded, isEscrowPayFeeConfigurationSafe } from "../_shared/escrowpayMultiPayee.ts";
 import type { FeePayer } from "../_shared/feeShare.ts";
+import { getEscrowPayEnvironment } from "../_shared/escrowpayEnvironment.ts";
+import { syncOrderProviderStatus, syncDeliveryFeePaidAt, isEscrowPayFundingHold } from "../_shared/escrowpayFundingSync.ts";
+
+const providerEnvironment = getEscrowPayEnvironment(Deno.env.get("ESCROWPAY_ENV"));
 
 const apiKey = () => Deno.env.get("ESCROWPAY_SECRET_KEY") ?? Deno.env.get("ESCROWPAY_API_KEY") ?? "";
 const record = (value: unknown): Record<string, unknown> =>
@@ -51,7 +55,7 @@ async function createOrReuseCheckout(args: {
   const metadata = { payee_role: args.payeeRole, payer_role: args.payerRole };
   const { data: existingPayment, error: lookupError } = await args.db.from("payments").select("*")
     .eq("order_id", args.orderId).eq("payer_id", args.payerId)
-    .eq("provider_name", "escrowpay").eq("provider_environment", "test")
+    .eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment)
     .eq("payment_model", "escrowpay_marketplace").contains("provider_metadata", metadata).maybeSingle();
   let payment = existingPayment;
   if (lookupError) throw new HttpError(500, "Could not check the existing payee payment.");
@@ -72,7 +76,7 @@ async function createOrReuseCheckout(args: {
     const { data: inserted, error: insertError } = await args.db.from("payments").insert({
       order_id: args.orderId, payer_id: args.payerId, payee_id: args.payeeId,
       rail: "bank_transfer", amount: args.amountMinor / 100, currency: "NGN",
-      provider: "escrowpay", provider_name: "escrowpay", provider_environment: "test",
+      provider: "escrowpay", provider_name: "escrowpay", provider_environment: providerEnvironment,
       payment_model: "escrowpay_marketplace", status: "pending",
       provider_settlement_status: "pending", refund_status: "not_requested",
       provider_metadata: { order_reference: args.orderId, ...metadata, allocation_minor: args.amountMinor, fee_payer: "payer", payer_party_id: args.payerPartyId, payee_party_id: args.payeePartyId, payout_account_id: args.payoutAccountId },
@@ -80,7 +84,7 @@ async function createOrReuseCheckout(args: {
     if (insertError?.code === "23505") {
       const retry = await args.db.from("payments").select("*")
         .eq("order_id", args.orderId).eq("payer_id", args.payerId)
-        .eq("provider_name", "escrowpay").eq("provider_environment", "test")
+        .eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment)
         .eq("payment_model", "escrowpay_marketplace").contains("provider_metadata", metadata).maybeSingle();
       if (retry.error || !retry.data) throw new HttpError(409, "A concurrent payee checkout was created. Refresh and retry.");
       payment = retry.data;
@@ -221,123 +225,13 @@ async function createOrReuseCheckout(args: {
   return { paymentId: payment.id, transactionId, checkoutUrl, funded: false, status: providerStatus || "awaiting_funding", amountMinor: args.amountMinor };
 }
 
-async function syncOrderProviderStatus(db: EscrowPayDb, orderId: string) {
-  const [{ data: rows, error: rowsError }, { data: order, error: orderError }] = await Promise.all([
-    db.from("payments").select("payer_id,payee_id,amount,status,provider_last_status,provider_settlement_status,refund_status,provider_funded_amount,provider_released_amount,provider_refunded_amount,provider_metadata")
-      .eq("order_id", orderId).eq("provider_name", "escrowpay").eq("payment_model", "escrowpay_marketplace"),
-    db.from("orders").select("id,status,marketplace_resolution_status,marketplace_resolution_seller_percent,buyer_id,seller_id,total,platform_commission_pct,deal_agent_id")
-      .eq("id", orderId).maybeSingle(),
-  ]);
-  if (rowsError || orderError || !order || !rows?.length) return "pending";
-  let dealAgentCommissionPct = 0;
-  if (order.deal_agent_id) {
-    const { data: deal, error: dealError } = await db.from("deals").select("commission_pct")
-      .eq("order_id", orderId).eq("agent_id", order.deal_agent_id).limit(1).maybeSingle();
-    if (dealError || !deal) return "pending";
-    dealAgentCommissionPct = Number(deal.commission_pct ?? 0);
-  }
-  let plan: ReturnType<typeof buildOrderPaymentPlan>;
-  try {
-    plan = buildOrderPaymentPlan({
-      buyerId: order.buyer_id, sellerId: order.seller_id, total: Number(order.total),
-      platformCommissionPct: Number(order.platform_commission_pct ?? 0),
-      dealAgentId: order.deal_agent_id, dealAgentCommissionPct,
-    });
-  } catch {
-    return "pending";
-  }
-  const mainRows = rows.filter((row) => {
-    const metadata = row.provider_metadata && typeof row.provider_metadata === "object"
-      ? row.provider_metadata as Record<string, unknown> : {};
-    return metadata.payee_role !== "delivery_agent";
-  });
-  if (mainRows.length !== plan.payments.length) return "pending";
-  const matchedRows = [];
-  for (const expected of plan.payments) {
-    const matches = mainRows.filter((row) => {
-      const metadata = row.provider_metadata && typeof row.provider_metadata === "object"
-        ? row.provider_metadata as Record<string, unknown> : {};
-      return metadata.payee_role === expected.payeeRole
-        && metadata.payer_role === expected.payerRole
-        && row.payer_id === expected.payerId
-        && row.payee_id === expected.payeeId
-        && Math.round(Number(row.amount) * 100) === expected.amountMinor;
-    });
-    if (matches.length !== 1) return "pending";
-    matchedRows.push(matches[0]);
-  }
-  const state = aggregateProviderOrderState(matchedRows.map((row) => ({
-    status: row.status, providerLastStatus: row.provider_last_status,
-    providerSettlementStatus: row.provider_settlement_status, refundStatus: row.refund_status,
-    providerFeePayer: String(record(row.provider_metadata).fee_payer ?? ""),
-    amount: Number(row.amount),
-    providerFundedAmount: row.provider_funded_amount == null ? null : Number(row.provider_funded_amount),
-    providerFundingFeeDeductedAmount: Number((row.provider_metadata as Record<string, unknown> | null)?.funding_fee_deducted_minor ?? 0) / 100,
-    providerReleasedAmount: row.provider_released_amount == null ? 0 : Number(row.provider_released_amount),
-    providerRefundedAmount: row.provider_refunded_amount == null ? 0 : Number(row.provider_refunded_amount),
-  })));
-  const disputeDecisionPending = order.status === "DISPUTED" && order.marketplace_resolution_seller_percent != null;
-  if (!disputeDecisionPending) {
-    if (state === "pending" && order.status === "FUNDED") {
-      const { error: riskStatusError } = await db.from("orders").update({ risk_state: "at_risk" }).eq("id", orderId).eq("status", "FUNDED");
-      if (riskStatusError) throw new HttpError(500, "Provider funding changed, but the order risk status could not be updated.");
-    }
-    if (state === "funded" && ["SUBMITTED", "APPROVED"].includes(order.status)) {
-      const { error: fundingStatusError } = await db.from("orders").update({ status: "FUNDED" }).eq("id", orderId).in("status", ["SUBMITTED", "APPROVED"]);
-      if (fundingStatusError) throw new HttpError(500, "All payees are funded, but the order status could not be updated.");
-    } else if (state === "settled") {
-      const { error: settledStatusError } = await db.from("orders").update({
-        status: "SETTLED", settled_at: new Date().toISOString(),
-        settlement_reason: order.marketplace_resolution_status === "closed_no_refund" ? "dispute_resolved" : "provider_reconciled_release",
-      }).eq("id", orderId).neq("status", "REFUNDED");
-      if (settledStatusError) throw new HttpError(500, "Provider settlement completed, but the order status could not be updated.");
-    } else if (state === "refunded" || (state === "mixed_terminal" && order.marketplace_resolution_status === "approved_for_provider_refund")) {
-      const { error: refundedStatusError } = await db.from("orders").update({ status: "REFUNDED", marketplace_resolution_status: "provider_refunded" }).eq("id", orderId);
-      if (refundedStatusError) throw new HttpError(500, "Provider refund completed, but the order status could not be updated.");
-    } else if (state === "mixed_terminal" && order.marketplace_resolution_status === "closed_no_refund") {
-      const { error: disputeStatusError } = await db.from("orders").update({ status: "SETTLED", settled_at: new Date().toISOString(), settlement_reason: "dispute_resolved" }).eq("id", orderId);
-      if (disputeStatusError) throw new HttpError(500, "The dispute settlement completed, but the order status could not be updated.");
-    }
-  
-  }
-  return state;
-}
-
-async function syncDeliveryFeePaidAt(db: EscrowPayDb, order: Record<string, unknown>) {
-  const feeMinor = Math.round(Number(order.delivery_fee ?? 0) * 100);
-  if (!Number.isSafeInteger(feeMinor) || feeMinor <= 0) return false;
-  const { data: rows, error } = await db.from("payments").select("payer_id,amount,status,provider_last_status,provider_funded_amount,provider_released_amount,provider_refunded_amount,provider_metadata")
-    .eq("order_id", String(order.id)).eq("provider_name", "escrowpay").eq("payment_model", "escrowpay_marketplace");
-  if (error) return false;
-  const deliveryRows = (rows ?? []).filter((row) =>
-    row.provider_metadata && typeof row.provider_metadata === "object"
-      && (row.provider_metadata as Record<string, unknown>).payee_role === "delivery_agent"
-  );
-  const funded = deliveryFeeSharesFunded({
-    feeMinor, payer: (order.fee_payer ?? "seller_pays") as FeePayer,
-    buyerId: String(order.buyer_id), sellerId: String(order.seller_id),
-    payments: deliveryRows.map((row) => ({
-      payerId: String(row.payer_id), amount: Number(row.amount),
-      payeeRole: String((row.provider_metadata as Record<string, unknown>).payee_role ?? ""), status: row.status,
-      providerLastStatus: row.provider_last_status, providerFeePayer: String(record(row.provider_metadata).fee_payer ?? ""), providerFundedAmount: row.provider_funded_amount == null ? null : Number(row.provider_funded_amount),
-      providerFundingFeeDeductedAmount: Number((row.provider_metadata as Record<string, unknown> | null)?.funding_fee_deducted_minor ?? 0) / 100,
-      providerReleasedAmount: Number(row.provider_released_amount ?? 0), providerRefundedAmount: Number(row.provider_refunded_amount ?? 0),
-    })),
-  });
-  if (funded) {
-    const { error: feeUpdateError } = await db.from("orders").update({ fee_share_paid_at: new Date().toISOString() }).eq("id", String(order.id)).is("fee_share_paid_at", null);
-    if (feeUpdateError) return false;
-  }
-  return funded;
-}
-
 async function resolvePaymentPayeePartyId(db: EscrowPayDb, payment: Record<string, unknown>) {
   const metadata = payment.provider_metadata && typeof payment.provider_metadata === "object"
     ? payment.provider_metadata as Record<string, unknown> : {};
   const savedPartyId = typeof metadata.payee_party_id === "string" ? metadata.payee_party_id : "";
   const payoutAccountId = typeof metadata.payout_account_id === "string" ? metadata.payout_account_id : "";
   const role = String(metadata.payee_role ?? "");
-  if (!savedPartyId || !payoutAccountId || payment.provider_environment !== "test") {
+  if (!savedPartyId || !payoutAccountId || payment.provider_environment !== providerEnvironment) {
     throw new HttpError(409, "The saved payee party, payout destination or test environment is missing. Manual reconciliation is required before release.");
   }
 
@@ -345,7 +239,7 @@ async function resolvePaymentPayeePartyId(db: EscrowPayDb, payment: Record<strin
   if (typeof payment.payee_id === "string") {
     if (role === "platform") throw new HttpError(409, "The platform payee cannot be linked to a user payout identity.");
     const { data: participant, error } = await db.from("marketplace_provider_participants").select("user_id,party_id,verification_status")
-      .eq("user_id", payment.payee_id).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle();
+      .eq("user_id", payment.payee_id).eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).maybeSingle();
     if (error) throw new HttpError(500, "Could not verify the current EscrowPay payee identity.");
     if (!participant || participant.party_id !== savedPartyId || participant.verification_status !== "verified") {
       throw new HttpError(409, "The payee party no longer matches the verified TES participant.");
@@ -356,7 +250,7 @@ async function resolvePaymentPayeePartyId(db: EscrowPayDb, payment: Record<strin
       throw new HttpError(409, "The platform payee party identity could not be verified.");
     }
     const { data: participant, error } = await db.from("marketplace_provider_participants").select("user_id,party_id,verification_status")
-      .eq("party_id", savedPartyId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle();
+      .eq("party_id", savedPartyId).eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).maybeSingle();
     if (error) throw new HttpError(500, "Could not verify the platform EscrowPay party identity.");
     if (!participant || participant.verification_status !== "verified") {
       throw new HttpError(409, "The platform payee party is not provider-verified.");
@@ -366,7 +260,7 @@ async function resolvePaymentPayeePartyId(db: EscrowPayDb, payment: Record<strin
 
   const { data: payout, error: payoutError } = await db.from("marketplace_provider_payout_accounts")
     .select("user_id,provider_party_id,verification_status,payout_eligible,account_name_match")
-    .eq("payout_account_id", payoutAccountId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle();
+    .eq("payout_account_id", payoutAccountId).eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).maybeSingle();
   if (payoutError) throw new HttpError(500, "Could not verify the saved EscrowPay payout destination.");
   if (!payout || String(payout.user_id) !== participantUserId || payout.provider_party_id !== savedPartyId
       || payout.verification_status !== "verified" || payout.payout_eligible !== true || payout.account_name_match !== true) {
@@ -390,12 +284,12 @@ Deno.serve(async (req) => {
     const db = serviceClient();
     const key = apiKey();
     if (!key) throw new HttpError(503, "EscrowPay test credentials are not configured.");
-    const ep = createEscrowPayClient(key);
+    const ep = createEscrowPayClient(key, fetch, providerEnvironment);
 
     if (action === "get_setup_status") {
       const [{ data: participant }, { data: payout }] = await Promise.all([
-        db.from("marketplace_provider_participants").select("verification_status,subject_type").eq("user_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle(),
-        db.from("marketplace_provider_payout_accounts").select("verification_status,payout_eligible,account_name_match,account_last4,bank_name").eq("user_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", "test").eq("is_default", true).maybeSingle(),
+        db.from("marketplace_provider_participants").select("verification_status,subject_type").eq("user_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).maybeSingle(),
+        db.from("marketplace_provider_payout_accounts").select("verification_status,payout_eligible,account_name_match,account_last4,bank_name").eq("user_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).eq("is_default", true).maybeSingle(),
       ]);
       return jsonResponse({
         participantVerified: participant?.verification_status === "verified",
@@ -454,7 +348,7 @@ Deno.serve(async (req) => {
       }, { onConflict: "consent_reference", ignoreDuplicates: true });
       if (consentError) throw new HttpError(500, "The identity-verification consent record could not be saved.");
       const { data: existing } = await db.from("marketplace_provider_participants").select("party_id,verification_status")
-        .eq("provider_name", "escrowpay").eq("provider_environment", "test").eq("user_id", userId).maybeSingle();
+        .eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).eq("user_id", userId).maybeSingle();
       if (existing?.verification_status === "verified") return jsonResponse({ verified: true, partyId: existing.party_id, reused: true });
       const requestBody = {
         type, identifier: identifier.trim(), email: type === "business_registration" ? providerEmail : authUser.email, external_reference: userId,
@@ -507,7 +401,7 @@ Deno.serve(async (req) => {
         throw new HttpError(400, "Select a bank and enter a valid 10-digit account number.");
       }
       const { data: participant } = await db.from("marketplace_provider_participants").select("party_id,verification_status")
-        .eq("user_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle();
+        .eq("user_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).maybeSingle();
       if (!participant || participant.verification_status !== "verified" || !participant.party_id) throw new HttpError(409, "Complete EscrowPay participant verification first.");
       const accountFingerprint = (await digest(account_number)).slice(0, 24);
       const created = await ep.request<Record<string, unknown>>("/payout-accounts", {
@@ -524,7 +418,7 @@ Deno.serve(async (req) => {
       const nameMatch = checked.account_name_match === true || checked.name_match === true;
       const verified = eligible && nameMatch && ["verified", "active", "eligible"].includes(status);
       const { error } = await db.from("marketplace_provider_payout_accounts").upsert({
-        user_id: userId, provider_name: "escrowpay", provider_environment: "test", provider_party_id: participant.party_id,
+        user_id: userId, provider_name: "escrowpay", provider_environment: providerEnvironment, provider_party_id: participant.party_id,
         payout_account_id: payoutId, bank_code: bank_code.trim(),
         bank_name: typeof checked.bank_name === "string" ? checked.bank_name : null,
         account_last4: account_number.slice(-4), account_name_match: nameMatch,
@@ -570,7 +464,7 @@ Deno.serve(async (req) => {
 
       const { data: legacyRows, error: legacyError } = await db.from("payments")
         .select("id,provider_metadata,provider_transaction_id")
-        .eq("order_id", orderId).eq("provider_name", "escrowpay").eq("provider_environment", "test")
+        .eq("order_id", orderId).eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment)
         .eq("payment_model", "escrowpay_marketplace");
       if (legacyError) throw new HttpError(500, "Could not inspect existing EscrowPay payment attempts.");
       if ((legacyRows ?? []).some((row) => !row.provider_metadata || typeof row.provider_metadata !== "object" || !(row.provider_metadata as Record<string, unknown>).payee_role)) {
@@ -581,9 +475,9 @@ Deno.serve(async (req) => {
       const participantIds = [...new Set([userId, ...userPayeeIds])];
       const [{ data: participants }, { data: payouts }] = await Promise.all([
         db.from("marketplace_provider_participants").select("user_id,party_id,verification_status")
-          .in("user_id", participantIds).eq("provider_name", "escrowpay").eq("provider_environment", "test"),
+          .in("user_id", participantIds).eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment),
         db.from("marketplace_provider_payout_accounts").select("user_id,payout_account_id,provider_party_id,payout_eligible,verification_status,account_name_match")
-          .in("user_id", userPayeeIds).eq("provider_name", "escrowpay").eq("provider_environment", "test").eq("is_default", true),
+          .in("user_id", userPayeeIds).eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).eq("is_default", true),
       ]);
       const participantByUser = new Map((participants ?? []).map((row) => [row.user_id, row]));
       const payoutByUser = new Map((payouts ?? []).map((row) => [row.user_id, row]));
@@ -598,9 +492,9 @@ Deno.serve(async (req) => {
         if (!platformPartyId || !platformPayoutId) throw new HttpError(409, "The platform business payout destination is not verified. The current commission cannot be collected until platform KYB and payout setup are complete.");
         const [{ data: platformParticipant, error: platformParticipantError }, { data: platformPayout, error: platformPayoutError }] = await Promise.all([
           db.from("marketplace_provider_participants").select("user_id,party_id,verification_status")
-            .eq("party_id", platformPartyId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle(),
+            .eq("party_id", platformPartyId).eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).maybeSingle(),
           db.from("marketplace_provider_payout_accounts").select("user_id,payout_account_id,provider_party_id,payout_eligible,verification_status,account_name_match")
-            .eq("payout_account_id", platformPayoutId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle(),
+            .eq("payout_account_id", platformPayoutId).eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).maybeSingle(),
         ]);
         if (platformParticipantError || platformPayoutError) throw new HttpError(500, "Could not verify the platform EscrowPay party and payout destination.");
         if (!platformParticipant || platformParticipant.verification_status !== "verified" || !platformPayout ||
@@ -638,7 +532,7 @@ Deno.serve(async (req) => {
           payeeRole: planned.payeeRole, amountMinor: planned.amountMinor, checkoutUrl: result.checkoutUrl, status: result.status,
         });
       }
-      await syncOrderProviderStatus(db, orderId);
+      await syncOrderProviderStatus(db, orderId, providerEnvironment);
       const allFunded = fundedCount === plan.payments.length;
       return jsonResponse({
         checkoutLinks, checkoutUrl: checkoutLinks.length === 1 ? checkoutLinks[0].checkoutUrl : null,
@@ -675,8 +569,8 @@ Deno.serve(async (req) => {
         throw new HttpError(409, error instanceof Error ? error.message : "Delivery-fee allocation is invalid.");
       }
       const { data: existingFeeRows, error: existingFeeError } = await db.from("payments")
-        .select("payer_id,amount,status,provider_last_status,provider_funded_amount,provider_released_amount,provider_refunded_amount,provider_metadata")
-        .eq("order_id", orderId).eq("provider_name", "escrowpay").eq("payment_model", "escrowpay_marketplace");
+        .select("payer_id,payee_id,amount,status,payment_model,provider_last_status,provider_funded_amount,provider_released_amount,provider_refunded_amount,provider_metadata")
+        .eq("order_id", orderId).eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).in("payment_model", ["escrowpay_marketplace", "escrowpay_delivery_fee"]);
       if (existingFeeError) throw new HttpError(500, "Could not verify existing delivery-fee transactions.");
       const legacyDeliveryRows = (existingFeeRows ?? []).filter((row) => {
         const metadata = row.provider_metadata && typeof row.provider_metadata === "object" ? row.provider_metadata as Record<string, unknown> : {};
@@ -684,23 +578,24 @@ Deno.serve(async (req) => {
       });
       if (legacyDeliveryRows.length) throw new HttpError(409, "A legacy single-payee EscrowPay transaction exists for this order. Delivery-fee migration requires manual reconciliation before another checkout.");
       const deliveryRows = (existingFeeRows ?? []).filter((row) =>
-        row.provider_metadata && typeof row.provider_metadata === "object"
+        row.payment_model === "escrowpay_delivery_fee"
+          && row.provider_metadata && typeof row.provider_metadata === "object"
           && (row.provider_metadata as Record<string, unknown>).payee_role === "delivery_agent"
       );
       const providerFeeFunded = deliveryFeeSharesFunded({
         feeMinor, payer: (order.fee_payer ?? "seller_pays") as FeePayer,
-        buyerId: order.buyer_id, sellerId: order.seller_id,
+        buyerId: order.buyer_id, sellerId: order.seller_id, deliveryAgentId: String(order.agent_id ?? ""),
         payments: deliveryRows.map((row) => ({
-          payerId: row.payer_id, amount: Number(row.amount),
+          payerId: row.payer_id, payeeId: row.payee_id, amount: Number(row.amount),
           payeeRole: String((row.provider_metadata as Record<string, unknown>).payee_role ?? ""),
-          providerLastStatus: row.provider_last_status, status: row.status,
+          providerLastStatus: row.provider_last_status, status: row.status, providerFeePayer: String((row.provider_metadata as Record<string, unknown>).fee_payer ?? ""),
           providerFundedAmount: row.provider_funded_amount == null ? null : Number(row.provider_funded_amount),
           providerFundingFeeDeductedAmount: Number((row.provider_metadata as Record<string, unknown>).funding_fee_deducted_minor ?? 0) / 100,
           providerReleasedAmount: Number(row.provider_released_amount ?? 0), providerRefundedAmount: Number(row.provider_refunded_amount ?? 0),
         })),
       });
       if (providerFeeFunded) {
-        await syncDeliveryFeePaidAt(db, order as unknown as Record<string, unknown>);
+        await syncDeliveryFeePaidAt(db, order as unknown as Record<string, unknown>, providerEnvironment);
         return jsonResponse({ alreadyFunded: true, amountMinor: feeMinor });
       }
       const planned = plan.payments.find((p) => p.payerId === userId);
@@ -708,11 +603,11 @@ Deno.serve(async (req) => {
 
       const [{ data: payer }, { data: transporter }, { data: transporterPayout }] = await Promise.all([
         db.from("marketplace_provider_participants").select("party_id,verification_status")
-          .eq("user_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle(),
+          .eq("user_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).maybeSingle(),
         db.from("marketplace_provider_participants").select("party_id,verification_status")
-          .eq("user_id", order.agent_id).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle(),
+          .eq("user_id", order.agent_id).eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).maybeSingle(),
         db.from("marketplace_provider_payout_accounts").select("payout_account_id,provider_party_id,payout_eligible,verification_status,account_name_match")
-          .eq("user_id", order.agent_id).eq("provider_name", "escrowpay").eq("provider_environment", "test").eq("is_default", true).maybeSingle(),
+          .eq("user_id", order.agent_id).eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).eq("is_default", true).maybeSingle(),
       ]);
       if (!payer || payer.verification_status !== "verified" || !payer.party_id) throw new HttpError(409, "Complete EscrowPay identity verification before paying the delivery fee.");
       if (!transporter || transporter.verification_status !== "verified" || !transporter.party_id || !transporterPayout ||
@@ -725,8 +620,8 @@ Deno.serve(async (req) => {
         payoutAccountId: transporterPayout.payout_account_id, amountMinor: planned.amountMinor,
         description: `TES delivery fee for order ${orderId}`,
       });
-      await syncDeliveryFeePaidAt(db, order);
-      await syncOrderProviderStatus(db, orderId);
+      await syncDeliveryFeePaidAt(db, order, providerEnvironment);
+      await syncOrderProviderStatus(db, orderId, providerEnvironment);
       if (result.funded) return jsonResponse({ alreadyFunded: true, amountMinor: planned.amountMinor, transactionId: result.transactionId });
       return jsonResponse({ checkoutUrl: result.checkoutUrl, amountMinor: planned.amountMinor, payerRole, transactionId: result.transactionId, reused: result.status === "awaiting_funding" });
     }
@@ -737,8 +632,8 @@ Deno.serve(async (req) => {
       const transactionId = body.transactionId;
       if (typeof transactionId !== "string") throw new HttpError(400, "transactionId is required.");
       const { data: payment, error: paymentError } = await db.from("payments")
-        .select("id,order_id,payer_id,payee_id,amount,currency,provider_metadata,provider_transaction_id,provider_funded_amount,provider_funded_at")
-        .eq("provider_name", "escrowpay").eq("provider_transaction_id", transactionId).maybeSingle();
+        .select("id,order_id,payer_id,payee_id,amount,currency,status,provider_metadata,provider_transaction_id,provider_funded_amount,provider_funded_at")
+        .eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).eq("provider_transaction_id", transactionId).maybeSingle();
       if (paymentError) throw new HttpError(500, "Could not load the saved provider payment.");
       if (!payment) throw new HttpError(404, "EscrowPay payment not found.");
       const { data: order, error: orderError } = await db.from("orders").select("*").eq("id", payment.order_id).maybeSingle();
@@ -778,6 +673,13 @@ Deno.serve(async (req) => {
         }
       }
       const status = String(tx.status ?? "").toLowerCase();
+      const hold = isEscrowPayFundingHold({
+        paymentStatus: payment.status,
+        paymentMetadata: savedMetadata,
+        orderRiskState: order.risk_state,
+        providerStatus: status,
+        providerMetadata: { ...transactionMetadata, compliance_hold: tx.compliance_hold, administrative_hold: tx.administrative_hold, hold_active: tx.hold_active },
+      });
       const fundedMinor = Number(tx.funded_minor ?? 0);
       const fundingFeeDeductedMinor = Number(tx.funding_fee_deducted_minor ?? savedMetadata.funding_fee_deducted_minor ?? 0);
       const releasedMinor = Number(tx.released_minor ?? tx.released_amount_minor ?? 0);
@@ -791,11 +693,11 @@ Deno.serve(async (req) => {
       const fullyRefunded = fundedMinor > 0 && refundedMinor === fundedMinor;
       const fullySettled = fundedMinor > 0 && releasedMinor + refundedMinor === fundedMinor;
       const fundingFeeValid = Number.isSafeInteger(fundingFeeDeductedMinor) && fundingFeeDeductedMinor >= 0;
-      const fundingReview = (status === "funded" || fullyRefunded || fullySettled) && (!fundingFeeValid || fundingFeeDeductedMinor !== 0 || fundedMinor + fundingFeeDeductedMinor !== expectedMinor);
-      const fullyFundedAndHeld = status === "funded" && !fundingReview && releasedMinor === 0 && refundedMinor === 0;
+      const fundingReview = hold || ((status === "funded" || fullyRefunded || fullySettled) && (!fundingFeeValid || fundingFeeDeductedMinor !== 0 || fundedMinor + fundingFeeDeductedMinor !== expectedMinor));
+      const fullyFundedAndHeld = status === "funded" && !hold && !fundingReview && releasedMinor === 0 && refundedMinor === 0;
       const { error: updateError } = await db.from("payments").update({
         provider_last_status: status,
-        provider_metadata: { ...savedMetadata, fee_payer: "payer", funding_fee_deducted_minor: fundingFeeValid ? fundingFeeDeductedMinor : null },
+        provider_metadata: { ...savedMetadata, fee_payer: "payer", compliance_hold: hold, provider_compliance_hold: hold, funding_fee_deducted_minor: fundingFeeValid ? fundingFeeDeductedMinor : null },
         provider_funded_amount: fundedMinor / 100,
         provider_released_amount: releasedMinor / 100,
         provider_refunded_amount: refundedMinor / 100,
@@ -804,11 +706,11 @@ Deno.serve(async (req) => {
         provider_refunded_at: refundedMinor > 0 ? new Date().toISOString() : null,
         provider_settlement_status: fullySettled && !fundingReview ? "settled" : "pending",
         refund_status: fullyRefunded ? "succeeded" : refundedMinor > 0 ? "processing" : "not_requested",
-        status: fundingReview ? "funding_review" : fullyRefunded ? "refunded" : fullySettled ? "settled" : fullyFundedAndHeld ? "funded" : "processing",
+        status: hold || fundingReview ? "funding_review" : fullyRefunded ? "refunded" : fullySettled ? "settled" : fullyFundedAndHeld ? "funded" : "processing",
       }).eq("id", payment.id);
       if (updateError) throw new HttpError(500, "Could not save provider status.");
-      await syncOrderProviderStatus(db, payment.order_id);
-      await syncDeliveryFeePaidAt(db, order as unknown as Record<string, unknown>);
+      await syncOrderProviderStatus(db, payment.order_id, providerEnvironment);
+      await syncDeliveryFeePaidAt(db, order as unknown as Record<string, unknown>, providerEnvironment);
       return jsonResponse({ status, fundedMinor, releasedMinor, refundedMinor, heldMinor, transactionId, providerUpdatedAt: tx.updated_at ?? null });
     }
 
@@ -816,7 +718,7 @@ Deno.serve(async (req) => {
       const orderId = body.orderId;
       if (typeof orderId !== "string") throw new HttpError(400, "orderId is required.");
       let paymentQuery = db.from("payments").select("*")
-        .eq("provider_name", "escrowpay").eq("provider_environment", "test")
+        .eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment)
         .eq("payment_model", "escrowpay_marketplace").eq("order_id", orderId);
       if (typeof body.paymentId === "string") paymentQuery = paymentQuery.eq("id", body.paymentId);
       const { data: payment, error: paymentLookupError } = await paymentQuery.maybeSingle();
@@ -908,13 +810,14 @@ Deno.serve(async (req) => {
             provider_last_status: txStatus, provider_settlement_status: "settled", status: "settled", settled_at: new Date().toISOString(),
           }).eq("id", payment.id);
           if (paymentUpdateError) throw new HttpError(500, "EscrowPay confirms the release, but TES could not persist the payee settlement.");
-          await syncOrderProviderStatus(db, orderId);
+          await syncOrderProviderStatus(db, orderId, providerEnvironment);
           return jsonResponse({ ok: true, reused: true, fully_released: true, released_minor: releasedMinor });
         }
         const early = !systemRelease && !adminRelease && body.early === true;
         const inspectionEnd = order.inspection_ends_at ? new Date(order.inspection_ends_at).getTime() : 0;
         if (!early && !systemRelease && !adminRelease && inspectionEnd > Date.now()) throw new HttpError(409, "The inspection period has not ended.");
-        const amountMinor = body.amountMinor === undefined ? availableMinor : Number(body.amountMinor);
+        if (body.amountMinor !== undefined) throw new HttpError(400, "Release amount is calculated from the provider-confirmed held balance; client-supplied amounts are not accepted.");
+        const amountMinor = availableMinor;
         if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) throw new HttpError(400, "Release amount must be a positive integer in minor units.");
         const operation = amountMinor === availableMinor ? "release" : "partial_release";
         const idempotencyKey = await stableUuid(`tes:${operation}:${orderId}:${payment.id}:${amountMinor}`);
@@ -956,6 +859,7 @@ Deno.serve(async (req) => {
             throw new HttpError(409, "A concurrent release operation exists. Reconcile before retrying.");
           }
         }
+        let unlockOperation = false;
         try {
           const result = unwrapData(await ep.request<Record<string, unknown>>(
             `/transactions/${encodeURIComponent(payment.provider_transaction_id)}/releases`,
@@ -975,16 +879,26 @@ Deno.serve(async (req) => {
             status: allReleased ? "settled" : "processing", settled_at: allReleased ? new Date().toISOString() : null,
           }).eq("id", payment.id);
           if (paymentUpdateError) throw new HttpError(500, "EscrowPay confirmed the release, but TES could not persist the payee settlement.");
-          if (allReleased) await syncOrderProviderStatus(db, orderId);
+          if (allReleased) await syncOrderProviderStatus(db, orderId, providerEnvironment);
           const summary = { provider_release_id: result.id ?? result.release_id ?? null, released_minor: nowReleased, fully_released: allReleased };
           const { error: operationUpdateError } = await db.from("marketplace_provider_operations").update({ status: "succeeded", provider_operation_id: String(summary.provider_release_id ?? ""), response_summary: summary, completed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("idempotency_key", idempotencyKey);
           if (operationUpdateError) throw new HttpError(500, "EscrowPay confirmed the release, but TES could not update the operation journal.");
+          unlockOperation = true;
           return jsonResponse({ ok: true, ...summary });
         } catch (e) {
-          await db.from("marketplace_provider_operations").update({ status: e instanceof EscrowPayError && e.status < 500 ? "failed" : "unknown", response_summary: { outcome: "reconciliation_required" }, updated_at: new Date().toISOString() }).eq("idempotency_key", idempotencyKey);
+          const definiteRejection = e instanceof EscrowPayError && e.status < 500;
+          const { error: failureJournalError } = await db.from("marketplace_provider_operations").update({
+            status: definiteRejection ? "failed" : "unknown",
+            response_summary: { outcome: "reconciliation_required" }, updated_at: new Date().toISOString(),
+          }).eq("idempotency_key", idempotencyKey);
+          // A definite provider rejection may release the lock only after the failed state is durable.
+          unlockOperation = definiteRejection && !failureJournalError;
           throw e;
         } finally {
-          await db.rpc("release_marketplace_provider_operation_lock", { p_order_id: orderId, p_lock_id: idempotencyKey });
+          if (unlockOperation) {
+            const { error: unlockError } = await db.rpc("release_marketplace_provider_operation_lock", { p_order_id: orderId, p_lock_id: idempotencyKey });
+            if (unlockError) console.error("EscrowPay release operation remains locked; lock cleanup failed.");
+          }
         }
       }
 
@@ -1016,7 +930,7 @@ Deno.serve(async (req) => {
           status: "refunded", completed_at: new Date().toISOString(), updated_at: new Date().toISOString(),
         }).eq("payment_id", payment.id).in("status", ["approved_for_provider_refund", "provider_pending", "provider_failed"]);
         if (requestUpdateError) throw new HttpError(500, "EscrowPay confirms the refund, but TES could not update the refund request.");
-        await syncOrderProviderStatus(db, orderId);
+        await syncOrderProviderStatus(db, orderId, providerEnvironment);
         return jsonResponse({ ok: true, reused: true, fully_refunded: true, refunded_minor: refundedMinor });
       }
       const { data: refundRequest, error: refundRequestError } = await db.from("marketplace_refund_requests").select("id,reason,status")
@@ -1066,6 +980,7 @@ Deno.serve(async (req) => {
           throw new HttpError(409, "A concurrent refund operation exists. Reconcile before retrying.");
         }
       }
+      let unlockOperation = false;
       try {
         // EscrowPay's multi-seller refund beneficiary identifies the payee share being reversed;
         // EscrowPay routes that share back to the original payer.
@@ -1088,7 +1003,7 @@ Deno.serve(async (req) => {
           status: allRefunded ? "refunded" : "processing",
         }).eq("id", payment.id);
         if (paymentUpdateError) throw new HttpError(500, "EscrowPay confirmed the refund, but TES could not persist the payee refund.");
-        if (allRefunded) await syncOrderProviderStatus(db, orderId);
+        if (allRefunded) await syncOrderProviderStatus(db, orderId, providerEnvironment);
         const { error: requestUpdateError } = await db.from("marketplace_refund_requests").update({
           status: allRefunded ? "refunded" : "provider_pending", provider_reference: payment.provider_transaction_id,
           provider_refund_id: String(result.id ?? result.refund_id ?? ""), provider_response: { status: confirmed.status ?? null, refunded_minor: nowRefunded },
@@ -1098,12 +1013,21 @@ Deno.serve(async (req) => {
         const summary = { provider_refund_id: result.id ?? result.refund_id ?? null, refunded_minor: nowRefunded, fully_refunded: allRefunded, destination: "original_payer" };
         const { error: operationUpdateError } = await db.from("marketplace_provider_operations").update({ status: "succeeded", provider_operation_id: String(summary.provider_refund_id ?? ""), response_summary: summary, completed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("idempotency_key", idempotencyKey);
         if (operationUpdateError) throw new HttpError(500, "EscrowPay confirmed the refund, but TES could not update the operation journal.");
+        unlockOperation = true;
         return jsonResponse({ ok: true, ...summary });
       } catch (e) {
-        await db.from("marketplace_provider_operations").update({ status: e instanceof EscrowPayError && e.status < 500 ? "failed" : "unknown", response_summary: { outcome: "reconciliation_required" }, updated_at: new Date().toISOString() }).eq("idempotency_key", idempotencyKey);
+        const definiteRejection = e instanceof EscrowPayError && e.status < 500;
+        const { error: failureJournalError } = await db.from("marketplace_provider_operations").update({
+          status: definiteRejection ? "failed" : "unknown",
+          response_summary: { outcome: "reconciliation_required" }, updated_at: new Date().toISOString(),
+        }).eq("idempotency_key", idempotencyKey);
+        unlockOperation = definiteRejection && !failureJournalError;
         throw e;
       } finally {
-        await db.rpc("release_marketplace_provider_operation_lock", { p_order_id: orderId, p_lock_id: idempotencyKey });
+        if (unlockOperation) {
+          const { error: unlockError } = await db.rpc("release_marketplace_provider_operation_lock", { p_order_id: orderId, p_lock_id: idempotencyKey });
+          if (unlockError) console.error("EscrowPay refund operation remains locked; lock cleanup failed.");
+        }
       }
     }
 

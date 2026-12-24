@@ -31,6 +31,10 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: 3.8.0
+      - name: Select isolated CI database ports
+        run: |
+          sed -i 's/^port = 54322$/port = 55432/' supabase/config.toml
+          sed -i 's/^shadow_port = 54320$/shadow_port = 55431/' supabase/config.toml
       - name: Start isolated Supabase services
         run: supabase start --exclude studio,mailpit,edge-runtime,logflare,vector,analytics
       - name: Apply all migrations without seed data
@@ -73,6 +77,7 @@ jobs:
           fi
       - run: bun run check:edge-auth
       - run: node --check scripts/test-edge-auth-live.mjs
+      - run: node --check scripts/verify-edge-function-parity.mjs
       - run: bun run check:edge-dependencies
       - run: bun run test
       - run: bun run build

@@ -2,6 +2,9 @@ import { getCallerId, HttpError, serviceClient } from "../_shared/client.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
 import { requireMfa } from "../_shared/mfaGuard.ts";
 import { aggregateProviderOrderState } from "../_shared/escrowpayMultiPayee.ts";
+import { getEscrowPayEnvironment } from "../_shared/escrowpayEnvironment.ts";
+
+const providerEnvironment = getEscrowPayEnvironment(Deno.env.get("ESCROWPAY_ENV"));
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -67,11 +70,11 @@ Deno.serve(async (req: Request) => {
     };
     for (const payment of payments) {
       const metadata = record(payment.provider_metadata);
-      if (!payment.provider_transaction_id || payment.provider_environment !== "test"
+      if (!payment.provider_transaction_id || payment.provider_environment !== providerEnvironment
           || typeof metadata.payer_party_id !== "string" || !metadata.payer_party_id
           || typeof metadata.payee_party_id !== "string" || !metadata.payee_party_id
           || typeof metadata.payout_account_id !== "string" || !metadata.payout_account_id) {
-        throw new HttpError(409, "A payee transaction is missing its verified test-environment transaction or payout identity. No provider action was started.");
+        throw new HttpError(409, "A payee transaction is missing its verified configured-environment transaction or payout identity. No provider action was started.");
       }
       roleOf(payment);
     }

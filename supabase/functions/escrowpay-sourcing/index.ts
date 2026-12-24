@@ -9,7 +9,9 @@ import { allocateSourcingSettlement } from "../_shared/sourcingSettlement.ts";
 import { isEscrowPayFeeConfigurationSafe } from "../_shared/escrowpayMultiPayee.ts";
 import { transitionSourcing } from "../_shared/sourcingEngine.ts";
 import { issueSourcingReceipts, issueSourcingRefundReceipts } from "../_shared/receipts.ts";
+import { getEscrowPayEnvironment } from "../_shared/escrowpayEnvironment.ts";
 
+const providerEnvironment = getEscrowPayEnvironment(Deno.env.get("ESCROWPAY_ENV"));
 const apiKey = () => Deno.env.get("ESCROWPAY_SECRET_KEY") ?? Deno.env.get("ESCROWPAY_API_KEY") ?? "";
 const FUNDED = ["funded"];
 const SETTLED_PROVIDER_STATES = ["partially_released", "released", "partially_refunded", "refunded", "settled"];
@@ -46,7 +48,7 @@ type Api = ReturnType<typeof createEscrowPayClient>;
 
 async function getVerifiedParticipant(db: Db, userId: string) {
   const { data, error } = await db.from("marketplace_provider_participants").select("party_id,verification_status")
-    .eq("user_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle();
+    .eq("user_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).maybeSingle();
   if (error) throw new HttpError(500, "Could not verify the EscrowPay identity record.");
   if (!data || data.verification_status !== "verified" || !data.party_id) {
     throw new HttpError(409, "Every sourcing payer and payee must complete EscrowPay identity verification before checkout.");
@@ -57,7 +59,7 @@ async function getVerifiedParticipant(db: Db, userId: string) {
 async function getVerifiedPayout(db: Db, userId: string, partyId: string) {
   const { data, error } = await db.from("marketplace_provider_payout_accounts")
     .select("payout_account_id,provider_party_id,payout_eligible,verification_status,account_name_match")
-    .eq("user_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", "test").eq("is_default", true).maybeSingle();
+    .eq("user_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).eq("is_default", true).maybeSingle();
   if (error) throw new HttpError(500, "Could not verify the EscrowPay payout destination.");
   if (!data || data.provider_party_id !== partyId || data.verification_status !== "verified" || !data.payout_eligible || data.account_name_match !== true || !data.payout_account_id) {
     throw new HttpError(409, "The sourcing payee needs a verified EscrowPay payout account matching their verified party.");
@@ -210,7 +212,7 @@ async function createOrReuseSourcingCheckout(db: Db, ep: Api, args: {
     const { data: inserted, error } = await db.from("sourcing_provider_payments").insert({
       request_id: args.requestId, quote_id: args.quoteId, payer_id: args.payerId, payee_id: args.payeeId,
       payee_role: args.payeeRole, amount_minor: args.amountMinor, currency: args.currency,
-      provider_name: "escrowpay", provider_environment: "test", provider_party_id: args.payeePartyId,
+      provider_name: "escrowpay", provider_environment: providerEnvironment, provider_party_id: args.payeePartyId,
       provider_payout_account_id: args.payoutAccountId, status: "pending",
       provider_metadata: {
         tes_sourcing_request_id: args.requestId, tes_quote_id: args.quoteId, payee_role: args.payeeRole,
@@ -319,13 +321,13 @@ async function syncSourcingFunding(db: Db, requestId: string) {
   const { data: request, error: requestError } = await db.from("sourcing_requests").select("*").eq("id", requestId).maybeSingle();
   if (requestError) throw new HttpError(500, "Could not load the sourcing request for funding reconciliation.");
   if (!request) throw new HttpError(404, "Sourcing request not found.");
-  const { data: rows, error: rowsError } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
+  const { data: rows, error: rowsError } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId).eq("provider_environment", providerEnvironment);
   if (rowsError) throw new HttpError(500, "Could not load sourcing payee payments for funding reconciliation.");
   if (!rows?.length) return { allFunded: false, fundedCount: 0, paymentCount: 0, needsReview: false };
   const quoteIds = [...new Set(rows.map((row) => String(row.quote_id)))];
   if (quoteIds.length !== 1) throw new HttpError(409, "Multiple sourcing quotes have provider payments. Manual reconciliation is required.");
   const quoteId = quoteIds[0];
-  const { data: quote, error: quoteError } = await db.from("sourcing_quotes").select("*").eq("id", quoteId).eq("request_id", requestId).maybeSingle();
+  const { data: quote, error: quoteError } = await db.from("sourcing_quotes").select("*").eq("id", quoteId).eq("request_id", requestId).eq("provider_environment", providerEnvironment).maybeSingle();
   if (quoteError || !quote) throw new HttpError(409, "The approved sourcing quote is missing or could not be verified.");
   const plan = sourcingPlan(quote, Boolean(request.transporter_id));
   const expected = assertSourcingPaymentRows(request, quote, rows);
@@ -392,7 +394,7 @@ async function resolvePayeeParty(db: Db, payment: Record<string, unknown>) {
   const payoutId = String(payment.provider_payout_account_id ?? "");
   if (!saved || !payoutId) throw new HttpError(409, "Sourcing payee party or payout identity is missing. Manual provider reconciliation is required.");
   const participantQuery = db.from("marketplace_provider_participants").select("user_id,party_id,verification_status")
-    .eq("provider_name", "escrowpay").eq("provider_environment", "test");
+    .eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment);
   const { data: participant } = typeof payment.payee_id === "string"
     ? await participantQuery.eq("user_id", payment.payee_id).maybeSingle()
     : await participantQuery.eq("party_id", saved).maybeSingle();
@@ -403,7 +405,7 @@ async function resolvePayeeParty(db: Db, payment: Record<string, unknown>) {
   const { data: payout } = await db.from("marketplace_provider_payout_accounts")
     .select("user_id,provider_party_id,payout_eligible,verification_status,account_name_match")
     .eq("payout_account_id", payoutId).eq("user_id", participant.user_id)
-    .eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle();
+    .eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).maybeSingle();
   if (!payout || payout.user_id !== participant.user_id || payout.provider_party_id !== saved
       || payout.verification_status !== "verified" || !payout.payout_eligible || payout.account_name_match !== true) {
     throw new HttpError(409, "The saved sourcing payout destination is no longer verified and eligible for release.");
@@ -533,13 +535,13 @@ async function applyTargets(db: Db, ep: Api, payments: Record<string, unknown>[]
 
 async function syncSourcingSettlement(db: Db, requestId: string) {
   const { data: request, error: requestError } = await db.from("sourcing_requests").select("*").eq("id", requestId).maybeSingle();
-  const { data: payments, error: paymentsError } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
+  const { data: payments, error: paymentsError } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId).eq("provider_environment", providerEnvironment);
   if (requestError || paymentsError) throw new HttpError(500, "Could not load the saved sourcing settlement records.");
   if (!request || !payments?.length) return { settled: false, pending: true };
   const quoteIds = [...new Set(payments.map((p) => String(p.quote_id)))];
   if (quoteIds.length !== 1) throw new HttpError(409, "Multiple sourcing quotes have provider settlement records.");
   const { data: approvedQuote, error: quoteError } = await db.from("sourcing_quotes").select("*")
-    .eq("id", quoteIds[0]).eq("request_id", requestId).maybeSingle();
+    .eq("id", quoteIds[0]).eq("request_id", requestId).eq("provider_environment", providerEnvironment).maybeSingle();
   if (quoteError || !approvedQuote) throw new HttpError(409, "The approved sourcing quote is missing during settlement.");
   assertSourcingPaymentRows(request, approvedQuote, payments);
   const metadata = payments.map((p) => record(p.provider_metadata));
@@ -650,7 +652,7 @@ async function syncSourcingSettlement(db: Db, requestId: string) {
 
 async function setSettlementTargets(db: Db, requestId: string, type: string, targets: Array<{ id: string; release: number; refund: number }>, extra: Record<string, unknown> = {}) {
   for (const target of targets) {
-    const { data: payment } = await db.from("sourcing_provider_payments").select("amount_minor,provider_metadata").eq("id", target.id).eq("request_id", requestId).maybeSingle();
+    const { data: payment } = await db.from("sourcing_provider_payments").select("amount_minor,provider_metadata").eq("id", target.id).eq("request_id", requestId).eq("provider_environment", providerEnvironment).eq("provider_environment", providerEnvironment).maybeSingle();
     if (!payment) throw new HttpError(404, "Sourcing payee payment not found while recording settlement instructions.");
     const metadata = record(payment.provider_metadata);
     if (!Number.isSafeInteger(target.release) || !Number.isSafeInteger(target.refund)
@@ -678,7 +680,7 @@ async function setSettlementTargets(db: Db, requestId: string, type: string, tar
     };
     const { error } = await db.from("sourcing_provider_payments").update({
       provider_metadata: nextMetadata, updated_at: new Date().toISOString(),
-    }).eq("id", target.id).eq("request_id", requestId);
+    }).eq("id", target.id).eq("request_id", requestId).eq("provider_environment", providerEnvironment);
     if (error) throw new HttpError(500, "Could not save the sourcing settlement instructions.");
   }
 }
@@ -734,9 +736,9 @@ async function preflightSourcingCheckout(
     if (!platformPartyId || !platformPayoutId) throw new HttpError(503, "The platform payee is not configured for EscrowPay.");
     const [{ data: platformParticipant, error: participantError }, { data: platformPayout, error: payoutError }] = await Promise.all([
       db.from("marketplace_provider_participants").select("user_id,party_id,verification_status")
-        .eq("party_id", platformPartyId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle(),
+        .eq("party_id", platformPartyId).eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).maybeSingle(),
       db.from("marketplace_provider_payout_accounts").select("user_id,provider_party_id,payout_eligible,verification_status,account_name_match")
-        .eq("payout_account_id", platformPayoutId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle(),
+        .eq("payout_account_id", platformPayoutId).eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).maybeSingle(),
     ]);
     if (participantError || payoutError) throw new HttpError(500, "Could not verify the platform EscrowPay payout destination.");
     if (!platformParticipant || !platformParticipant.user_id || platformParticipant.verification_status !== "verified" || !platformPayout
@@ -772,7 +774,7 @@ async function createCheckout(db: Db, ep: Api, userId: string, requestId: string
   if (requestError) throw new HttpError(500, "Could not load the sourcing request.");
   if (!initialRequest || initialRequest.client_id !== userId) throw new HttpError(403, "Only the client can approve and fund this sourcing quote.");
   const { data: candidateQuote, error: quoteError } = await db.from("sourcing_quotes").select("*")
-    .eq("id", quoteId).eq("request_id", requestId).maybeSingle();
+    .eq("id", quoteId).eq("request_id", requestId).eq("provider_environment", providerEnvironment).maybeSingle();
   if (quoteError) throw new HttpError(500, "Could not load the selected sourcing quote.");
   if (!candidateQuote) throw new HttpError(404, "The selected sourcing quote was not found.");
 
@@ -800,7 +802,7 @@ async function createCheckout(db: Db, ep: Api, userId: string, requestId: string
     throw new HttpError(409, "The sourcing request changed before checkout could be locked. No new provider transaction was created.");
   }
   const { data: quote, error: approvedQuoteError } = await db.from("sourcing_quotes").select("*")
-    .eq("id", quoteId).eq("request_id", requestId).maybeSingle();
+    .eq("id", quoteId).eq("request_id", requestId).eq("provider_environment", providerEnvironment).maybeSingle();
   if (approvedQuoteError || !quote) throw new HttpError(409, "The locked approved quote could not be reloaded.");
   const plan = sourcingPlan(quote, Boolean(request.transporter_id));
   const samePlan = plan.totalMinor === preflight.plan.totalMinor
@@ -831,12 +833,12 @@ async function createCheckout(db: Db, ep: Api, userId: string, requestId: string
 }
 
 async function reconcileRequest(db: Db, ep: Api, requestId: string) {
-  const { data: rows, error: rowsError } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
+  const { data: rows, error: rowsError } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId).eq("provider_environment", providerEnvironment);
   if (rowsError) throw new HttpError(500, "Could not load sourcing provider payments for reconciliation.");
   for (const payment of rows ?? []) await refreshProviderPayment(db, ep, payment);
 
   const funding = await syncSourcingFunding(db, requestId);
-  const { data: refreshedRows, error: refreshedRowsError } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
+  const { data: refreshedRows, error: refreshedRowsError } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId).eq("provider_environment", providerEnvironment);
   if (refreshedRowsError) throw new HttpError(500, "Could not reload sourcing provider payments after reconciliation.");
   const { data: request, error: requestError } = await db.from("sourcing_requests").select("id,client_id,status").eq("id", requestId).maybeSingle();
   if (requestError || !request) throw new HttpError(404, "The sourcing request could not be loaded for reconciliation.");
@@ -872,7 +874,7 @@ async function openDispute(db: Db, userId: string, requestId: string, reason: st
   if (!["DELIVERED_PENDING_RECEIPT", "INSPECTION_PERIOD_ACTIVE"].includes(request.status)) {
     throw new HttpError(409, "This sourcing request is not at a stage where a receipt dispute can be opened.");
   }
-  const { data: payments, error: paymentsError } = await db.from("sourcing_provider_payments").select("id,status,provider_metadata,provider_last_status,provider_funded_minor,amount_minor,provider_released_minor,provider_refunded_minor").eq("request_id", requestId);
+  const { data: payments, error: paymentsError } = await db.from("sourcing_provider_payments").select("id,status,provider_metadata,provider_last_status,provider_funded_minor,amount_minor,provider_released_minor,provider_refunded_minor").eq("request_id", requestId).eq("provider_environment", providerEnvironment);
   if (paymentsError) throw new HttpError(500, "Could not verify the held sourcing payments.");
   if (!payments?.length || payments.some((p) => !exactProviderFunding(p) || String(p.provider_last_status ?? "") !== "funded"
       || Number(p.provider_released_minor ?? 0) !== 0 || Number(p.provider_refunded_minor ?? 0) !== 0)) {
@@ -892,7 +894,7 @@ async function confirmReceipt(db: Db, ep: Api, userId: string, requestId: string
   if (!["DELIVERED_PENDING_RECEIPT", "RECEIPT_CONFIRMED", "SETTLEMENT_READY"].includes(request.status)) {
     throw new HttpError(409, "This sourcing request is not awaiting receipt confirmation or settlement retry.");
   }
-  const { data: payments, error: paymentsError } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
+  const { data: payments, error: paymentsError } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId).eq("provider_environment", providerEnvironment);
   if (paymentsError) throw new HttpError(500, "Could not load sourcing provider payments.");
   if (!payments?.length) throw new HttpError(409, "No provider payee transactions exist for this sourcing request.");
   const quoteIds = [...new Set(payments.map((payment) => String(payment.quote_id)))];
@@ -962,13 +964,13 @@ async function refundAll(db: Db, ep: Api, userId: string, requestId: string) {
   if (!request || request.sourcer_id !== userId || request.status !== "PROCUREMENT_FAILED") {
     throw new HttpError(403, "Only the assigned Sourcer can request a refund after procurement fails.");
   }
-  const { data: payments, error: paymentsError } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
+  const { data: payments, error: paymentsError } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId).eq("provider_environment", providerEnvironment);
   if (paymentsError) throw new HttpError(500, "Could not load sourcing provider payments for refund.");
   if (!payments?.length) throw new HttpError(409, "No EscrowPay sourcing transactions exist to refund.");
   const refundQuoteIds = [...new Set(payments.map((payment) => String(payment.quote_id)))];
   if (refundQuoteIds.length !== 1) throw new HttpError(409, "Multiple sourcing quotes have provider payments. Manual reconciliation is required.");
   const { data: refundQuote, error: refundQuoteError } = await db.from("sourcing_quotes").select("*")
-    .eq("id", refundQuoteIds[0]).eq("request_id", requestId).maybeSingle();
+    .eq("id", refundQuoteIds[0]).eq("request_id", requestId).eq("provider_environment", providerEnvironment).maybeSingle();
   if (refundQuoteError || !refundQuote) throw new HttpError(409, "The approved sourcing quote is missing for refund.");
   assertSourcingPaymentRows(request, refundQuote, payments);
   const existingType = payments.map((p) => String(record(p.provider_metadata).settlement_type ?? "")).find(Boolean);
@@ -993,13 +995,13 @@ async function resolveDispute(db: Db, ep: Api, req: Request, adminId: string, re
   await requireMfa(req, db, adminId, parseAdminRequirement(Deno.env.get("MFA_ADMIN_POLICY")));
   const { data: request } = await db.from("sourcing_requests").select("*").eq("id", requestId).maybeSingle();
   if (!request || request.status !== "DISPUTED") throw new HttpError(409, "This sourcing request has no open dispute.");
-  const { data: payments, error: paymentsError } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId);
+  const { data: payments, error: paymentsError } = await db.from("sourcing_provider_payments").select("*").eq("request_id", requestId).eq("provider_environment", providerEnvironment);
   if (paymentsError) throw new HttpError(500, "Could not load sourcing provider payments for dispute resolution.");
   if (!payments?.length) throw new HttpError(409, "No EscrowPay payee transactions exist for this sourcing dispute.");
   const quoteIds = [...new Set(payments.map((payment) => String(payment.quote_id)))];
   if (quoteIds.length !== 1) throw new HttpError(409, "Multiple sourcing quotes have provider payments. Manual reconciliation is required.");
   const { data: disputeQuote, error: disputeQuoteError } = await db.from("sourcing_quotes").select("*")
-    .eq("id", quoteIds[0]).eq("request_id", requestId).maybeSingle();
+    .eq("id", quoteIds[0]).eq("request_id", requestId).eq("provider_environment", providerEnvironment).maybeSingle();
   if (disputeQuoteError || !disputeQuote) throw new HttpError(409, "The approved sourcing quote is missing for dispute resolution.");
   assertSourcingPaymentRows(request, disputeQuote, payments);
   const deliveryCompleted = Boolean(request.delivered_at || request.receipt_confirmed_at);
@@ -1072,7 +1074,7 @@ Deno.serve(async (req) => {
 
     const secret = apiKey();
     if (!secret) throw new HttpError(503, "EscrowPay test API credentials are not configured.");
-    const ep = createEscrowPayClient(secret);
+    const ep = createEscrowPayClient(secret, fetch, providerEnvironment);
 
     if (action === "process_provider_event") {
       await requireServiceRole(req);

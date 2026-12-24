@@ -20,6 +20,7 @@ const guarded = [
   "getCallerId",
   "requireServiceRole",
   "requireCronSecret",
+  "isValidCronRequest",
   "handleWebhook",
   "verifyWebhookSignature",
   "verifyMetaSignature",

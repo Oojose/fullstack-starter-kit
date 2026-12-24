@@ -1,3 +1,4 @@
+import { getEscrowPayEnvironment } from "./escrowpayEnvironment.ts";
 const BASE = "https://production-business-api.escrowpay.app/api/v1";
 
 export class EscrowPayError extends Error {
@@ -8,7 +9,7 @@ export type EscrowPayClient = {
   transaction(id: string): Promise<Record<string, unknown>>;
 };
 
-export function createEscrowPayClient(apiKey: string, fetcher: typeof fetch = fetch): EscrowPayClient {
+export function createEscrowPayClient(apiKey: string, fetcher: typeof fetch = fetch, environment?: "test" | "live"): EscrowPayClient {
   // The provider credential-context endpoint is authoritative; never infer environment from a key prefix.
   if (!apiKey.trim()) throw new EscrowPayError("EscrowPay server credentials are missing.", 503, "credentials_missing");
 
@@ -21,6 +22,7 @@ export function createEscrowPayClient(apiKey: string, fetcher: typeof fetch = fe
       response = await fetcher(`${BASE}${path}`, {
         method: options.method ?? "GET", headers,
         ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+        signal: AbortSignal.timeout(15_000),
       });
     } catch {
       throw new EscrowPayError("EscrowPay could not be reached; the operation outcome may be unknown.", 503, "provider_unreachable");
@@ -33,20 +35,22 @@ export function createEscrowPayClient(apiKey: string, fetcher: typeof fetch = fe
     return (payload ?? {}) as T;
   }
 
-  async function assertTestBook(): Promise<void> {
+  const expectedEnvironment = getEscrowPayEnvironment(environment);
+
+  async function assertConfiguredBook(): Promise<void> {
     const context = await rawRequest<Record<string, unknown>>("/credential-context");
     const data = (context.data && typeof context.data === "object" ? context.data : context) as Record<string, unknown>;
-    if (data.environment !== "test") throw new EscrowPayError("The EscrowPay credential is not confirmed as test. No operation was sent.", 403, "environment_mismatch");
+    if (data.environment !== expectedEnvironment) throw new EscrowPayError(`The EscrowPay credential is not confirmed as ${expectedEnvironment}. No operation was sent.`, 403, "environment_mismatch");
   }
 
   return {
     async request<T = Record<string, unknown>>(path: string, options: { method?: string; body?: unknown; idempotencyKey?: string } = {}): Promise<T> {
       // The merchant credential context is checked before every non-context API call.
-      if (path !== "/credential-context") await assertTestBook();
+      if (path !== "/credential-context") await assertConfiguredBook();
       return rawRequest<T>(path, options);
     },
     async transaction(id: string) {
-      await assertTestBook();
+      await assertConfiguredBook();
       return unwrapData(await rawRequest<Record<string, unknown>>(`/transactions/${encodeURIComponent(id)}`));
     },
   };

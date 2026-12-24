@@ -1,4 +1,5 @@
-import { serviceClient, jsonResponse, errorResponse, requireServiceRole } from "../_shared/client.ts";
+import { serviceClient, jsonResponse, errorResponse } from "../_shared/client.ts";
+import { isValidCronRequest } from "../_shared/cronSecret.ts";
 import { CORS_HEADERS } from "../_shared/cors.ts";
 import { emailPendingReceipts } from "../_shared/receipts.ts";
 import { retryDelayMs, MAX_ATTEMPTS } from "../_shared/channelProviders.ts";
@@ -14,8 +15,8 @@ import { deliverOnChannel, DELIVERY_CHANNELS, type DeliveryChannel } from "../_s
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   try {
-    requireServiceRole(req, "This job");   // scheduler only
     const db = serviceClient();
+    if (!await isValidCronRequest(req, db)) return jsonResponse({ error: "Forbidden" }, 403);
     const now = new Date();
     const { data: due } = await db.from("notification_deliveries").select("id, channel, attempt_count, notification_id").eq("status", "queued").in("channel", [...DELIVERY_CHANNELS]).lte("next_attempt_at", now.toISOString()).order("next_attempt_at").limit(50);
     let sent = 0, failed = 0, retried = 0, skipped = 0;

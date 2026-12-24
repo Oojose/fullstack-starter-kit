@@ -1,16 +1,17 @@
 name: Deploy Supabase Edge Functions
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "supabase/functions/**"
-      - "supabase/config.toml"
-      - ".github/workflows/deploy-escrowpay.yml"
   workflow_dispatch:
+    inputs:
+      approved_main_sha:
+        description: Exact main commit that has passed CI and been merged from a pull request
+        required: true
+        type: string
 
 permissions:
   contents: read
+  pull-requests: read
+  actions: read
 
 concurrency:
   group: deploy-supabase-edge-functions-production
@@ -18,7 +19,8 @@ concurrency:
 
 jobs:
   deploy:
-    name: Deploy and prune production Edge Functions
+    name: Approved production Edge deployment and source parity
+    if: github.ref == 'refs/heads/main' && inputs.approved_main_sha != ''
     runs-on: ubuntu-latest
     environment: production
     env:
@@ -27,19 +29,46 @@ jobs:
       PRODUCTION_ORIGIN: https://fullstack-starter-kit-iwr4.vercel.app
       SUPABASE_URL: https://lsiijedcrbutnelurynw.supabase.co
       SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+      APPROVED_MAIN_SHA: ${{ inputs.approved_main_sha }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.approved_main_sha }}
+          persist-credentials: false
+      - name: Verify the checked-out commit is still current main
+        run: |
+          test "$(git ls-remote https://github.com/Oojose/fullstack-starter-kit.git refs/heads/main | cut -f1)" = "$APPROVED_MAIN_SHA" || {
+            echo "::error::main advanced after approval; refusing to deploy a stale commit."
+            exit 1
+          }
+      - name: Require a merged pull request for this main commit
+        run: |
+          merged_pr="$(gh api -H 'Accept: application/vnd.github+json' "/repos/$GITHUB_REPOSITORY/commits/$APPROVED_MAIN_SHA/pulls" --jq 'any(.[]; .merged_at != null and .base.ref == "main")')"
+          test "$merged_pr" = "true" || {
+            echo "::error::This main commit is not associated with a merged pull request; refusing deployment."
+            exit 1
+          }
+      - name: Require successful security CI for this exact commit
+        run: |
+          successful_runs="$(gh api -H 'Accept: application/vnd.github+json' "/repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$APPROVED_MAIN_SHA" --jq '[.workflow_runs[] | select(.name == "security" and .event == "push" and .conclusion == "success")] | length')"
+          test "$successful_runs" -gt 0 || {
+            echo "::error::No successful main security workflow exists for the approved commit."
+            exit 1
+          }
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.8.0
       - name: Require production deployment credentials
         run: |
           test -n "$SUPABASE_ACCESS_TOKEN" || {
             echo "::error::Add SUPABASE_ACCESS_TOKEN to the production GitHub environment secrets."
             exit 1
           }
+      - name: Pin EscrowPay to test environment
+        run: supabase secrets set "ESCROWPAY_ENV=test" --project-ref "$PROJECT_ID" --yes
       - name: Deploy repository functions with config-driven JWT verification and prune removed functions
-        run: supabase functions deploy --project-ref "$PROJECT_ID" --use-api --prune --yes
+        run: supabase functions deploy --remote="$PROJECT_ID" --use-api --prune --yes
       - name: Pin browser CORS origin in Supabase
         run: supabase secrets set "ALLOWED_ORIGIN=$PRODUCTION_ORIGIN" --project-ref "$PROJECT_ID" --yes
       - name: Require the public Supabase key for unauthenticated-call probes
@@ -50,3 +79,10 @@ jobs:
           }
       - name: Probe every gateway-exempt function without a bearer token
         run: node scripts/test-edge-auth-live.mjs
+      - name: Download the deployed function source into an isolated workspace
+        run: |
+          mkdir -p /tmp/edge-deployed/supabase
+          cp supabase/config.toml /tmp/edge-deployed/supabase/config.toml
+          supabase functions download --use-api --remote="$PROJECT_ID" --workdir /tmp/edge-deployed
+      - name: Verify deployed function source exactly matches the approved main commit
+        run: node scripts/verify-edge-function-parity.mjs supabase/functions /tmp/edge-deployed/supabase/functions
