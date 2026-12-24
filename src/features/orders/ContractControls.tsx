@@ -78,7 +78,7 @@ export function FeeShareControl({ order, role, userId, transporterClaimed, trans
   const allSharesFunded = deliveryFeeSharesFunded({
     feeMinor, payer, buyerId: order.buyerId, sellerId: order.sellerId, deliveryAgentId: order.agentId ?? "",
     payments: deliveryPayments.map((p) => ({
-      payerId: p.payerId ?? "", payeeId: p.payeeId ?? "", amount: p.amount, payeeRole: p.payeeRole, status: p.status,
+      payerId: p.payerId ?? "", payeeId: p.payeeId ?? "", providerFeePayer: p.providerFeePayer, amount: p.amount, payeeRole: p.payeeRole, status: p.status,
       providerLastStatus: p.providerStatus, providerFundedAmount: p.providerFundedAmount,
       providerFundingFeeDeductedAmount: p.providerFundingFeeDeductedAmount,
       providerReleasedAmount: p.providerReleasedAmount, providerRefundedAmount: p.providerRefundedAmount,
