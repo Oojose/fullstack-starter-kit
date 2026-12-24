@@ -381,7 +381,8 @@ Deno.serve(async (req: Request) => {
         providerStatus: status,
         providerMetadata: { ...txMetadata, compliance_hold: tx.compliance_hold, administrative_hold: tx.administrative_hold, hold_active: tx.hold_active },
       });
-      const completed = !hold && (["release","partial_release"].includes(operation.operation)
+      const providerOutcomeKnown = ["succeeded", "completed", "released", "refunded"].includes(status);
+      const completed = !hold && providerOutcomeKnown && (["release","partial_release"].includes(operation.operation)
         ? released >= baselineReleased + amount
         : operation.operation === "refund" && refunded >= baselineRefunded + amount);
       const fullyRefunded = funded > 0 && refunded === funded && released === 0;
