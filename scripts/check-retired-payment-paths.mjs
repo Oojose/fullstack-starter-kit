@@ -7,8 +7,8 @@ const retired = [
   "payout-webhook", "payout-banks", "reconcile-deposits", "reconcile-withdrawals",
   "refresh-withdrawal", "request-withdrawal", "set-transporter-payout", "verify-payout-account",
 ];
-const retiredSymbols = ["walletRepository", "LegacyBalanceSummary", "startTopUp", "requestWithdrawal", "refreshWithdrawal", "getVirtualAccount", "requestVirtualAccount"];
-const retiredModules = ["_shared/paymentProvider", "_shared/dvaDeposit", "_shared/dvaProvision", "_shared/virtualAccount", "@/shared/paymentProvider", "_shared/withdrawalSettle", "_shared/payoutEngine", "_shared/payout"];
+const retiredSymbols = ["walletRepository", "LegacyBalanceSummary", "startTopUp", "requestWithdrawal", "refreshWithdrawal", "getVirtualAccount", "requestVirtualAccount", "tryAutoPayout", "autoPayout"];
+const retiredModules = ["_shared/paymentProvider", "_shared/dvaDeposit", "_shared/dvaProvision", "_shared/virtualAccount", "@/shared/paymentProvider", "_shared/withdrawalSettle", "_shared/payoutEngine", "_shared/payout", "_shared/autoPayout", "_shared/autoPayoutRules", "@/shared/autoPayoutRules"];
 const roots = ["src", "supabase/functions"];
 const violations = [];
 
