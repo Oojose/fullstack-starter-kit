@@ -23,7 +23,7 @@ async function scan(current) {
     if (!entry.isFile() || !/\.(?:ts|tsx|js|jsx)$/.test(entry.name) || /\.test\./.test(entry.name)) continue;
     const source = await readFile(file, "utf8");
     for (const slug of retired) {
-      const invoke = new RegExp("(?:functions\\.invoke\\s*\\(\\s*['\"]" + slug + "['\"]|/functions/v1/" + slug + ")");
+      const invoke = new RegExp("(?:functions\\.invoke|invokeOrderFn|invokeFn)\\s*\\(\\s*['\"]" + slug + "['\"]|/functions/v1/" + slug + ")");
       if (invoke.test(source)) violations.push(file + ": runtime reference to retired function " + slug);
     }
     for (const symbol of retiredSymbols) {
