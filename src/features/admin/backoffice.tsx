@@ -153,7 +153,7 @@ export function AdminOverviewPage() {
         </div>
       </ScreenHeader>
       {error && <p role="alert" className="rounded-control bg-warning-subtle px-3 py-2 text-[13px]">{error}</p>}
-      {showMoneyCheck && <MoneyCheck />}
+      <MoneyCheck />
       {cur.isLoading && <Loading />}
       {cur.isError && <ErrorState message={errMsg(cur.error)} onRetry={() => cur.refetch()} />}
       {o && (<>
@@ -375,7 +375,6 @@ export function AdminTransactionsPage() {
 
 // ------------------------------------------------------------------ finance
 export function AdminFinancePage() {
-  const showMoneyCheck = true;
   const { p, setP, range, error } = useRange("last30");
   const ov = useQuery({ queryKey: ["bo-overview", rangeKey(range)], queryFn: () => backofficeRepository.overview(range!), enabled: Boolean(range) });
   const o = ov.data;
