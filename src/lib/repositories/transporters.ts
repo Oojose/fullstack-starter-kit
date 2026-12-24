@@ -5,6 +5,7 @@ export interface KnownTransporter {
   agentId: string; name: string; phone: string | null; nickname: string | null; managed: boolean; claimed: boolean; onApp: boolean; createdAt: string;
 }
 export interface TransporterLookup { agentId: string; name: string; onApp: boolean; alreadyKnown: boolean }
+export interface OrderTransporterStatus { hasTransporter: boolean; agentId?: string; name?: string; managed?: boolean; claimed?: boolean }
 
 function client() { if (!supabase) throw notConfiguredError("Supabase"); return supabase; }
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -33,5 +34,6 @@ export const transportersRepository = {
   async remove(agentId: string): Promise<void> { await rpc("remove_known_transporter", { p_agent: agentId }); },
   async setSourcingTransporter(requestId: string, agentId: string | null): Promise<void> { await rpc("set_sourcing_transporter", { p_request: requestId, p_agent: agentId }); },
 
+  async status(orderId: string): Promise<OrderTransporterStatus> { return rpc("order_transporter_status", { p_order: orderId }); },
   async sourcingTransporter(requestId: string): Promise<{ chosen: boolean; agentId?: string; name?: string; onApp?: boolean }> { return rpc("sourcing_transporter", { p_request: requestId }); },
 };
