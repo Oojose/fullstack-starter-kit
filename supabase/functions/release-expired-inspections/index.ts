@@ -115,11 +115,12 @@ Deno.serve(async (req: Request) => {
       if (!order || (reference && reference !== payment.order_id) || multiPayeeMismatch ||
           !Number.isSafeInteger(actualMinor) || actualMinor !== expectedMinor ||
           String(tx.currency ?? "NGN").toUpperCase() !== String(payment.currency).toUpperCase()) {
-        await db.from("marketplace_provider_webhook_events").update({
+        const { error: mismatchEventError } = await db.from("marketplace_provider_webhook_events").update({
           processing_status: "dead_letter", dead_lettered_at: new Date().toISOString(),
           error_code: "transaction_mismatch", last_error: "Provider transaction did not match the recorded payment.",
           processed_at: new Date().toISOString(),
         }).eq("id", event.id);
+        if (mismatchEventError) throw new Error("Could not persist the provider transaction mismatch.");
         await alertOperators(db, event.id, "transaction_mismatch");
         stats.inboxFailed++;
         continue;
