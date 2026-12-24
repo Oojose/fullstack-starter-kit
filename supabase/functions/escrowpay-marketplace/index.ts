@@ -964,6 +964,7 @@ Deno.serve(async (req) => {
             throw new HttpError(409, "A concurrent release operation exists. Reconcile before retrying.");
           }
         }
+        let unlockOperation = false;
         try {
           const result = unwrapData(await ep.request<Record<string, unknown>>(
             `/transactions/${encodeURIComponent(payment.provider_transaction_id)}/releases`,
@@ -987,12 +988,22 @@ Deno.serve(async (req) => {
           const summary = { provider_release_id: result.id ?? result.release_id ?? null, released_minor: nowReleased, fully_released: allReleased };
           const { error: operationUpdateError } = await db.from("marketplace_provider_operations").update({ status: "succeeded", provider_operation_id: String(summary.provider_release_id ?? ""), response_summary: summary, completed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("idempotency_key", idempotencyKey);
           if (operationUpdateError) throw new HttpError(500, "EscrowPay confirmed the release, but TES could not update the operation journal.");
+          unlockOperation = true;
           return jsonResponse({ ok: true, ...summary });
         } catch (e) {
-          await db.from("marketplace_provider_operations").update({ status: e instanceof EscrowPayError && e.status < 500 ? "failed" : "unknown", response_summary: { outcome: "reconciliation_required" }, updated_at: new Date().toISOString() }).eq("idempotency_key", idempotencyKey);
+          const definiteRejection = e instanceof EscrowPayError && e.status < 500;
+          const { error: failureJournalError } = await db.from("marketplace_provider_operations").update({
+            status: definiteRejection ? "failed" : "unknown",
+            response_summary: { outcome: "reconciliation_required" }, updated_at: new Date().toISOString(),
+          }).eq("idempotency_key", idempotencyKey);
+          // A definite provider rejection may release the lock only after the failed state is durable.
+          unlockOperation = definiteRejection && !failureJournalError;
           throw e;
         } finally {
-          await db.rpc("release_marketplace_provider_operation_lock", { p_order_id: orderId, p_lock_id: idempotencyKey });
+          if (unlockOperation) {
+            const { error: unlockError } = await db.rpc("release_marketplace_provider_operation_lock", { p_order_id: orderId, p_lock_id: idempotencyKey });
+            if (unlockError) console.error("EscrowPay release operation remains locked; lock cleanup failed.");
+          }
         }
       }
 
@@ -1077,6 +1088,7 @@ Deno.serve(async (req) => {
       try {
         // EscrowPay's multi-seller refund beneficiary identifies the payee share being reversed;
         // EscrowPay routes that share back to the original payer.
+        let unlockOperation = false;
         const result = unwrapData(await ep.request<Record<string, unknown>>(
           `/transactions/${encodeURIComponent(payment.provider_transaction_id)}/refunds`,
           { method: "POST", idempotencyKey, body: { amount_minor: amountMinor, source: "escrow_held", beneficiary_party_id: String(savedPaymentMetadata.payee_party_id ?? ""), reason: String(refundRequest.reason ?? "TES approved refund") } },
@@ -1106,12 +1118,21 @@ Deno.serve(async (req) => {
         const summary = { provider_refund_id: result.id ?? result.refund_id ?? null, refunded_minor: nowRefunded, fully_refunded: allRefunded, destination: "original_payer" };
         const { error: operationUpdateError } = await db.from("marketplace_provider_operations").update({ status: "succeeded", provider_operation_id: String(summary.provider_refund_id ?? ""), response_summary: summary, completed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("idempotency_key", idempotencyKey);
         if (operationUpdateError) throw new HttpError(500, "EscrowPay confirmed the refund, but TES could not update the operation journal.");
+        unlockOperation = true;
         return jsonResponse({ ok: true, ...summary });
       } catch (e) {
-        await db.from("marketplace_provider_operations").update({ status: e instanceof EscrowPayError && e.status < 500 ? "failed" : "unknown", response_summary: { outcome: "reconciliation_required" }, updated_at: new Date().toISOString() }).eq("idempotency_key", idempotencyKey);
+        const definiteRejection = e instanceof EscrowPayError && e.status < 500;
+        const { error: failureJournalError } = await db.from("marketplace_provider_operations").update({
+          status: definiteRejection ? "failed" : "unknown",
+          response_summary: { outcome: "reconciliation_required" }, updated_at: new Date().toISOString(),
+        }).eq("idempotency_key", idempotencyKey);
+        unlockOperation = definiteRejection && !failureJournalError;
         throw e;
       } finally {
-        await db.rpc("release_marketplace_provider_operation_lock", { p_order_id: orderId, p_lock_id: idempotencyKey });
+        if (unlockOperation) {
+          const { error: unlockError } = await db.rpc("release_marketplace_provider_operation_lock", { p_order_id: orderId, p_lock_id: idempotencyKey });
+          if (unlockError) console.error("EscrowPay refund operation remains locked; lock cleanup failed.");
+        }
       }
     }
 
