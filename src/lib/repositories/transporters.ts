@@ -2,14 +2,9 @@ import { supabase } from "@/lib/supabase";
 import { RepositoryError, notConfiguredError } from "./errors";
 
 export interface KnownTransporter {
-  agentId: string; name: string; phone: string | null; nickname: string | null; managed: boolean; claimed: boolean; onApp: boolean; autoPayout: boolean;
-  bankName: string | null; accountLast4: string | null; hasPayout: boolean; createdAt: string;
+  agentId: string; name: string; phone: string | null; nickname: string | null; managed: boolean; claimed: boolean; onApp: boolean; createdAt: string;
 }
 export interface TransporterLookup { agentId: string; name: string; onApp: boolean; alreadyKnown: boolean }
-export interface OrderPayoutInfo {
-  hasTransporter: boolean; agentId?: string; name?: string; managed?: boolean; claimed?: boolean; canEnterPayout?: boolean; hasPayout?: boolean;
-  bankName?: string | null; accountLast4?: string | null; autoPayout?: boolean; orderStatus?: string; payoutStatus?: string | null; payoutNote?: string | null;
-}
 
 function client() { if (!supabase) throw notConfiguredError("Supabase"); return supabase; }
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -23,7 +18,7 @@ async function rpc<T>(name: string, args: Record<string, unknown> = {}): Promise
 export const transportersRepository = {
   async mine(): Promise<KnownTransporter[]> {
     const rows = await rpc<any[]>("my_transporters");
-    return (rows ?? []).map((r) => ({ agentId: r.agent_id, name: r.name, phone: r.phone, nickname: r.nickname, managed: !!r.managed, claimed: !!r.claimed, onApp: !!r.on_app, autoPayout: !!r.auto_payout, bankName: r.bank_name, accountLast4: r.account_last4 || null, hasPayout: !!r.has_payout, createdAt: r.created_at }));
+    return (rows ?? []).map((r) => ({ agentId: r.agent_id, name: r.name, phone: r.phone, nickname: r.nickname, managed: !!r.managed, claimed: !!r.claimed, onApp: !!r.on_app, createdAt: r.created_at }));
   },
   /** Is this number already a transporter on TES? Returns a first name only. */
   async find(phone: string): Promise<TransporterLookup | null> {
@@ -38,6 +33,5 @@ export const transportersRepository = {
   async remove(agentId: string): Promise<void> { await rpc("remove_known_transporter", { p_agent: agentId }); },
   async setSourcingTransporter(requestId: string, agentId: string | null): Promise<void> { await rpc("set_sourcing_transporter", { p_request: requestId, p_agent: agentId }); },
 
-  async payoutInfo(orderId: string): Promise<OrderPayoutInfo> { return rpc<OrderPayoutInfo>("order_transporter_payout", { p_order: orderId }); },
   async sourcingTransporter(requestId: string): Promise<{ chosen: boolean; agentId?: string; name?: string; onApp?: boolean }> { return rpc("sourcing_transporter", { p_request: requestId }); },
 };
