@@ -233,6 +233,8 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(edge).toContain("status: definiteRejection ? \"failed\" : \"unknown\"");
     expect(edge).toContain("unlockOperation = definiteRejection && !failureJournalError");
     expect(edge).toContain("if (unlockOperation)");
+    expect(scheduler).toContain("providerOutcomeKnown");
+    expect(scheduler).toContain('["succeeded", "completed", "released", "refunded"]');
     expect(edge).toContain("Release amount is calculated from the provider-confirmed held balance");
     expect(edge).toContain("const amountMinor = availableMinor;");
   });
