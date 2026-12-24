@@ -64,10 +64,7 @@ jobs:
             supabase/functions/escrowpay-webhook/index.ts \
             supabase/functions/release-expired-inspections/index.ts \
             supabase/functions/confirm-delivery/index.ts \
-            supabase/functions/resolve-dispute/index.ts \
-            supabase/functions/initialize-marketplace-payment/index.ts \
-            supabase/functions/marketplace-payment-webhook/index.ts \
-            supabase/functions/verify-payout-account/index.ts
+            supabase/functions/resolve-dispute/index.ts
       - name: Lint changed source files
         run: |
           git fetch origin main --depth=1
@@ -78,6 +75,8 @@ jobs:
       - run: bun run check:edge-auth
       - run: node --check scripts/test-edge-auth-live.mjs
       - run: node --check scripts/verify-edge-function-parity.mjs
+      - run: node --check scripts/check-retired-payment-paths.mjs
+      - run: node scripts/check-retired-payment-paths.mjs
       - run: bun run check:edge-dependencies
       - run: bun run test
       - run: bun run build
