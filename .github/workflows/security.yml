@@ -35,8 +35,17 @@ jobs:
         run: |
           sed -i 's/^port = 54322$/port = 55432/' supabase/config.toml
           sed -i 's/^shadow_port = 54320$/shadow_port = 55431/' supabase/config.toml
-      - name: Start isolated Supabase services
-        run: supabase start --exclude studio,mailpit,edge-runtime,logflare,vector,analytics
+      - name: Start isolated Supabase services with registry backoff
+        run: |
+          for attempt in 1 2 3 4; do
+            if timeout 8m supabase start --exclude studio,mailpit,edge-runtime,logflare,vector,analytics; then
+              exit 0
+            fi
+            echo "Supabase local startup attempt $attempt failed."
+            sleep $((attempt * 30))
+          done
+          echo "::error::Supabase services failed to start after four bounded attempts."
+          exit 1
       - name: Apply all migrations without seed data
         run: supabase db reset --local --no-seed
       - name: Run database security tests
