@@ -235,7 +235,7 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(fundingSync).toContain("buildOrderPaymentPlan");
     expect(scheduler).toContain("syncOrderProviderStatus");
     expect(scheduler).toContain("syncDeliveryFeePaidAt");
-    expect(scheduler).toContain("providerFeePayer: String(record(row.provider_metadata).fee_payer ?? \"\")");
+    expect(fundingSync).toContain("providerFeePayer: String(record(row.provider_metadata).fee_payer ?? \"\")");
     expect(fundingSync).toContain("if (rowsError || orderError) throw");
     expect(scheduler).toContain("if (error) throw new Error(\"Could not load delivery-fee payees");
   });
