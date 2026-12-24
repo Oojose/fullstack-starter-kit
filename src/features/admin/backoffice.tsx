@@ -14,7 +14,6 @@ import {
   periodRange, previousRange, defaultBucket, changePct, PERIOD_LABEL, type PeriodKey, type Range, type LeaderRole, type SeriesMetric, type Bucket, type AdminOverview, type MoneyByCurrency,
 } from "@/lib/adminMetrics";
 import { pushToast } from "@/lib/toast-store";
-import { MoneyCheck } from "./MoneyCheck";
 import { ROLE_LABEL } from "@/app/nav";
 import type { Role } from "@/types/domain";
 
@@ -141,7 +140,6 @@ export function AdminOverviewPage() {
   const attention = o ? [
     { n: o.attention.accountsAwaitingReview, label: "accounts waiting for review", to: "/admin/users" },
     { n: o.attention.openAccountRequests, label: "privacy requests open", to: "/admin/requests" },
-    { n: o.attention.withdrawalsStuck, label: "withdrawals stuck over a day", to: "/admin/finance" },
     { n: o.attention.activeOrderDisputes + o.attention.activeSourcingDisputes, label: "disputes to resolve", to: "/admin/disputes" },
   ] : [];
 
@@ -375,29 +373,13 @@ export function AdminTransactionsPage() {
 
 // ------------------------------------------------------------------ finance
 export function AdminFinancePage() {
-  const qc = useQueryClient();
   const { p, setP, range, error } = useRange("last30");
-  const [status, setStatus] = useState(""); const [offset, setOffset] = useState(0); const LIMIT = 25;
-  const [reviewingFlag, setReviewingFlag] = useState<string | null>(null);
-  const [reviewNote, setReviewNote] = useState("");
   const ov = useQuery({ queryKey: ["bo-overview", rangeKey(range)], queryFn: () => backofficeRepository.overview(range!), enabled: Boolean(range) });
-  const wd = useQuery({ queryKey: ["bo-withdrawals", status, offset], queryFn: () => backofficeRepository.listWithdrawals({ status: status || undefined, limit: LIMIT, offset }) });
-  const riskFlags = useQuery({ queryKey: ["bo-withdrawal-risk-flags"], queryFn: () => backofficeRepository.listWithdrawalStructuringFlags() });
-  const resolveFlag = useMutation({
-    mutationFn: () => backofficeRepository.resolveWithdrawalStructuringFlag(reviewingFlag!, reviewNote.trim()),
-    onSuccess: () => {
-      pushToast("success", "Withdrawal hold resolved. The review is recorded in the audit log.");
-      setReviewingFlag(null); setReviewNote("");
-      qc.invalidateQueries({ queryKey: ["bo-withdrawal-risk-flags"] });
-      qc.invalidateQueries({ queryKey: ["bo-withdrawals"] });
-    },
-    onError: (e) => pushToast("error", errMsg(e)),
-  });
   const o = ov.data;
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <ScreenHeader eyebrow="ADMIN WORKSPACE" title="Finance" description="A ledger-backed view of revenue, participant earnings, refunds, escrow and payouts." />
+        <ScreenHeader eyebrow="ADMIN WORKSPACE" title="Finance" description="A ledger-backed view of platform revenue, participant earnings, refunds and provider-held escrow." />
         <PeriodPicker value={p} onChange={setP} />
       </div>
       {error && <p role="alert" className="rounded-control bg-warning-subtle px-3 py-2 text-[13px]">{error}</p>}
@@ -407,49 +389,9 @@ export function AdminFinancePage() {
           <MoneyKpi label="Platform revenue" value={o.money.platformRevenueMinor} />
           <MoneyKpi label="Refunds" value={o.money.refundsMinor} />
           <MoneyKpi label="Held in escrow now" value={o.money.heldInEscrowMinor} />
-          <MoneyKpi label="Awaiting payout" value={o.money.outstandingPayoutsMinor} />
-          <MoneyKpi label="Paid out (period)" value={o.money.paidOutMinor} />
-          {Object.entries(o.money.earningsByRoleMinor).map(([k, v]) => { const [role, c] = k.split(":") as [string, string]; return <div key={k} className="rounded-control border border-border bg-surface p-3"><p className="text-[12.5px] text-body">{role === "delivery_agent" ? "Transporter" : role === "deal_agent" ? "Deal broker" : roleName(role)} earnings</p><p className="mt-0.5 text-[20px] font-semibold leading-tight text-ink">{money(Number(v), c)}</p></div>; })}
+          {Object.entries(o.money.earningsByRoleMinor).map(([k, v]) => { const [role, currency] = k.split(":") as [string, string]; return <div key={k} className="rounded-control border border-border bg-surface p-3"><p className="text-[12.5px] text-body">{role === "delivery_agent" ? "Transporter" : role === "deal_agent" ? "Deal broker" : roleName(role)} earnings</p><p className="mt-0.5 text-[20px] font-semibold leading-tight text-ink">{money(Number(v), currency)}</p></div>; })}
         </div>
       )}
-      <MoneyCheck />
-      <section className="space-y-2">
-        <div>
-          <h2 className="text-[15px]">Potential withdrawal structuring</h2>
-          <p className="text-[12.5px] text-body">Automated holds pause withdrawals and new debits from the available wallet balance after suspicious sub-threshold patterns. Review the evidence and add a reason before resolving; this action requires an active platform-admin two-step session.</p>
-        </div>
-        {riskFlags.isLoading ? <Loading /> : riskFlags.isError ? <ErrorState message={errMsg(riskFlags.error)} onRetry={() => riskFlags.refetch()} />
-          : (riskFlags.data ?? []).length === 0 ? <EmptyState icon={Wallet} title="No active structuring holds" description="No withdrawal structuring alerts need review." />
-          : <div className="space-y-2">{riskFlags.data!.map((flag) => (
-            <Card key={flag.id} className="space-y-2">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div><p className="text-[14px] font-semibold">{flag.userName}</p><p className="text-[12px] text-body">Flagged {dateTime(flag.createdAt)}</p></div>
-                <StatusBadge tone="danger">outgoing wallet restricted</StatusBadge>
-              </div>
-              <p className="text-[13px]">{flag.note}</p>
-              {reviewingFlag === flag.id ? (
-                <div className="space-y-2">
-                  <label htmlFor={`risk-note-${flag.id}`} className="block text-[12.5px] font-medium">Compliance review note (required)</label>
-                  <input id={`risk-note-${flag.id}`} className={inputCls} value={reviewNote} onChange={(e) => setReviewNote(e.target.value)} placeholder="Summarise the checks completed and decision" />
-                  <div className="flex gap-2">
-                    <Button disabled={reviewNote.trim().length < 5} loading={resolveFlag.isPending} onClick={() => resolveFlag.mutate()}>Resolve hold</Button>
-                    <Button variant="ghost" disabled={resolveFlag.isPending} onClick={() => { setReviewingFlag(null); setReviewNote(""); }}>Cancel</Button>
-                  </div>
-                </div>
-              ) : <Button variant="secondary" onClick={() => { setReviewingFlag(flag.id); setReviewNote(""); }}>Review hold</Button>}
-            </Card>
-          ))}</div>}
-      </section>
-      <section className="space-y-2">
-        <div className="flex flex-wrap items-end justify-between gap-2"><h2 className="text-[15px]">Withdrawals</h2>
-          <div><label htmlFor="wstatus" className="mb-1 block text-[12.5px] font-medium">Status</label><select id="wstatus" className={inputCls} value={status} onChange={(e) => { setStatus(e.target.value); setOffset(0); }}><option value="">All</option>{["requested", "processing", "completed", "failed", "rejected"].map((s) => <option key={s}>{s}</option>)}</select></div></div>
-        <p className="text-[12.5px] text-body">A withdrawal still “processing” after a day is flagged. The reconciliation job asks the payment provider what happened; nothing is ever guessed or released by hand from here.</p>
-        {wd.isLoading ? <Loading /> : wd.isError ? <ErrorState message={errMsg(wd.error)} onRetry={() => wd.refetch()} />
-          : (wd.data?.rows ?? []).length === 0 ? <EmptyState icon={Wallet} title="No withdrawals" description="No withdrawal requests match this filter." />
-          : (<><Card className="overflow-x-auto p-0"><table className="w-full min-w-[720px] text-left text-[13px]"><thead className="border-b border-border text-meta uppercase text-body"><tr><th className="px-4 py-2.5 font-medium">Person</th><th className="px-3 py-2.5 text-right font-medium">Amount</th><th className="px-3 py-2.5 font-medium">Status</th><th className="px-3 py-2.5 font-medium">Provider reference</th><th className="px-3 py-2.5 font-medium">Requested</th><th className="px-3 py-2.5 font-medium">Note</th></tr></thead>
-            <tbody>{wd.data!.rows.map((w) => <tr key={w.id} className="border-b border-border align-top last:border-0"><td className="px-4 py-3 font-medium">{w.userName}</td><td className="px-3 py-3 text-right font-medium">{money(w.amountMinor, w.currency)}</td><td className="px-3 py-3"><StatusBadge tone={w.stuck ? "danger" : STATUS_TONE(w.status)}>{w.status}{w.stuck ? " · stuck" : ""}</StatusBadge></td><td className="px-3 py-3 font-mono text-[12px]">{w.providerRef ?? "—"}</td><td className="px-3 py-3 text-body">{dateTime(w.requestedAt)}</td><td className="px-3 py-3 text-body">{w.failureReason ?? ""}</td></tr>)}</tbody></table></Card>
-            <Pager total={wd.data!.total} offset={offset} limit={LIMIT} onChange={setOffset} /></>)}
-      </section>
     </div>
   );
 }
