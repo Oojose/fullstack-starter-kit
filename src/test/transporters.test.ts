@@ -71,7 +71,7 @@ describe("choosing a transporter you know", () => {
 
 describe("what people are told", () => {
   it("labels on-app, off-app and paid-automatically transporters", () => {
-    expect(transporterBadge({ managed: false, claimed: false, hasPayout: false, autoPayout: false, bankName: null, accountLast4: null })).toMatchObject({ label: "On TES", detail: "Paid into their TES wallet" });
+    expect(transporterBadge({ managed: false, claimed: false, hasPayout: false, autoPayout: false, bankName: null, accountLast4: null })).toMatchObject({ label: "On TES", detail: "Payment is held and released through TES" });
     expect(transporterBadge({ managed: true, claimed: false, hasPayout: false, autoPayout: false, bankName: null, accountLast4: null }).label).toBe("Not on the app yet");
     expect(transporterBadge({ managed: true, claimed: false, hasPayout: true, autoPayout: true, bankName: "GTBank", accountLast4: "4321" }).detail).toContain("GTBank ••••4321");
     expect(transporterBadge({ managed: true, claimed: true, hasPayout: true, autoPayout: true, bankName: "GTBank", accountLast4: "4321" }).label).toBe("On TES");
@@ -94,11 +94,8 @@ describe("what people are told", () => {
 // Server-side properties, pinned by reading the code (the functions and SQL could not be executed where this was written).
 describe("transporter and payout rules (static checks)", () => {
   const fn = (p: string) => read(`../../supabase/functions/${p}`);
-  it("legacy wallet withdrawal is retired and cannot invoke a payout provider", () => {
-    const withdrawal = fn("request-withdrawal/index.ts");
-    expect(withdrawal).toContain("LEGACY_WITHDRAWAL_RETIRED");
-    expect(withdrawal).toContain("status: 410");
-    expect(withdrawal).not.toMatch(/ledger_post|initiateTransfer|resolveAccount/);
+  it("legacy wallet withdrawal endpoint is removed", () => {
+    expect(existsSync("supabase/functions/request-withdrawal/index.ts")).toBe(false);
   });
   it("off-platform payout entry remains disabled until separately approved", () => {
     const source = fn("set-transporter-payout/index.ts");
