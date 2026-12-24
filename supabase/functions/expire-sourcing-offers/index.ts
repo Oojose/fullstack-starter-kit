@@ -13,7 +13,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   try {
     const db = serviceClient();
-    if (!await isValidCronRequest(req, db)) return errorResponse(new Error("Forbidden"), 403);
+    if (!await isValidCronRequest(req, db)) return jsonResponse({ error: "Forbidden" }, 403);
     const now = new Date().toISOString();
     const { data: late } = await db.from("sourcing_offers").select("id, request_id, sourcer_id").eq("status", "offered").lt("expires_at", now);
     let advanced = 0, exhausted = 0, skipped = 0;
