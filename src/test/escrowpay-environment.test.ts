@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { createEscrowPayClient } from "../../supabase/functions/_shared/escrowpayClient";
 import { getEscrowPayEnvironment } from "../../supabase/functions/_shared/escrowpayEnvironment";
 
 describe("EscrowPay environment selection", () => {
   it("defaults to test so existing deployments remain sandbox-only", () => {
+    expect(getEscrowPayEnvironment()).toBe("test");
     expect(getEscrowPayEnvironment("test")).toBe("test");
   });
   it("accepts live only when explicitly configured", () => {
