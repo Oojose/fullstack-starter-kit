@@ -22,6 +22,7 @@ export function createEscrowPayClient(apiKey: string, fetcher: typeof fetch = fe
       response = await fetcher(`${BASE}${path}`, {
         method: options.method ?? "GET", headers,
         ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+        signal: AbortSignal.timeout(15_000),
       });
     } catch {
       throw new EscrowPayError("EscrowPay could not be reached; the operation outcome may be unknown.", 503, "provider_unreachable");
