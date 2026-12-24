@@ -142,6 +142,6 @@ describe("reUI persona acceptance", () => {
     expect(screen.queryByText("Historical account balances")).not.toBeInTheDocument();
     expect(screen.queryByText(/These figures are not a new stored-value wallet/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /top up|withdraw/i })).not.toBeInTheDocument();
-    expect(screen.getByText(/Live payments are not enabled/)).toBeInTheDocument();
+    expect(screen.getByText(/Live payments remain disabled/)).toBeInTheDocument();
   });
 });
