@@ -40,3 +40,18 @@ alter table public.payments
 -- The one-row auto-payout configuration is no longer read by any application,
 -- Edge Function, database function, view or trigger.
 drop table if exists public.auto_payout_config;
+
+-- Retire disabled Paystack/unsupported method rows and expose only the
+-- provider-documented NGN bank-transfer rail in the current test environment.
+delete from public.country_payment_methods
+where provider in ('paystack', 'none');
+
+insert into public.country_payment_methods
+  (country, method, provider, currency, enabled, min_minor, max_minor)
+values
+  ('NG', 'bank_transfer', 'escrowpay', 'NGN', true, null, null)
+on conflict (country, method, provider) do update
+set currency = excluded.currency,
+    enabled = excluded.enabled,
+    min_minor = excluded.min_minor,
+    max_minor = excluded.max_minor;
