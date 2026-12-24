@@ -86,6 +86,8 @@ jobs:
       - run: bun run check:edge-auth
       - run: node --check scripts/test-edge-auth-live.mjs
       - run: node --check scripts/verify-edge-function-parity.mjs
+      - run: node --check scripts/check-retired-payment-paths.mjs
+      - run: node scripts/check-retired-payment-paths.mjs
       - run: bun run check:edge-dependencies
       - run: bun run test
       - run: bun run build
