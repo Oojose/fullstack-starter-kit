@@ -267,9 +267,9 @@ export function OrderDetailPage() {
   const feeMinor = toMinor(data.deliveryFee ?? 0);
   const deliveryFeeRows = (feePaymentQuery.data ?? []).filter((payment) => payment.payeeRole === "delivery_agent");
   const feeUnpaid = feeMinor > 0 && (feePaymentQuery.isLoading || feePaymentQuery.isError || !deliveryFeeSharesFunded({
-    feeMinor, payer: data.feePayer ?? "seller_pays", buyerId: data.buyerId, sellerId: data.sellerId,
+    feeMinor, payer: data.feePayer ?? "seller_pays", buyerId: data.buyerId, sellerId: data.sellerId, deliveryAgentId: data.agentId ?? "",
     payments: deliveryFeeRows.map((payment) => ({
-      payerId: payment.payerId ?? "", amount: payment.amount, payeeRole: payment.payeeRole,
+      payerId: payment.payerId ?? "", payeeId: payment.payeeId ?? "", amount: payment.amount, payeeRole: payment.payeeRole,
       providerLastStatus: payment.providerStatus, status: payment.status,
     })),
   }));
@@ -320,7 +320,7 @@ export function OrderDetailPage() {
       {role === "buyer" && data.status === "FUNDED" && data.deliverySelectionMode === "buyer_seller_agree" && data.selectedDeliveryAgentId && !data.deliveryAgentAgreedByBuyer && <AgreeAgentPanel order={data} />}
       {role === "seller" && data.status === "FUNDED" && !data.agentId && <ChooseAgentPanel order={data} />}
       {isParty && hasTransporter && payoutInfo.isError && <ErrorState message="Transporter payment details could not be checked. No payout will be attempted." onRetry={() => void payoutInfo.refetch()} />}
-      {(isParty || (role === "agent" && (data.agentId === userId || data.selectedDeliveryAgentId === userId))) && hasTransporter && !payoutInfo.isLoading && !payoutInfo.isError && !["REJECTED", "CANCELLED", "REFUNDED"].includes(data.status) && <TransporterPayoutPanel orderId={data.id} role={role as "buyer" | "seller" | "agent"} isOnApp={Boolean(payoutInfo.data?.claimed)} deliveryFee={data.deliveryFee ?? 0} buyerId={data.buyerId ?? ""} sellerId={data.sellerId ?? ""} feePayer={data.feePayer ?? "seller_pays"} />}
+      {(isParty || (role === "agent" && (data.agentId === userId || data.selectedDeliveryAgentId === userId))) && hasTransporter && !payoutInfo.isLoading && !payoutInfo.isError && !["REJECTED", "CANCELLED", "REFUNDED"].includes(data.status) && <TransporterPayoutPanel deliveryAgentId={data.agentId ?? ""} orderId={data.id} role={role as "buyer" | "seller" | "agent"} isOnApp={Boolean(payoutInfo.data?.claimed)} deliveryFee={data.deliveryFee ?? 0} buyerId={data.buyerId ?? ""} sellerId={data.sellerId ?? ""} feePayer={data.feePayer ?? "seller_pays"} />}
       {isParty && <FeeShareControl order={data} role={role as "buyer" | "seller"} userId={userId ?? ""} transporterClaimed={Boolean(payoutInfo.data?.claimed)} transporterStatusLoading={payoutInfo.isLoading} />}
       {role === "buyer" && data.status === "SHIPPED" && !offAppTransporter && <HandoverCodeCard order={data} />}
       {role === "agent" && data.status === "SHIPPED" && data.agentId === userId && <><DeliveryRequirements order={data} /><HandoverForm order={data} /></>}
