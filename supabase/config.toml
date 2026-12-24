@@ -1,17 +1,13 @@
 project_id = "lsiijedcrbutnelurynw"
 
 # verify_jwt = false is set ONLY for functions that cannot carry a signed-in user's JWT and that authenticate the caller INSIDE the function:
-#   provider/channel webhooks  -> HMAC signature or secret token (payment, payout, verification, WhatsApp, Telegram)
-#   scheduled jobs / internal  -> x-cron-secret or the service-role key (checked in code with requireServiceRole)
+#   provider/channel webhooks  -> HMAC signature or secret token (EscrowPay, verification, WhatsApp, Telegram)
+#   scheduled jobs / internal  -> x-cron-secret or the service-role key, checked inside the function
 # Every other function takes the signed-in user's JWT and re-checks it in code with getCallerId(). Do not add a function here unless it verifies its caller itself.
 
 # --- webhooks (signature / secret) ---
-[functions.payment-webhook]
-verify_jwt = true
 [functions.escrowpay-webhook]
 verify_jwt = false
-[functions.payout-webhook]
-verify_jwt = true
 [functions.verification-callback]
 verify_jwt = true
 [functions.ingest-whatsapp-webhook]
@@ -72,8 +68,6 @@ verify_jwt = true
 [functions.confirm-delivery]
 verify_jwt = true
 
-[functions.confirm-deposit]
-verify_jwt = true
 
 [functions.confirm-sourcing-receipt]
 verify_jwt = true
@@ -90,8 +84,6 @@ verify_jwt = true
 [functions.create-sourcing-request]
 verify_jwt = true
 
-[functions.create-virtual-account]
-verify_jwt = true
 
 [functions.decline-delivery]
 verify_jwt = true
@@ -99,8 +91,6 @@ verify_jwt = true
 [functions.decline-order]
 verify_jwt = true
 
-[functions.deposit-funds]
-verify_jwt = true
 
 [functions.dispute-apply-hold]
 verify_jwt = true
@@ -117,11 +107,7 @@ verify_jwt = true
 [functions.geocode-address]
 verify_jwt = true
 
-[functions.initialize-marketplace-payment]
-verify_jwt = true
 
-[functions.initiate-topup]
-verify_jwt = true
 
 [functions.link-channel]
 verify_jwt = true
@@ -138,11 +124,7 @@ verify_jwt = true
 [functions.mark-order-shipped]
 verify_jwt = true
 
-[functions.marketplace-payment-webhook]
-verify_jwt = true
 
-[functions.my-withdrawal-level]
-verify_jwt = true
 
 [functions.open-dispute]
 verify_jwt = true
@@ -150,8 +132,6 @@ verify_jwt = true
 [functions.pay-delivery-fee-share]
 verify_jwt = true
 
-[functions.payout-banks]
-verify_jwt = true
 
 [functions.process-channel-message]
 verify_jwt = true
@@ -162,11 +142,7 @@ verify_jwt = true
 [functions.record-delivery-handover]
 verify_jwt = true
 
-[functions.refresh-withdrawal]
-verify_jwt = true
 
-[functions.request-withdrawal]
-verify_jwt = true
 
 [functions.resolve-dispute]
 verify_jwt = true
@@ -183,8 +159,6 @@ verify_jwt = true
 [functions.send-sourcing-message]
 verify_jwt = true
 
-[functions.set-transporter-payout]
-verify_jwt = true
 
 [functions.sourcing-progress]
 verify_jwt = true
@@ -201,11 +175,5 @@ verify_jwt = true
 [functions.verification-doc-url]
 verify_jwt = true
 
-[functions.reconcile-deposits]
-verify_jwt = true
 
-[functions.reconcile-withdrawals]
-verify_jwt = true
 
-[functions.verify-payout-account]
-verify_jwt = true
