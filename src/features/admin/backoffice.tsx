@@ -210,7 +210,7 @@ export function AdminOverviewPage() {
         <details className="rounded-card border border-border bg-surface p-4 text-[13px]">
           <summary className="cursor-pointer font-medium">How these numbers are defined</summary>
           <ul className="mt-2 list-disc space-y-1 pl-5 text-body">
-            <li><b>Active user</b>: someone who created or acted on an order or sourcing request, sent a message, took a deal action, asked for a withdrawal or wrote a dispute entry. Signing in, loading a page and automatic events do not count. <b>DAU / WAU / MAU</b> are the distinct active users in the 1, 7 and 30 days ending at the end of the period.</li>
+            <li><b>Active user</b>: someone who created or acted on an order or sourcing request, sent a message, took a deal action or wrote a dispute entry. Signing in, loading a page and automatic events do not count. <b>DAU / WAU / MAU</b> are the distinct active users in the 1, 7 and 30 days ending at the end of the period.</li>
             <li><b>Transaction value (GMV)</b>: the value of orders that were funded or went further. It is not revenue.</li>
             <li><b>Platform revenue</b>: what TES kept (fees and commission), from the ledger. <b>Earnings</b> are what settlements paid to each role. <b>Refunds</b> and <b>held in escrow</b> are also ledger figures.</li>
             <li><b>Success rate</b>: completed orders ÷ orders that reached an end state (completed, cancelled, refunded or disputed).</li>
