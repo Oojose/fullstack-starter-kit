@@ -36,3 +36,7 @@ alter table public.payments
     check (payment_model = any (array['legacy'::text, 'escrowpay_marketplace'::text])),
   add constraint payments_provider_name_check
     check (provider_name = any (array['legacy'::text, 'escrowpay'::text]));
+
+-- The one-row auto-payout configuration is no longer read by any application,
+-- Edge Function, database function, view or trigger.
+drop table if exists public.auto_payout_config;
