@@ -7,6 +7,7 @@ const retired = [
   "payout-webhook", "payout-banks", "reconcile-deposits", "reconcile-withdrawals",
   "refresh-withdrawal", "request-withdrawal", "set-transporter-payout", "verify-payout-account",
 ];
+const retiredSymbols = ["walletRepository", "LegacyBalanceSummary", "startTopUp", "requestWithdrawal", "refreshWithdrawal", "withdrawalLevel", "getVirtualAccount", "requestVirtualAccount"];
 const roots = ["src", "supabase/functions"];
 const violations = [];
 
@@ -23,6 +24,9 @@ async function scan(current) {
     for (const slug of retired) {
       const invoke = new RegExp("(?:functions\\.invoke\\s*\\(\\s*['\"]" + slug + "['\"]|/functions/v1/" + slug + ")");
       if (invoke.test(source)) violations.push(file + ": runtime reference to retired function " + slug);
+    }
+    for (const symbol of retiredSymbols) {
+      if (source.includes(symbol)) violations.push(file + ": runtime reference to retired wallet symbol " + symbol);
     }
   }
 }
