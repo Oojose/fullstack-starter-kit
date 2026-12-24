@@ -134,8 +134,6 @@ export const moneyRepository = {
     if (error) throw new RepositoryError(error.message, "network"); return (data ?? []) as any[];
   },
   setMethod(country: string, method: string, provider: string, enabled: boolean, note: string): Promise<void> { return rpc("admin_set_payment_method", { p_country: country, p_method: method, p_provider: provider, p_enabled: enabled, p_note: note }); },
-  heldDeposits(): Promise<any[]> { return rpc("deposit_list_held"); },
-  decideDeposit(id: string, release: boolean, note: string): Promise<void> { return rpc("deposit_decide", { p_deposit: id, p_release: release, p_note: note }); },
 };
 
 export const logisticsRepository = {
