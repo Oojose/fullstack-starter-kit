@@ -9,7 +9,9 @@ import { allocateSourcingSettlement } from "../_shared/sourcingSettlement.ts";
 import { isEscrowPayFeeConfigurationSafe } from "../_shared/escrowpayMultiPayee.ts";
 import { transitionSourcing } from "../_shared/sourcingEngine.ts";
 import { issueSourcingReceipts, issueSourcingRefundReceipts } from "../_shared/receipts.ts";
+import { getEscrowPayEnvironment } from "../_shared/escrowpayEnvironment.ts";
 
+const providerEnvironment = getEscrowPayEnvironment(Deno.env.get("ESCROWPAY_ENV"));
 const apiKey = () => Deno.env.get("ESCROWPAY_SECRET_KEY") ?? Deno.env.get("ESCROWPAY_API_KEY") ?? "";
 const FUNDED = ["funded"];
 const SETTLED_PROVIDER_STATES = ["partially_released", "released", "partially_refunded", "refunded", "settled"];
@@ -46,7 +48,7 @@ type Api = ReturnType<typeof createEscrowPayClient>;
 
 async function getVerifiedParticipant(db: Db, userId: string) {
   const { data, error } = await db.from("marketplace_provider_participants").select("party_id,verification_status")
-    .eq("user_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle();
+    .eq("user_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).maybeSingle();
   if (error) throw new HttpError(500, "Could not verify the EscrowPay identity record.");
   if (!data || data.verification_status !== "verified" || !data.party_id) {
     throw new HttpError(409, "Every sourcing payer and payee must complete EscrowPay identity verification before checkout.");
@@ -57,7 +59,7 @@ async function getVerifiedParticipant(db: Db, userId: string) {
 async function getVerifiedPayout(db: Db, userId: string, partyId: string) {
   const { data, error } = await db.from("marketplace_provider_payout_accounts")
     .select("payout_account_id,provider_party_id,payout_eligible,verification_status,account_name_match")
-    .eq("user_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", "test").eq("is_default", true).maybeSingle();
+    .eq("user_id", userId).eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).eq("is_default", true).maybeSingle();
   if (error) throw new HttpError(500, "Could not verify the EscrowPay payout destination.");
   if (!data || data.provider_party_id !== partyId || data.verification_status !== "verified" || !data.payout_eligible || data.account_name_match !== true || !data.payout_account_id) {
     throw new HttpError(409, "The sourcing payee needs a verified EscrowPay payout account matching their verified party.");
@@ -210,7 +212,7 @@ async function createOrReuseSourcingCheckout(db: Db, ep: Api, args: {
     const { data: inserted, error } = await db.from("sourcing_provider_payments").insert({
       request_id: args.requestId, quote_id: args.quoteId, payer_id: args.payerId, payee_id: args.payeeId,
       payee_role: args.payeeRole, amount_minor: args.amountMinor, currency: args.currency,
-      provider_name: "escrowpay", provider_environment: "test", provider_party_id: args.payeePartyId,
+      provider_name: "escrowpay", provider_environment: providerEnvironment, provider_party_id: args.payeePartyId,
       provider_payout_account_id: args.payoutAccountId, status: "pending",
       provider_metadata: {
         tes_sourcing_request_id: args.requestId, tes_quote_id: args.quoteId, payee_role: args.payeeRole,
@@ -392,7 +394,7 @@ async function resolvePayeeParty(db: Db, payment: Record<string, unknown>) {
   const payoutId = String(payment.provider_payout_account_id ?? "");
   if (!saved || !payoutId) throw new HttpError(409, "Sourcing payee party or payout identity is missing. Manual provider reconciliation is required.");
   const participantQuery = db.from("marketplace_provider_participants").select("user_id,party_id,verification_status")
-    .eq("provider_name", "escrowpay").eq("provider_environment", "test");
+    .eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment);
   const { data: participant } = typeof payment.payee_id === "string"
     ? await participantQuery.eq("user_id", payment.payee_id).maybeSingle()
     : await participantQuery.eq("party_id", saved).maybeSingle();
@@ -403,7 +405,7 @@ async function resolvePayeeParty(db: Db, payment: Record<string, unknown>) {
   const { data: payout } = await db.from("marketplace_provider_payout_accounts")
     .select("user_id,provider_party_id,payout_eligible,verification_status,account_name_match")
     .eq("payout_account_id", payoutId).eq("user_id", participant.user_id)
-    .eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle();
+    .eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).maybeSingle();
   if (!payout || payout.user_id !== participant.user_id || payout.provider_party_id !== saved
       || payout.verification_status !== "verified" || !payout.payout_eligible || payout.account_name_match !== true) {
     throw new HttpError(409, "The saved sourcing payout destination is no longer verified and eligible for release.");
@@ -734,9 +736,9 @@ async function preflightSourcingCheckout(
     if (!platformPartyId || !platformPayoutId) throw new HttpError(503, "The platform payee is not configured for EscrowPay.");
     const [{ data: platformParticipant, error: participantError }, { data: platformPayout, error: payoutError }] = await Promise.all([
       db.from("marketplace_provider_participants").select("user_id,party_id,verification_status")
-        .eq("party_id", platformPartyId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle(),
+        .eq("party_id", platformPartyId).eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).maybeSingle(),
       db.from("marketplace_provider_payout_accounts").select("user_id,provider_party_id,payout_eligible,verification_status,account_name_match")
-        .eq("payout_account_id", platformPayoutId).eq("provider_name", "escrowpay").eq("provider_environment", "test").maybeSingle(),
+        .eq("payout_account_id", platformPayoutId).eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).maybeSingle(),
     ]);
     if (participantError || payoutError) throw new HttpError(500, "Could not verify the platform EscrowPay payout destination.");
     if (!platformParticipant || !platformParticipant.user_id || platformParticipant.verification_status !== "verified" || !platformPayout
@@ -1072,7 +1074,7 @@ Deno.serve(async (req) => {
 
     const secret = apiKey();
     if (!secret) throw new HttpError(503, "EscrowPay test API credentials are not configured.");
-    const ep = createEscrowPayClient(secret);
+    const ep = createEscrowPayClient(secret, fetch, providerEnvironment);
 
     if (action === "process_provider_event") {
       await requireServiceRole(req);
