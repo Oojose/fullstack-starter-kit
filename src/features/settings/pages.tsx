@@ -106,7 +106,7 @@ function ChannelsSection({ role }: { role: Role }) {
 
 /**
  * docs/JOURNEYS.md: "this will be an option when the transporter is registering" — vehicle type,
- * service city and availability, which the matching engine (confirm-deposit) reads directly.
+ * service city and availability, which delivery matching reads directly.
  */
 /** Seller: where deliveries start. Changing it affects NEW orders only (distance, fee, ETA, which agents are offered). */
 function PickupSection() {
@@ -264,7 +264,7 @@ export function SettingsPage({ role }: { role: Role }) {
           <h2>Payments</h2>
           <div className="rounded-control border border-border p-3">
             <p className="mb-2 text-[13px] font-medium text-body">Default rail</p>
-            <p className="text-[13.5px]">Order payments are processed through the provider shown at checkout. Available payment options depend on the provider and your country. Wallet deposits and withdrawals are currently unavailable.</p>
+            <p className="text-[13.5px]">Order payments are processed through EscrowPay. Available payment options depend on the provider and your country.</p>
           </div>
           {FEATURES.ton ? (
             <div className="flex items-center justify-between rounded-control border border-border p-3">

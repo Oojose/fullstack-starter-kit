@@ -136,12 +136,12 @@ describe("reUI persona acceptance", () => {
     expect(screen.getByText("Sourcing requests")).toBeInTheDocument();
   });
 
-  it("keeps Payments read-only for historical balances and does not expose wallet actions", async () => {
+  it("removes historical wallet balances and does not expose wallet actions", async () => {
     renderPage(<PaymentsHomePage />);
 
-    expect(await screen.findByText("Historical account balances")).toBeInTheDocument();
-    expect(screen.getByText(/These figures are not a new stored-value wallet/)).toBeInTheDocument();
+    expect(screen.queryByText("Historical account balances")).not.toBeInTheDocument();
+    expect(screen.queryByText(/These figures are not a new stored-value wallet/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /top up|withdraw/i })).not.toBeInTheDocument();
-    expect(screen.getByText(/Live payments are not enabled/)).toBeInTheDocument();
+    expect(screen.getByText(/Live payments remain disabled/)).toBeInTheDocument();
   });
 });

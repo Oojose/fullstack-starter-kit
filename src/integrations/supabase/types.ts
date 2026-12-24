@@ -4910,8 +4910,6 @@ export type Database = {
           payee_id: string | null
           payer_id: string
           payment_model: string
-          paystack_reference: string | null
-          paystack_subaccount_code: string | null
           platform_commission_minor: number | null
           provider: string | null
           provider_checkout_expires_at: string | null
@@ -4951,8 +4949,6 @@ export type Database = {
           payee_id?: string | null
           payer_id: string
           payment_model?: string
-          paystack_reference?: string | null
-          paystack_subaccount_code?: string | null
           platform_commission_minor?: number | null
           provider?: string | null
           provider_checkout_expires_at?: string | null
@@ -4991,8 +4987,6 @@ export type Database = {
           payee_id?: string | null
           payer_id?: string
           payment_model?: string
-          paystack_reference?: string | null
-          paystack_subaccount_code?: string | null
           platform_commission_minor?: number | null
           provider?: string | null
           provider_checkout_expires_at?: string | null
@@ -5550,8 +5544,6 @@ export type Database = {
           marketplace_terms_version: string | null
           offerings: string[]
           on_time_rate: number
-          paystack_subaccount_code: string | null
-          paystack_subaccount_verified_at: string | null
           pickup_city: string | null
           pickup_latitude: number | null
           pickup_longitude: number | null
@@ -5573,8 +5565,6 @@ export type Database = {
           marketplace_terms_version?: string | null
           offerings?: string[]
           on_time_rate?: number
-          paystack_subaccount_code?: string | null
-          paystack_subaccount_verified_at?: string | null
           pickup_city?: string | null
           pickup_latitude?: number | null
           pickup_longitude?: number | null
@@ -5595,8 +5585,6 @@ export type Database = {
           marketplace_terms_version?: string | null
           offerings?: string[]
           on_time_rate?: number
-          paystack_subaccount_code?: string | null
-          paystack_subaccount_verified_at?: string | null
           pickup_city?: string | null
           pickup_latitude?: number | null
           pickup_longitude?: number | null
@@ -8530,24 +8518,6 @@ export type Database = {
           user_name: string
         }[]
       }
-      admin_list_withdrawals: {
-        Args: { p_limit?: number; p_offset?: number; p_status?: string }
-        Returns: {
-          amount_minor: number
-          completed_at: string
-          currency: string
-          failure_reason: string
-          id: string
-          processed_at: string
-          provider_ref: string
-          requested_at: string
-          status: string
-          stuck: boolean
-          total_count: number
-          user_id: string
-          user_name: string
-        }[]
-      }
       admin_most_active: {
         Args: {
           p_from: string
@@ -8755,47 +8725,6 @@ export type Database = {
         }[]
       }
       create_broadcast: { Args: { p: Json }; Returns: Json }
-      deposit_decide: {
-        Args: { p_deposit: string; p_note: string; p_release: boolean }
-        Returns: undefined
-      }
-      deposit_list_held: {
-        Args: { p_limit?: number }
-        Returns: {
-          amount_minor: number
-          created_at: string
-          credited_at: string | null
-          currency: string
-          decided_by: string | null
-          hold_reason: string | null
-          id: string
-          payer_name: string | null
-          provider: string
-          provider_ref: string
-          source: string
-          status: string
-          user_id: string
-        }[]
-        SetofOptions: {
-          from: "*"
-          to: "wallet_deposits"
-          isOneToOne: false
-          isSetofReturn: true
-        }
-      }
-      deposit_reconciliation: {
-        Args: { p_from: string; p_to: string }
-        Returns: {
-          amount_minor: number
-          currency: string
-          deposit_status: string
-          difference: string
-          ledger_minor: number
-          provider: string
-          provider_ref: string
-          user_id: string
-        }[]
-      }
       deposit_record: {
         Args: {
           p_amount: number
@@ -9372,13 +9301,7 @@ export type Database = {
         }[]
       }
       my_verification: { Args: Record<PropertyKey, never>; Returns: Json }
-      my_withdrawal_tier_facts: {
-        Args: Record<PropertyKey, never>
-        Returns: Json
-      }
       next_receipt_no: { Args: Record<PropertyKey, never>; Returns: string }
-      order_transporter_payout: { Args: { p_order: string }; Returns: Json }
-      payment_ops_overview: { Args: Record<PropertyKey, never>; Returns: Json }
       phone_is_valid: {
         Args: { p_country: string; p_national: string }
         Returns: boolean
@@ -9774,7 +9697,6 @@ export type Database = {
           reason: string
         }[]
       }
-      wallet_summary: { Args: Record<PropertyKey, never>; Returns: Json }
       withdrawal_tier_facts: {
         Args: { p_min_trade_minor?: number; p_user: string }
         Returns: Json

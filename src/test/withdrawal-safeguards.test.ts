@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import { checkSafeguards, parseLimits, DEFAULT_COOLING_OFF_HOURS, DEFAULT_DAILY_LIMIT_MINOR } from "../shared/withdrawalSafeguards";
 
 const H = 3_600_000, NOW = Date.UTC(2026, 10, 5, 12);
@@ -35,13 +35,8 @@ describe("parseLimits", () => {
 });
 
 describe("wiring", () => {
-  const fn = readFileSync("supabase/functions/request-withdrawal/index.ts", "utf8");
-  it("the legacy withdrawal route is a fail-closed retirement response", () => {
-    expect(fn).toContain("LEGACY_WITHDRAWAL_RETIRED");
-    expect(fn).toContain("status: 410");
-    expect(fn).not.toContain("withdrawal_requests");
-    expect(fn).not.toContain("ledger_post");
-    expect(fn).not.toContain("initiateTransfer");
+  it("the retired withdrawal Edge Function is absent from deployable source", () => {
+    expect(existsSync("supabase/functions/request-withdrawal/index.ts")).toBe(false);
   });
   const sql = readFileSync("supabase/migrations/20261113175732_withdrawal_safeguards.sql", "utf8");
   it("does not start a cooling-off period for existing accounts", () => expect(sql).toMatch(/set details_changed_at = created_at/));

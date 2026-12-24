@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useIdempotencyKey } from "@/lib/useIdempotencyKey";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -94,10 +95,11 @@ export function FeeShareControl({ order, role, userId, transporterClaimed, trans
     && Number(ownPayment.providerRefundedAmount ?? 0) === 0
   ));
   const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
+  const key = useIdempotencyKey();
   const refresh = useRefresh(order.id);
   const pay = useMutation<{ checkoutUrl?: string; amountMinor: number; alreadyFunded?: boolean; notRequired?: boolean }, Error, void>({
-    mutationFn: () => ordersRepository.payFeeShare(order.id),
-    onSuccess: (result) => { if (result.checkoutUrl) setCheckoutUrl(result.checkoutUrl); else pushToast("success", "Your delivery-fee share is already funded."); refresh(); },
+    mutationFn: () => ordersRepository.payFeeShare(order.id, key.current()),
+    onSuccess: (result) => { key.renew(); if (result.checkoutUrl) setCheckoutUrl(result.checkoutUrl); else pushToast("success", "Your delivery-fee share is already funded."); refresh(); },
     onError: (e: Error) => pushToast("error", e.message),
   });
 

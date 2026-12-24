@@ -7,7 +7,7 @@ import { feeShares } from "@/lib/contract";
 import { deliveryFeeSharesFunded } from "@/shared/escrowpayMultiPayee";
 import type { FeePayer } from "@/types/domain";
 
-export function TransporterPayoutPanel({
+export function TransporterPaymentPanel({
   orderId, role, isOnApp, deliveryFee, buyerId, sellerId, deliveryAgentId, feePayer,
 }: {
   orderId: string;
@@ -65,7 +65,7 @@ export function TransporterPayoutPanel({
       {query.isLoading ? (
         <p className="text-[12.5px] text-body">Checking provider payment status…</p>
       ) : query.isError ? (
-        <p role="alert" className="text-[12.5px] text-danger">Transporter payment details could not be checked. No payout was initiated.</p>
+        <p role="alert" className="text-[12.5px] text-danger">Transporter payment details could not be checked. No payment was initiated.</p>
       ) : noFeeDue ? (
         <p className="text-[12.5px] text-body">No delivery fee is due for this order. No transporter payment is required.</p>
       ) : !isOnApp ? (

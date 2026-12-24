@@ -3,6 +3,9 @@ on:
   push: { branches: [main] }
   pull_request:
   schedule: [{ cron: "17 5 * * 1" }]     # weekly, to catch newly published advisories
+concurrency:
+  group: security-ci-${{ github.repository }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -35,8 +38,16 @@ jobs:
         run: |
           sed -i 's/^port = 54322$/port = 55432/' supabase/config.toml
           sed -i 's/^shadow_port = 54320$/shadow_port = 55431/' supabase/config.toml
-      - name: Start isolated Supabase services
-        run: supabase start --exclude studio,mailpit,edge-runtime,logflare,vector,analytics
+      - name: Start isolated Supabase services with registry backoff
+        run: |
+          for attempt in 1 2 3 4; do
+            if timeout 8m supabase start --exclude studio,mailpit,edge-runtime,logflare,vector,analytics; then
+              exit 0
+            fi
+            sleep $((attempt * 30))
+          done
+          echo "::error::Supabase Docker images could not be pulled after four attempts."
+          exit 1
       - name: Apply all migrations without seed data
         run: supabase db reset --local --no-seed
       - name: Stop isolated Supabase services
@@ -56,7 +67,7 @@ jobs:
       - run: bunx tsc --noEmit
       - name: Install pinned Edge Function dependencies
         run: deno install --config supabase/functions/deno.json --no-lock
-      - name: Type-check changed Edge Functions
+      - name: Type-check active payment and settlement Edge Functions
         run: |
           deno check --config supabase/functions/deno.json --no-lock \
             supabase/functions/escrowpay-marketplace/index.ts \
@@ -64,10 +75,7 @@ jobs:
             supabase/functions/escrowpay-webhook/index.ts \
             supabase/functions/release-expired-inspections/index.ts \
             supabase/functions/confirm-delivery/index.ts \
-            supabase/functions/resolve-dispute/index.ts \
-            supabase/functions/initialize-marketplace-payment/index.ts \
-            supabase/functions/marketplace-payment-webhook/index.ts \
-            supabase/functions/verify-payout-account/index.ts
+            supabase/functions/resolve-dispute/index.ts
       - name: Lint changed source files
         run: |
           git fetch origin main --depth=1
@@ -78,6 +86,8 @@ jobs:
       - run: bun run check:edge-auth
       - run: node --check scripts/test-edge-auth-live.mjs
       - run: node --check scripts/verify-edge-function-parity.mjs
+      - run: node --check scripts/check-retired-payment-paths.mjs
+      - run: node scripts/check-retired-payment-paths.mjs
       - run: bun run check:edge-dependencies
       - run: bun run test
       - run: bun run build

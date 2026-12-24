@@ -3,14 +3,13 @@ import { haversineKm, estimateDelivery, computeDeliveryFee, DEFAULT_FEE_RULES, t
 import { rankCandidates, type DispatchWeights } from "@/lib/dispatch";
 import { DEFAULT_WEIGHTS } from "@/lib/dispatch-defaults";
 import { toMinor, allocateDisputeResolution } from "@/lib/settlement";
-import { planBatch, fundEscrowTransfers, settlementTransfers, refundTransfer, reserveTransfer, releaseReservationTransfer, reservationToEscrowTransfer, walletBalances, acct, reconcile, type LedgerEntry, type TransferInput, type WalletBalances } from "@/lib/ledger";
+import { planBatch, fundEscrowTransfers, settlementTransfers, refundTransfer, reserveTransfer, releaseReservationTransfer, reservationToEscrowTransfer, walletBalances, acct, reconcile, type LedgerEntry, type TransferInput } from "@/lib/ledger";
 import { SEED_MARKETS, rankSourcers, resolveRequestMarket, DEFAULT_SOURCER_WEIGHTS, DEFAULT_CATEGORY_SCHEMAS, canTransition, allocateSourcing, allocateSourcingSettlement, allocateSourcingRefund, allocateSourcingDispute, getCategorySchema, validateCategoryAttributes, type SourcingStatus, type SourcerCandidate } from "@/lib/sourcing";
 import { nextVerification, reviewProblem, validateSourcerProfile, validateSourcerWeights, validateCategorySchema, filterAudit, type VerificationStatus, type VerificationAction, type SourcerProfileInput, type AuditView } from "@/lib/governance";
 import type { SourcerWeights, CategorySchema } from "@/lib/sourcing";
 import { disputeEntryProblem, type DisputeEntry, type DisputeRole } from "@/lib/disputes";
 import { handoverProblem, receiptProblem, orderQuantity, type HandoverReport, type ReceiptReport } from "@/lib/handover";
 import { evidenceFileProblem, verificationSubmitProblem, ackEffect, ackProblem, purchaseEvidenceProblem, messageProblem, slidingWindow, RATE_LIMITS, type EvidenceItem, type VerificationOutcome, type ClientAck } from "@/lib/collaboration";
-import { validatePayoutProfile, evaluateWithdrawal, maskAccount, type PayoutProfile, type PayoutProfileInput, type WithdrawalDecision } from "@/lib/withdrawal";
 import { allocateContract, feeShares, feeShareStatus, isInspectionActive, recordInspectionAgreement, withdrawInspectionAgreement, decideOnReceipt, canRaiseDispute, evaluateRelease, planSelection, afterBuyerDecision, canReassign, type SelectionMode } from "@/lib/contract";
 import { PERSONAS, personaByEmail, personaById, type AgentStats } from "@/lib/demo/personas";
 import { requirePersona } from "@/lib/demo/identity";
@@ -53,7 +52,7 @@ interface DemoState {
   seq: number; orders: Order[]; deals: Deal[]; payments: PaymentIntent[]; checkins: Checkin[]; offers: Offer[];
   agents: Record<string, AgentState>; pickups: Record<string, Pickup>; notes: DemoNotification[]; config: DemoConfig;
   /** Real double-entry ledger (same pure module the Edge Functions use): balances are DERIVED, never edited. */
-  ledger: LedgerEntry[]; payoutProfiles: PayoutProfile[];
+  ledger: LedgerEntry[];
   sourcing: { requests: SourcingRequestRec[]; offers: SourcingOfferRec[]; quotes: SourcingQuoteRec[]; events: SourcingEventRec[]; verifications: SourcingVerificationRec[]; messages: SourcingMessageRec[]; externalSellers: ExternalSellerRec[] };
   audit: AuditRec[]; sourcerProfiles: Record<string, SourcerProfileRec>;
   disputeEntries?: DisputeEntry[];
@@ -96,7 +95,7 @@ function seed(): DemoState {
     ledger = [...ledger, ...planBatch(ledger, fundEscrowTransfers({ orderId: o.id, amountMinor: toMinor(o.total), currency: o.currency, rail: "bank_transfer", key: `deposit:${o.id}` })).entries];
   }
   return {
-    seq: 2200, ledger, payoutProfiles: [], sourcing: { requests: [], offers: [], quotes: [], events: [], verifications: [], messages: [], externalSellers: [] }, audit: [], sourcerProfiles,
+    seq: 2200, ledger, sourcing: { requests: [], offers: [], quotes: [], events: [], verifications: [], messages: [], externalSellers: [] }, audit: [], sourcerProfiles,
     orders,
     deals: JSON.parse(JSON.stringify(MOCK_DEALS)),
     payments: JSON.parse(JSON.stringify(MOCK_PAYMENTS)),
@@ -602,7 +601,7 @@ export const createDeal = sync((input: CreateDealInput): Deal => {
   if (!input.itemSummary.trim()) fail("Describe what the deal is for.");
   if (!(input.estimatedValue > 0)) fail("The agreed value must be greater than zero.");
   if (p.role === "agent" && !S.agents[p.id]?.capabilities.includes("deal_broker")) fail("Turn on the Deal broker capability in Settings to propose deals.");
-  let buyer = p.role === "buyer" ? p : null; let sellerId = p.role === "seller" ? p.id : input.sellerId ?? "";
+  let buyer = p.role === "buyer" ? p : null; const sellerId = p.role === "seller" ? p.id : input.sellerId ?? "";
   if (p.role !== "buyer") {
     const found = personaByEmail(input.buyerEmail ?? "");
     if (!found || found.role !== "buyer") return fail("No demo buyer has that email — choose one from the list.");
@@ -704,11 +703,6 @@ function offerNextSourcer(r: SourcingRequestRec): boolean {
 }
 const sView = (r: SourcingRequestRec) => r;
 
-/** DEMO ONLY: stands in for a real top-up through a payment rail (no such command exists server-side yet). */
-export const demoTopUp = sync((amountMinor: number, currency: string): void => {
-  if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) fail("Enter an amount greater than zero.");
-  post([{ from: acct.bank, to: acct.available(me().id), amountMinor, currency, entryType: "wallet_topup", idempotencyKey: `topup:${crypto.randomUUID()}`, metadata: { demo: true } }]);
-});
 
 export interface CreateSourcingInput { category: string; productType: string; quantity: number; unit?: string; attributes: Record<string, unknown>; marketId?: string | null; location?: { text: string; lat: number; lng: number } | null; currency: string; maxBudget: number; requiredBy?: string | null; bargainingMode: "sourcer" | "client" | "both"; instructions?: string }
 export const createSourcingRequest = sync((input: CreateSourcingInput): { requestId: string; status: SourcingStatus; sourcersMatched: number } => {
@@ -717,7 +711,7 @@ export const createSourcingRequest = sync((input: CreateSourcingInput): { reques
   if (!input.productType.trim() || !(input.quantity > 0)) fail("Product and quantity are required.");
   const budgetMinor = toMinor(input.maxBudget); if (!(budgetMinor > 0)) fail("Enter a budget so a Sourcer knows what you're prepared to spend.");
   const resolved = resolveRequestMarket({ marketId: input.marketId, point: input.location ? { lat: input.location.lat, lng: input.location.lng } : null }, SEED_MARKETS); const market = resolved.market;
-  if (walletBalances(S.ledger, p.id, input.currency).availableMinor < budgetMinor) fail("You need enough available funds in your TES wallet to request a Sourcer. Top up first (money already reserved elsewhere doesn't count).");
+  fail("Demo sourcing cannot reserve or spend funds. Use the live EscrowPay checkout to fund a sourcing request.");
   const t = nowIso();
   const r: SourcingRequestRec = { id: nextId("src"), clientId: p.id, clientName: p.name, clientRole: p.role, sourcerId: null, sourcerName: null, status: "DRAFT", category: input.category, productType: input.productType.trim(), quantity: input.quantity, unit: input.unit ?? null, attributes: input.attributes ?? {}, marketId: market?.id ?? null, marketName: market?.name ?? null, locationText: input.location?.text ?? null, locationLat: input.location?.lat ?? null, locationLng: input.location?.lng ?? null, marketAutoResolved: resolved.autoResolved, country: market?.country ?? "NG", currency: input.currency, budgetMinor, reservedMinor: budgetMinor, requiredBy: input.requiredBy ?? null, bargainingMode: input.bargainingMode, instructions: input.instructions?.trim() || null, createdAt: t, updatedAt: t, quotedGoodsMinor: 0, quotedSourcerFeeMinor: 0, quotedDeliveryFeeMinor: 0, quotedPlatformFeeMinor: 0, escrowMinor: 0, actualGoodsMinor: null, savingMinor: null, purchase: null };
   post([reserveTransfer({ userId: p.id, amountMinor: budgetMinor, currency: input.currency, key: r.id, sourcingRequestId: r.id })]);
@@ -923,35 +917,6 @@ export const sendSourcingMessage = sync((requestId: string, body: string): Sourc
 });
 export const listExternalSellers = sync((): ExternalSellerRec[] => S.sourcing.externalSellers.filter((x) => x.sourcerId === me().id));
 
-// ---- wallet: balances are derived from the ledger; payout accounts; withdrawals (never simulated) ----------
-export interface WalletActivity { id: string; at: string; type: string; direction: "in" | "out"; amountMinor: number; currency: string; orderId: string | null }
-export const getWallet = sync((currency: string): { balances: WalletBalances; activity: WalletActivity[] } => {
-  const id = me().id;
-  const activity = S.ledger.filter((e) => e.userId === id && e.account === acct.available(id) && e.status === "posted").map((e) => ({ id: e.id, at: e.createdAt, type: e.entryType, direction: (e.direction === "credit" ? "in" : "out") as "in" | "out", amountMinor: e.amountMinor, currency: e.currency, orderId: e.orderId })).reverse().slice(0, 30);
-  return { balances: walletBalances(S.ledger, id, currency), activity };
-});
-export const listPayoutProfiles = sync((): (PayoutProfile & { masked: string })[] => S.payoutProfiles.filter((p) => p.userId === me().id).map((p) => ({ ...p, masked: maskAccount(p.accountIdentifier) })));
-export const addPayoutProfile = sync((input: PayoutProfileInput): PayoutProfile => {
-  const errs = validatePayoutProfile(input); const first = Object.values(errs)[0]; if (first) fail(first);
-  const id = me().id;
-  // Like the database trigger: a new account is ALWAYS unverified — owners can never verify their own account.
-  const p: PayoutProfile = { ...input, id: crypto.randomUUID(), userId: id, verificationStatus: "unverified", isDefault: !S.payoutProfiles.some((x) => x.userId === id) };
-  S.payoutProfiles.push(p); return p;
-});
-/** DEMO ONLY: stands in for TES operations verifying the account (real accounts can only be verified by ops). */
-export const demoVerifyPayoutProfile = sync((profileId: string): void => {
-  const p = S.payoutProfiles.find((x) => x.id === profileId && x.userId === me().id) ?? fail("Payout account not found.");
-  p!.verificationStatus = "verified";
-  audit("PAYOUT_ACCOUNT_VERIFIED", "payout_profile", p!.id, "Demo verification of a payout account");
-});
-/** Same rules as request-withdrawal. With no payout provider connected it REFUSES and holds nothing — success is never faked. */
-export const requestWithdrawal = sync((input: { amountMinor: number; currency: string; payoutProfileId: string }): WithdrawalDecision => {
-  const p = me();
-  return evaluateWithdrawal({
-    amountMinor: input.amountMinor, balances: walletBalances(S.ledger, p.id, input.currency), userLegalName: p.name, providerConnected: false, idempotencyKey: crypto.randomUUID(), existing: [],
-    profile: S.payoutProfiles.find((x) => x.id === input.payoutProfileId && x.userId === p.id) ?? null,
-  });
-});
 /** Reconciliation check used by tests and the admin: every transaction balances and the ledger sums to zero. */
 export const ledgerProblems = sync((): string[] => reconcile(S.ledger));
 

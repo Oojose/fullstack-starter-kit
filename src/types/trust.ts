@@ -1,4 +1,4 @@
-/** Shapes returned by the trust-layer database functions (support, disputes, jury, verification, wallet, tracking). Field names mirror the database. */
+/** Shapes returned by the trust-layer database functions (support, disputes, jury, verification, tracking). Field names mirror the database. */
 export type SupportCategory = "account_access" | "registration_verification" | "deposit_payment" | "withdrawal_payout" | "sourcing_request" | "seller_issue" | "transporter_issue" | "delivery_incident" | "fraud_suspicious" | "technical" | "privacy" | "general" | "transaction_dispute";
 export const SUPPORT_CATEGORIES: { value: SupportCategory; label: string }[] = [
   { value: "account_access", label: "Account access" }, { value: "registration_verification", label: "Registration or verification" },
@@ -45,7 +45,6 @@ export interface VerificationCase { id: string; ref: string; role: string; subje
 export interface MyVerification { summary: VerificationSummary; cases: VerificationCase[] }
 export interface VerificationQueueRow { id: string; ref: string; role: string; subject_type: string; country: string; stage: string; risk_level: string; escalated: boolean; submitted_at: string | null; first_name: string; pending_checks: number; failed_checks: number; docs_expiring_30d: number }
 
-export interface WalletSummary { balances: { currency: string; available_minor: number; reserved_minor: number; pending_minor: number }[]; pending_deposits: { id: string; amount_minor: number; currency: string; status: string; created_at: string }[]; pending_withdrawals: { id: string; amount_minor: number; currency: string; status: string; requested_at: string }[]; under_dispute: { dispute_id: string; ref: string; amount_minor: number; currency: string; status: string }[]; virtual_accounts: { currency: string; bank_name: string; account_number: string; account_name: string }[]; withdraw: { allowed: boolean; missing: string[] } }
 export interface PaymentMethodOption { method: string; provider: string; currency: string; min_minor: number | null; max_minor: number | null }
 export interface CountryRow { iso2: string; name: string; default_currency: string; enabled: boolean; features: Record<string, boolean> }
 

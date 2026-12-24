@@ -4,7 +4,6 @@ import { allocateContract } from "./allocation.ts";
 import { assertFeeShareSettled } from "./feeShare.ts";
 import { recordOrderTransition } from "./orderHelpers.ts";
 import type { ReleaseReason } from "./inspection.ts";
-import { tryAutoPayout } from "./autoPayout.ts";
 import { issueReceipts } from "./receipts.ts";
 
 /** The ONE place funds are released. Called by buyer receipt confirmation, early release, and the expiry scheduler.
@@ -45,10 +44,10 @@ export async function settleOrder(orderId: string, reason: ReleaseReason | "disp
     orderId, actorUserId, eventType: reason === "window_expired" ? "INSPECTION_EXPIRED_SETTLED" : reason === "receipt_confirmed" ? "RECEIPT_SETTLED" : "INSPECTION_AGREED_SETTLED",
     fromStatus: order.status, toStatus: "SETTLED",
     notify: [
-      { userId: order.seller_id, title: "Funds released", body: `${order.item_summary}: ${sellerMinor / 100} ${order.currency} is now in your TES balance.` },
+      { userId: order.seller_id, title: "Funds released", body: `${order.item_summary}: ${sellerMinor / 100} ${order.currency} has been allocated under the order terms.` },
       { userId: order.buyer_id, title: "Order settled", body: "Funds have been released under the agreed contract terms." },
-      ...(order.deal_agent_id ? [{ userId: order.deal_agent_id, title: "Commission allocated", body: `${order.item_summary}: your commission was added to your balance.` }] : []),
-      ...(order.agent_id ? [{ userId: order.agent_id, title: "Delivery completed", body: "Your delivery fee was added to your balance." }] : []),
+      ...(order.deal_agent_id ? [{ userId: order.deal_agent_id, title: "Commission allocated", body: `${order.item_summary}: your commission has been allocated under the order terms.` }] : []),
+      ...(order.agent_id ? [{ userId: order.agent_id, title: "Delivery completed", body: "Your delivery fee has been allocated under the order terms." }] : []),
     ],
   });
 
@@ -56,11 +55,5 @@ export async function settleOrder(orderId: string, reason: ReleaseReason | "disp
   try { await issueReceipts(db, order, alloc, dealAgentBps); }
   catch (e) { console.error("receipts could not be issued", orderId, e); }
 
-  // The delivery fee now sits in the transporter's wallet. If they are set up for it, send it to their bank account too — automatically, and never at settlement's expense.
-  const agentLine = alloc.lines.find((l) => l.role === "delivery_agent");
-  if (order.agent_id && agentLine && agentLine.amountMinor > 0) {
-    try { await tryAutoPayout(db, { orderId, agentId: order.agent_id, amountMinor: agentLine.amountMinor, currency: order.currency }); }
-    catch (e) { console.error("auto payout could not start", orderId, e); }
-  }
   return { ...alloc, sellerMinor };
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import { DEFAULT_TIER_RULES, effectiveDailyLimit, parseTierRules, tierFor, tierHint, type TierFacts } from "../shared/withdrawalTiers";
 
 const facts = (o: Partial<TierFacts> = {}): TierFacts => ({ accountAgeDays: 0, distinctTrades: 0, enhancedVerified: false, ...o });
@@ -79,10 +79,8 @@ describe("withdrawal tier endpoint after wallet screen retirement", () => {
   it("keeps the server-side tier calculation read-only and removes customer withdrawal controls", () => {
     const helper = readFileSync("supabase/functions/_shared/withdrawalLevel.ts", "utf8");
     expect(helper).toContain("export async function loadWithdrawalLevel");
-    expect(readFileSync("supabase/functions/my-withdrawal-level/index.ts", "utf8")).toContain("loadWithdrawalLevel(");
-    const retired = readFileSync("supabase/functions/request-withdrawal/index.ts", "utf8");
-    expect(retired).toContain("LEGACY_WITHDRAWAL_RETIRED");
-    expect(retired).not.toContain("loadWithdrawalLevel(");
+    expect(existsSync("supabase/functions/my-withdrawal-level/index.ts")).toBe(false);
+    expect(existsSync("supabase/functions/request-withdrawal/index.ts")).toBe(false);
     const payments = readFileSync("src/features/payments/pages.tsx", "utf8");
     expect(payments).not.toContain("WithdrawalLevelCard");
     expect(payments).not.toContain("WithdrawForm");

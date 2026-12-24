@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 
 const read = (path: string) => readFileSync(path, "utf8");
 
@@ -126,7 +126,7 @@ describe("EscrowPay marketplace payment migration", () => {
 
   it("gates delivery-fee checkout on an accepted transporter and complete buyer agreement", () => {
     const controls = read("src/features/orders/ContractControls.tsx");
-    const panel = read("src/features/transporters/TransporterPayoutPanel.tsx");
+    const panel = read("src/features/transporters/TransporterPaymentPanel.tsx");
     expect(controls).toContain("const transporterReady = Boolean(order.agentId) && transporterAgreed");
     expect(controls).toContain("Both parties must agree to the selected transporter before payment can begin.");
     const ordersRepository = read("src/lib/repositories/orders.ts");
@@ -270,8 +270,7 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(receiver).toContain("return duplicate ? \"duplicate\" : \"stored\";");
   });
 
-  it("hard-disables Paystack provider configuration", () => {
-    const provider = read("supabase/functions/_shared/paymentProvider.ts");
-    expect(provider).toContain("return null;");
+  it("removes the retired Paystack provider adapter", () => {
+    expect(existsSync("supabase/functions/_shared/paymentProvider.ts")).toBe(false);
   });
 });

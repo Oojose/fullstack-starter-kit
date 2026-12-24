@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import { parseIdempotencyKey, sha256Hex, decide, STALE_AFTER_MS, type SavedRequest } from "../../supabase/functions/_shared/idempotencyRules";
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8");
@@ -30,7 +30,7 @@ describe("what to do with a key we have seen", () => {
 
 describe("wiring", () => {
   it("the money- and record-creating endpoints are wrapped", () => {
-    for (const fn of ["deposit-funds", "create-deal", "create-sourcing-request"]) {
+    for (const fn of ["create-deal", "create-sourcing-request"]) {
       const src = read(`../../supabase/functions/${fn}/index.ts`);
       expect(src).toContain(`Deno.serve(idempotent("${fn}", async (req) => {`);
       expect(src.trimEnd().endsWith("}));")).toBe(true);
@@ -39,15 +39,11 @@ describe("wiring", () => {
     expect(createOrder).toContain("Idempotency-Key");
     expect(createOrder).toContain("requestHash");
     expect(createOrder).toContain('db.from("idempotency_keys")');
-    const retiredTopup = read("../../supabase/functions/initiate-topup/index.ts");
-    expect(retiredTopup).toContain("PAYSTACK_RETIRED");
-    expect(retiredTopup).toContain("}, 410)");
+    expect(existsSync("supabase/functions/initiate-topup/index.ts")).toBe(false);
 
   });
-  it("legacy top-up creation is retired instead of wrapped as a new money operation", () => {
-    const src = read("../../supabase/functions/initiate-topup/index.ts");
-    expect(src).toContain("PAYSTACK_RETIRED");
-    expect(src).toContain("410");
+  it("legacy top-up creation endpoint is removed from the deployable source tree", () => {
+    expect(existsSync("supabase/functions/initiate-topup/index.ts")).toBe(false);
   });
   it("browsers may send the header, and the table is closed to every client", () => {
     expect(read("../../supabase/functions/_shared/cors.ts")).toContain("idempotency-key");
@@ -65,7 +61,7 @@ describe("wiring", () => {
 
 describe("the browser sends one key per click", () => {
   it("the four forms that create something use a key, and renew it after success", () => {
-    for (const f of ["features/buyer/CreateOrderPage.tsx", "features/communication/ProposeDealPage.tsx", "features/orders/DepositControl.tsx", "features/sourcing/pages.tsx"]) {
+    for (const f of ["features/buyer/CreateOrderPage.tsx", "features/communication/ProposeDealPage.tsx", "features/orders/ContractControls.tsx", "features/sourcing/pages.tsx"]) {
       const src = read(`../${f}`);
       expect(src).toContain("useIdempotencyKey()");
       expect(src).toContain("key.current()");

@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 
 const migration = readFileSync("supabase/migrations/20261207154732_withdrawal_50k_verification_and_structuring.sql", "utf8");
-const retiredWithdrawal = readFileSync("supabase/functions/request-withdrawal/index.ts", "utf8");
+const retiredWithdrawalExists = existsSync("supabase/functions/request-withdrawal/index.ts");
 const payments = readFileSync("src/features/payments/pages.tsx", "utf8");
 const alerts = readFileSync("supabase/functions/_shared/securityAlerts.ts", "utf8");
 const ledgerGuard = readFileSync("supabase/migrations/20261207155814_freeze_wallet_debits_on_structuring_hold.sql", "utf8");
@@ -45,11 +45,7 @@ describe("NGN 50,000 rolling withdrawal verification", () => {
   });
 
   it("the legacy endpoint cannot create withdrawals, hold funds or initiate payouts", () => {
-    expect(retiredWithdrawal).toContain("LEGACY_WITHDRAWAL_RETIRED");
-    expect(retiredWithdrawal).toContain("status: 410");
-    expect(retiredWithdrawal).not.toContain("withdrawal_requests");
-    expect(retiredWithdrawal).not.toContain("ledger_post_batch");
-    expect(retiredWithdrawal).not.toContain("initiateTransfer");
+    expect(retiredWithdrawalExists).toBe(false);
   });
 
   it("freezes new available-wallet debits while preserving reserved and pending settlement paths", () => {

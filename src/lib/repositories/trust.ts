@@ -2,11 +2,11 @@ import { supabase } from "@/lib/supabase";
 import { RepositoryError, notConfiguredError } from "./errors";
 import type {
   CountryRow, DisputeCase, DisputeListItem, DisputeProposal, DisputeQueueRow, JuryAssignment, JuryProfile, LogisticsAlert, MyVerification, PaymentMethodOption,
-  ShipmentView, StaffRow, SupportCategory, SupportMessage, SupportQueueRow, SupportTicket, VerificationQueueRow, WalletSummary,
+  ShipmentView, StaffRow, SupportCategory, SupportMessage, SupportQueueRow, SupportTicket, VerificationQueueRow,
 } from "@/types/trust";
 
 /**
- * Support, disputes, jury, verification, wallet summary, countries and tracking. In production every call is a database function that re-checks who is
+ * Support, disputes, jury, verification, countries and tracking. In production every call is a database function that re-checks who is
  * asking (staff roles, party membership, separation of duties); the screens only decide what to show.
  */
 function client() { if (!supabase) throw notConfiguredError("Supabase"); return supabase; }
@@ -100,7 +100,7 @@ export const verificationRepository = {
   async addDocument(caseId: string, docType: string, file: File | null, expires: string | null): Promise<void> {
     if (!file) throw new RepositoryError("Choose a file to upload.", "business");
     const db = client(); const { data: u } = await db.auth.getUser(); if (!u.user) throw new RepositoryError("Sign in first.", "auth");
-    const path = `${u.user.id}/${crypto.randomUUID()}-${file.name.replace(/[^\w.\-]/g, "_")}`;
+    const path = `${u.user.id}/${crypto.randomUUID()}-${file.name.replace(/[^\w.-]/g, "_")}`;
     const up = await db.storage.from("verification-docs").upload(path, file, { contentType: file.type, upsert: false });
     if (up.error) throw new RepositoryError(up.error.message, "network");
     await rpc("verification_add_document", { p_case: caseId, p_doc_type: docType, p_path: path, p_issued: null, p_expires: expires });
@@ -122,7 +122,6 @@ export const verificationRepository = {
 };
 
 export const moneyRepository = {
-  walletSummary(balances: { available: number; reserved: number; pending: number }, currency = "NGN"): Promise<WalletSummary> { return rpc("wallet_summary"); },
   paymentMethods(country = "NG"): Promise<PaymentMethodOption[]> { return rpc("country_payment_methods_available", { p_country: country }); },
   async countries(): Promise<CountryRow[]> {
     const { data, error } = await client().from("countries").select("iso2, name, default_currency, enabled, features").order("name");
@@ -134,8 +133,6 @@ export const moneyRepository = {
     if (error) throw new RepositoryError(error.message, "network"); return (data ?? []) as any[];
   },
   setMethod(country: string, method: string, provider: string, enabled: boolean, note: string): Promise<void> { return rpc("admin_set_payment_method", { p_country: country, p_method: method, p_provider: provider, p_enabled: enabled, p_note: note }); },
-  heldDeposits(): Promise<any[]> { return rpc("deposit_list_held"); },
-  decideDeposit(id: string, release: boolean, note: string): Promise<void> { return rpc("deposit_decide", { p_deposit: id, p_release: release, p_note: note }); },
 };
 
 export const logisticsRepository = {

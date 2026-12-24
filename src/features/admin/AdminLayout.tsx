@@ -17,7 +17,6 @@ const TABS = [
   { href: "/admin/users", label: "Users" },
   { href: "/admin/transactions", label: "Orders & requests" },
   { href: "/admin/finance", label: "Finance" },
-  { href: "/admin/deposits", label: "Deposit review" },
   { href: "/admin/support", label: "Support desk" },
   { href: "/admin/cases", label: "Dispute workspace" },
   { href: "/admin/jury", label: "Community panels" },
@@ -43,7 +42,6 @@ const STANDALONE = typeof window !== "undefined" && (window as unknown as { __TE
 const STAFF_TAB_ROLES: Record<string, string[]> = {
   "/admin/support": ["support_agent", "support_lead"],
   "/admin/cases": ["dispute_mediator"],
-  "/admin/deposits": ["finance_operator"],
   "/admin/verification": ["verification_reviewer"],
   "/admin/jury": ["jury_coordinator"],
   "/admin/delivery-alerts": ["logistics_operator"],

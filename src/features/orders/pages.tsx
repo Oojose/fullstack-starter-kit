@@ -28,7 +28,7 @@ import { deliveryFeeSharesFunded } from "@/shared/escrowpayMultiPayee";
 import { MoneyBreakdown } from "@/components/ui/MoneyBreakdown";
 import { orderBreakdown, orderStage } from "@/lib/breakdown";
 import { AgreeAgentPanel, ChooseAgentPanel } from "@/features/orders/DeliveryAssignmentPanels";
-import { TransporterPayoutPanel } from "@/features/transporters/TransporterPayoutPanel";
+import { TransporterPaymentPanel } from "@/features/transporters/TransporterPaymentPanel";
 import { transportersRepository } from "@/lib/repositories";
 import { toMinor } from "@/lib/settlement";
 import { CallLogger } from "@/features/communication/CallLogger";
@@ -245,8 +245,8 @@ export function OrderDetailPage() {
     enabled: Boolean(orderId && Number(data?.deliveryFee ?? 0) > 0),
   });
   const hasTransporter = Boolean(data?.agentId || data?.selectedDeliveryAgentId);
-  const payoutInfo = useQuery({ queryKey: ["order-payout", orderId], queryFn: () => transportersRepository.payoutInfo(orderId!), enabled: (role === "buyer" || role === "seller") && hasTransporter });
-  const offAppTransporter = Boolean(payoutInfo.data && !payoutInfo.data.claimed);   // Unclaimed managed accounts cannot accept handover or provider payment.
+  const transporterStatus = useQuery({ queryKey: ["order-transporter-status", orderId], queryFn: () => transportersRepository.status(orderId!), enabled: (role === "buyer" || role === "seller") && hasTransporter });
+  const offAppTransporter = Boolean(transporterStatus.data && !transporterStatus.data.claimed);   // Unclaimed managed accounts cannot accept handover or provider payment.
 
   const advance = useMutation({
     // Route to the right command based on the order's current status (SHIPPED -> SHIPPED is not a valid transition).
@@ -319,9 +319,9 @@ export function OrderDetailPage() {
 
       {role === "buyer" && data.status === "FUNDED" && data.deliverySelectionMode === "buyer_seller_agree" && data.selectedDeliveryAgentId && !data.deliveryAgentAgreedByBuyer && <AgreeAgentPanel order={data} />}
       {role === "seller" && data.status === "FUNDED" && !data.agentId && <ChooseAgentPanel order={data} />}
-      {isParty && hasTransporter && payoutInfo.isError && <ErrorState message="Transporter payment details could not be checked. No payout will be attempted." onRetry={() => void payoutInfo.refetch()} />}
-      {(isParty || (role === "agent" && (data.agentId === userId || data.selectedDeliveryAgentId === userId))) && hasTransporter && !payoutInfo.isLoading && !payoutInfo.isError && !["REJECTED", "CANCELLED", "REFUNDED"].includes(data.status) && <TransporterPayoutPanel deliveryAgentId={data.agentId ?? ""} orderId={data.id} role={role as "buyer" | "seller" | "agent"} isOnApp={Boolean(payoutInfo.data?.claimed)} deliveryFee={data.deliveryFee ?? 0} buyerId={data.buyerId ?? ""} sellerId={data.sellerId ?? ""} feePayer={data.feePayer ?? "seller_pays"} />}
-      {isParty && <FeeShareControl order={data} role={role as "buyer" | "seller"} userId={userId ?? ""} transporterClaimed={Boolean(payoutInfo.data?.claimed)} transporterStatusLoading={payoutInfo.isLoading} />}
+      {isParty && hasTransporter && transporterStatus.isError && <ErrorState message="Transporter payment details could not be checked. No payout will be attempted." onRetry={() => void transporterStatus.refetch()} />}
+      {(isParty || (role === "agent" && (data.agentId === userId || data.selectedDeliveryAgentId === userId))) && hasTransporter && !transporterStatus.isLoading && !transporterStatus.isError && !["REJECTED", "CANCELLED", "REFUNDED"].includes(data.status) && <TransporterPaymentPanel deliveryAgentId={data.agentId ?? ""} orderId={data.id} role={role as "buyer" | "seller" | "agent"} isOnApp={Boolean(transporterStatus.data?.claimed)} deliveryFee={data.deliveryFee ?? 0} buyerId={data.buyerId ?? ""} sellerId={data.sellerId ?? ""} feePayer={data.feePayer ?? "seller_pays"} />}
+      {isParty && <FeeShareControl order={data} role={role as "buyer" | "seller"} userId={userId ?? ""} transporterClaimed={Boolean(transporterStatus.data?.claimed)} transporterStatusLoading={transporterStatus.isLoading} />}
       {role === "buyer" && data.status === "SHIPPED" && !offAppTransporter && <HandoverCodeCard order={data} />}
       {role === "agent" && data.status === "SHIPPED" && data.agentId === userId && <><DeliveryRequirements order={data} /><HandoverForm order={data} /></>}
       {role === "agent" && data.agentId === userId && ["IN_FULFILLMENT", "SHIPPED"].includes(data.status) && <CheckInControl orderId={data.id} />}
