@@ -76,9 +76,9 @@ export function FeeShareControl({ order, role, userId, transporterClaimed, trans
   });
   const deliveryPayments = (payments.data ?? []).filter((p) => p.payeeRole === "delivery_agent");
   const allSharesFunded = deliveryFeeSharesFunded({
-    feeMinor, payer, buyerId: order.buyerId, sellerId: order.sellerId,
+    feeMinor, payer, buyerId: order.buyerId, sellerId: order.sellerId, deliveryAgentId: order.agentId ?? "",
     payments: deliveryPayments.map((p) => ({
-      payerId: p.payerId ?? "", amount: p.amount, payeeRole: p.payeeRole, status: p.status,
+      payerId: p.payerId ?? "", payeeId: p.payeeId ?? "", amount: p.amount, payeeRole: p.payeeRole, status: p.status,
       providerLastStatus: p.providerStatus, providerFundedAmount: p.providerFundedAmount,
       providerFundingFeeDeductedAmount: p.providerFundingFeeDeductedAmount,
       providerReleasedAmount: p.providerReleasedAmount, providerRefundedAmount: p.providerRefundedAmount,
