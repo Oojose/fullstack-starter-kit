@@ -219,7 +219,10 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(edge).toContain("payout.payout_eligible");
   });
   it("keeps compliance-held manual reconciliations in funding review", () => {
-    expect(edge).toContain("const hold = [\"under_review\", \"compliance_hold\", \"administrative_hold\", \"on_hold\", \"held\"]");
+    expect(edge).toContain("isEscrowPayFundingHold");
+    expect(edge).toContain("paymentStatus: payment.status");
+    expect(fundingSync).toContain("orderRiskState");
+    expect(fundingSync).toContain("flags.some");
     expect(edge).toContain("const fundingReview = hold ||");
     expect(edge).toContain("provider_compliance_hold: hold");
     expect(edge).toContain("status: hold || fundingReview ? \"funding_review\"");
