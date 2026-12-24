@@ -5,7 +5,7 @@ import { routeBase } from "@/app/nav";
 import { useLocation, useNavigate } from "@/lib/router-compat";
 import { FEATURES } from "@/lib/feature-flags";
 import { pushState } from "@/lib/push";
-import { channelsRepository, profilesRepository, walletRepository } from "@/lib/repositories";
+import { channelsRepository, profilesRepository, escrowpayRepository } from "@/lib/repositories";
 import { mfaRepository } from "@/lib/repositories/mfa";
 import { MFA_STATUS_KEY } from "@/features/security/TwoStepCard";
 import { EMPTY_PROGRESS, markShown, outstandingSteps, parseProgress, progressKey, serializeProgress, shouldAutoOpen, type Facts, type Progress } from "@/lib/onboarding";
@@ -44,18 +44,18 @@ export function useOnboardingFacts(enabled = true): { facts: Facts | null; isErr
     queries: [
       { queryKey: ["onboarding", "push"], queryFn: () => pushState(), enabled, retry: false },
       { queryKey: ["channels"], queryFn: () => channelsRepository.list(), enabled, retry: false },
-      { queryKey: ["payout-accounts"], queryFn: () => walletRepository.listPayoutAccounts(), enabled, retry: false },
+      { queryKey: ["escrowpay-setup-status"], queryFn: () => escrowpayRepository.getSetupStatus(), enabled, retry: false },
       { queryKey: MFA_STATUS_KEY, queryFn: () => mfaRepository.status(), enabled, retry: false },
     ],
   });
-  const [push, channels, payouts, mfa] = results;
+  const [push, channels, escrowpay, mfa] = results;
   const settled = results.every((r) => !r.isPending);
   const facts: Facts | null = settled ? {
     roles,
     push: push.data ?? "unsupported",
     channelsConnected: (channels.data ?? []).filter((c) => c.status === "connected").length,
     chatApps: { whatsapp: FEATURES.whatsapp, telegram: FEATURES.telegram },
-    payoutAccounts: (payouts.data ?? []).length,
+    payoutAccounts: escrowpay.data?.payoutAccountVerified === true ? 1 : 0,
     twoStepEnrolled: mfa.data?.enrolled === true,
   } : null;
   return { facts, isError: results.some((r) => r.isError), refetch: () => { for (const r of results) void r.refetch(); } };
