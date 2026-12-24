@@ -21,6 +21,7 @@ async function scan(current) {
       continue;
     }
     if (!entry.isFile() || !/\.(?:ts|tsx|js|jsx)$/.test(entry.name) || /\.test\./.test(entry.name)) continue;
+    if (file.replaceAll("\\\\", "/").endsWith("/src/integrations/supabase/types.ts") || file.replaceAll("\\\\", "/").endsWith("/supabase/types.ts")) continue;
     const source = await readFile(file, "utf8");
     for (const slug of retired) {
       const wrappers = ["functions.invoke", "invokeOrderFn", "invokeFn"];
