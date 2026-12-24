@@ -93,8 +93,8 @@ export async function syncOrderProviderStatus(db: ReturnType<typeof createClient
 export async function syncDeliveryFeePaidAt(db: ReturnType<typeof createClient<any>>, order: Record<string, unknown>, providerEnvironment: EscrowPayEnvironment) {
   const feeMinor = Math.round(Number(order.delivery_fee ?? 0) * 100);
   if (!Number.isSafeInteger(feeMinor) || feeMinor <= 0) return false;
-  const { data: rows, error } = await db.from("payments").select("payer_id,amount,status,provider_last_status,provider_funded_amount,provider_released_amount,provider_refunded_amount,provider_metadata")
-    .eq("order_id", String(order.id)).eq("provider_name", "escrowpay").eq("payment_model", "escrowpay_marketplace");
+  const { data: rows, error } = await db.from("payments").select("payer_id,payee_id,amount,status,provider_last_status,provider_funded_amount,provider_released_amount,provider_refunded_amount,provider_metadata")
+    .eq("order_id", String(order.id)).eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).eq("payment_model", "escrowpay_delivery_fee");
   if (error) throw new Error("Could not load delivery-fee payees for reconciliation.");
   const deliveryRows = (rows ?? []).filter((row) =>
     row.provider_metadata && typeof row.provider_metadata === "object"
@@ -103,8 +103,9 @@ export async function syncDeliveryFeePaidAt(db: ReturnType<typeof createClient<a
   const funded = deliveryFeeSharesFunded({
     feeMinor, payer: (order.fee_payer ?? "seller_pays") as FeePayer,
     buyerId: String(order.buyer_id), sellerId: String(order.seller_id),
+    deliveryAgentId: String(order.selected_delivery_agent_id ?? ""),
     payments: deliveryRows.map((row) => ({
-      payerId: String(row.payer_id), amount: Number(row.amount),
+      payerId: String(row.payer_id), payeeId: String(row.payee_id), amount: Number(row.amount),
       payeeRole: String((row.provider_metadata as Record<string, unknown>).payee_role ?? ""), status: row.status,
       providerLastStatus: row.provider_last_status, providerFeePayer: String(record(row.provider_metadata).fee_payer ?? ""), providerFundedAmount: row.provider_funded_amount == null ? null : Number(row.provider_funded_amount),
       providerFundingFeeDeductedAmount: Number((row.provider_metadata as Record<string, unknown> | null)?.funding_fee_deducted_minor ?? 0) / 100,
