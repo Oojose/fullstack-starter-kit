@@ -8,6 +8,7 @@ describe("EscrowPay marketplace payment migration", () => {
   const client = read("supabase/functions/_shared/escrowpayClient.ts");
   const scheduler = read("supabase/functions/release-expired-inspections/index.ts");
   const fundingSync = read("supabase/functions/_shared/escrowpayFundingSync.ts");
+  const fundingHold = read("supabase/functions/_shared/escrowpayFundingHold.ts");
   const multiPayee = read("supabase/functions/_shared/escrowpayMultiPayee.ts");
   const webhookEnvMigration = read("supabase/migrations/20261224120000_scope_escrowpay_webhooks_by_environment.sql");
   const receipt = read("supabase/functions/confirm-delivery/index.ts");
@@ -221,8 +222,8 @@ describe("EscrowPay marketplace payment migration", () => {
   it("keeps compliance-held manual reconciliations in funding review", () => {
     expect(edge).toContain("isEscrowPayFundingHold");
     expect(edge).toContain("paymentStatus: payment.status");
-    expect(fundingSync).toContain("orderRiskState");
-    expect(fundingSync).toContain("flags.some");
+    expect(fundingHold).toContain("orderRiskState");
+    expect(fundingHold).toContain("flags.some");
     expect(edge).toContain("const fundingReview = hold ||");
     expect(edge).toContain("provider_compliance_hold: hold");
     expect(edge).toContain("status: hold || fundingReview ? \"funding_review\"");
