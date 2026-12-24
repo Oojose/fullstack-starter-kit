@@ -88,8 +88,8 @@ describe("EscrowPay multi-payee order allocation", () => {
 
   it("does not accept released, refunded or underfunded delivery-fee transactions", () => {
     const base = {
-      feeMinor: 100, payer: "buyer_pays" as const, buyerId: "buyer-1", sellerId: "seller-1",
-      payments: [{ payerId: "buyer-1", amount: 1, payeeRole: "delivery_agent", providerLastStatus: "funded", providerFeePayer: "payer",
+      feeMinor: 100, payer: "buyer_pays" as const, buyerId: "buyer-1", sellerId: "seller-1", deliveryAgentId: "agent-1",
+      payments: [{ payerId: "buyer-1", payeeId: "agent-1", amount: 1, payeeRole: "delivery_agent", providerLastStatus: "funded", providerFeePayer: "payer",
         providerFundedAmount: 1, providerReleasedAmount: 0, providerRefundedAmount: 0 }],
     };
     expect(deliveryFeeSharesFunded(base)).toBe(true);
@@ -135,10 +135,10 @@ describe("EscrowPay multi-payee order allocation", () => {
 
   it("requires both buyer and seller shares before delivery can proceed", () => {
     const input = {
-      feeMinor: 101, payer: "split" as const, buyerId: "buyer-1", sellerId: "seller-1",
+      feeMinor: 101, payer: "split" as const, buyerId: "buyer-1", sellerId: "seller-1", deliveryAgentId: "agent-1",
       payments: [
-        { payerId: "buyer-1", amount: 0.5, payeeRole: "delivery_agent", providerLastStatus: "funded", providerFeePayer: "payer", providerFundedAmount: 0.5, providerReleasedAmount: 0, providerRefundedAmount: 0 },
-        { payerId: "seller-1", amount: 0.51, payeeRole: "delivery_agent", providerLastStatus: "partially_funded", providerFeePayer: "payer", providerFundedAmount: 0.2, providerReleasedAmount: 0, providerRefundedAmount: 0 },
+        { payerId: "buyer-1", payeeId: "agent-1", amount: 0.5, payeeRole: "delivery_agent", providerLastStatus: "funded", providerFeePayer: "payer", providerFundedAmount: 0.5, providerReleasedAmount: 0, providerRefundedAmount: 0 },
+        { payerId: "seller-1", payeeId: "agent-1", amount: 0.51, payeeRole: "delivery_agent", providerLastStatus: "partially_funded", providerFeePayer: "payer", providerFundedAmount: 0.2, providerReleasedAmount: 0, providerRefundedAmount: 0 },
       ],
     };
     expect(deliveryFeeSharesFunded(input)).toBe(false);
