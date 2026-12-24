@@ -602,7 +602,7 @@ export const createDeal = sync((input: CreateDealInput): Deal => {
   if (!input.itemSummary.trim()) fail("Describe what the deal is for.");
   if (!(input.estimatedValue > 0)) fail("The agreed value must be greater than zero.");
   if (p.role === "agent" && !S.agents[p.id]?.capabilities.includes("deal_broker")) fail("Turn on the Deal broker capability in Settings to propose deals.");
-  let buyer = p.role === "buyer" ? p : null; let sellerId = p.role === "seller" ? p.id : input.sellerId ?? "";
+  let buyer = p.role === "buyer" ? p : null; const sellerId = p.role === "seller" ? p.id : input.sellerId ?? "";
   if (p.role !== "buyer") {
     const found = personaByEmail(input.buyerEmail ?? "");
     if (!found || found.role !== "buyer") return fail("No demo buyer has that email — choose one from the list.");
