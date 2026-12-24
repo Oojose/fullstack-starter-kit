@@ -8,6 +8,7 @@ const retired = [
   "refresh-withdrawal", "request-withdrawal", "set-transporter-payout", "verify-payout-account",
 ];
 const retiredSymbols = ["walletRepository", "LegacyBalanceSummary", "startTopUp", "requestWithdrawal", "refreshWithdrawal", "withdrawalLevel", "getVirtualAccount", "requestVirtualAccount"];
+const retiredModules = ["_shared/paymentProvider", "_shared/dvaDeposit", "_shared/dvaProvision", "_shared/virtualAccount", "@/shared/paymentProvider"];
 const roots = ["src", "supabase/functions"];
 const violations = [];
 
@@ -27,6 +28,9 @@ async function scan(current) {
     }
     for (const symbol of retiredSymbols) {
       if (source.includes(symbol)) violations.push(file + ": runtime reference to retired wallet symbol " + symbol);
+    }
+    for (const modulePath of retiredModules) {
+      if (source.includes(modulePath)) violations.push(file + ": runtime import of retired Paystack module " + modulePath);
     }
   }
 }
