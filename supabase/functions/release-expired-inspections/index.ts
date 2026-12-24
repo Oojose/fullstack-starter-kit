@@ -2,9 +2,12 @@ import { createClient } from "npm:@supabase/supabase-js@2.45.0";
 import { isServiceRoleBearer } from "../_shared/requireServiceRole.ts";
 import { buildOrderPaymentPlan, aggregateProviderOrderState, deliveryFeeSharesFunded } from "../_shared/escrowpayMultiPayee.ts";
 import type { FeePayer } from "../_shared/feeShare.ts";
+import { getEscrowPayEnvironment } from "../_shared/escrowpayEnvironment.ts";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 const base = "https://production-business-api.escrowpay.app/api/v1";
+const providerEnvironment = getEscrowPayEnvironment(Deno.env.get("ESCROWPAY_ENV"));
+const providerFetch = (input: RequestInfo | URL, init: RequestInit = {}) => fetch(input, { ...init, signal: AbortSignal.timeout(15_000) });
 const headers = (key: string) => ({ Accept: "application/json", "X-API-Key": key });
 const unwrap = (x: any) => x?.data && typeof x.data === "object" ? x.data : x;
 const record = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -160,7 +163,7 @@ Deno.serve(async (req: Request) => {
   if (!key) return json({ error: "EscrowPay server credential is missing" }, 503);
   const contextRes = await fetch(base + "/credential-context", { headers: headers(key) });
   const context = unwrap(await contextRes.json().catch(() => ({})));
-  if (!contextRes.ok || context.environment !== "test") return json({ error: "EscrowPay credential context is not confirmed as test; no provider operation was attempted." }, 503);
+  if (!contextRes.ok || context.environment !== providerEnvironment) return json({ error: "EscrowPay credential context does not match configured environment; no provider operation was attempted." }, 503);
 
   const stats = { inboxProcessed: 0, inboxFailed: 0, stuckPaymentsChecked: 0, stuckPaymentsReconciled: 0, stuckOperationsChecked: 0, stuckOperationsReconciled: 0, sourcingPaymentsChecked: 0, sourcingPaymentsReconciled: 0, dueReleases: 0, releasesLocked: 0, refundsAttempted: 0, refundsLocked: 0, failures: [] as string[] };
   // Recover abandoned claims after a worker crash, then select only events whose retry delay has elapsed.
@@ -197,7 +200,7 @@ Deno.serve(async (req: Request) => {
         stats.inboxProcessed++;
         continue;
       }
-      const res = await fetch(base + "/transactions/" + encodeURIComponent(event.provider_transaction_id), { headers: headers(key) });
+      const res = await providerFetch(base + "/transactions/" + encodeURIComponent(event.provider_transaction_id), { headers: headers(key) });
       const tx = unwrap(await res.json().catch(() => ({})));
       if (!res.ok) throw new Error("provider transaction lookup failed");
       const { data: order } = await db.from("orders").select("*")
@@ -272,7 +275,7 @@ Deno.serve(async (req: Request) => {
           Number.isSafeInteger(released) && released >= baselineReleased + target;
         const refundDone = operation.operation === "refund" &&
           Number.isSafeInteger(refunded) && refunded >= baselineRefunded + target;
-        const completed = releaseDone || refundDone;
+        const completed = !hold && (releaseDone || refundDone);
         await db.from("marketplace_provider_operations").update({
           status: hold && !completed ? "under_review" : completed ? "succeeded" : operation.status === "under_review" ? "unknown" : operation.status,
           response_summary: { ...baseline, reconciled_released_minor: released, reconciled_refunded_minor: refunded, provider_status: status },
@@ -318,7 +321,7 @@ Deno.serve(async (req: Request) => {
   const reconciliationCutoff = new Date(Date.now() - 10 * 60 * 1000).toISOString();
   const { data: stalePayments, error: stalePaymentsError } = await db.from("payments")
     .select("id,order_id,provider_transaction_id,amount,currency,updated_at,provider_metadata")
-    .eq("provider_name", "escrowpay").eq("provider_environment", "test")
+    .eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment)
     .in("status", ["processing", "funding_review"]).not("provider_transaction_id", "is", null)
     .lt("updated_at", reconciliationCutoff).order("updated_at", { ascending: true }).limit(50);
   if (stalePaymentsError) stats.failures.push("Stuck-payment reconciliation query failed.");
@@ -471,7 +474,7 @@ Deno.serve(async (req: Request) => {
         tx.compliance_hold === true || tx.administrative_hold === true || tx.hold_active === true;
       const fullyRefunded = funded > 0 && refunded === funded && released === 0;
       const fullySettled = funded > 0 && released + refunded === funded;
-      const fullyFundedAndHeld = status === "funded" && funded === expected && released === 0 && refunded === 0;
+      const fullyFundedAndHeld = status === "funded" && !hold && funded === expected && released === 0 && refunded === 0;
       const { error: paymentUpdateError } = await db.from("payments").update({
         provider_last_status: status, provider_funded_amount: funded / 100,
         provider_released_amount: released / 100, provider_refunded_amount: refunded / 100,
@@ -480,18 +483,14 @@ Deno.serve(async (req: Request) => {
         provider_refunded_at: refunded > 0 ? (tx.refunded_at ?? new Date().toISOString()) : null,
         provider_settlement_status: hold ? "pending" : fullySettled ? "settled" : "pending",
         refund_status: fullyRefunded ? "succeeded" : refunded > 0 ? "processing" : "not_requested",
-        provider_metadata: { ...savedMetadata, last_reconciled_at: new Date().toISOString(), compliance_hold: hold, held_minor: held },
-        ...(fullyRefunded ? { status: "refunded" } : fullySettled ? { status: "settled", settled_at: new Date().toISOString() } :
+        provider_metadata: { ...savedMetadata, last_reconciled_at: new Date().toISOString(), compliance_hold: hold, provider_compliance_hold: hold, held_minor: held },
+        ...(hold ? { status: "funding_review" } : fullyRefunded ? { status: "refunded" } : fullySettled ? { status: "settled", settled_at: new Date().toISOString() } :
           fullyFundedAndHeld ? { status: "funded" } : funded > 0 ? { status: "processing" } : {}),
       }).eq("id", payment.id);
       if (paymentUpdateError) throw new Error("payment state update failed");
       const { data: reconciledOrder } = await db.from("orders").select("*").eq("id", payment.order_id).maybeSingle();
       await syncOrderProviderStatus(db, payment.order_id);
       if (reconciledOrder) await syncDeliveryFeePaidAt(db, reconciledOrder as unknown as Record<string, unknown>);
-      if (completed) {
-        const { error: unlockError } = await db.rpc("release_marketplace_provider_operation_lock", { p_order_id: operation.order_id, p_lock_id: operation.idempotency_key });
-        if (unlockError) throw new Error("operation lock release failed");
-      }
       const nextStatus = completed ? "succeeded" : hold ? "under_review" : "unknown";
       const { error: operationUpdateError } = await db.from("marketplace_provider_operations").update({
         status: nextStatus,
@@ -500,6 +499,11 @@ Deno.serve(async (req: Request) => {
         updated_at: new Date().toISOString(),
       }).eq("id", operation.id);
       if (operationUpdateError) throw new Error("operation update failed");
+      // Unlock only after a verified, non-held provider outcome AND durable journal persistence.
+      if (completed) {
+        const { error: unlockError } = await db.rpc("release_marketplace_provider_operation_lock", { p_order_id: operation.order_id, p_lock_id: operation.idempotency_key });
+        if (unlockError) throw new Error("operation lock release failed");
+      }
       if (completed) stats.stuckOperationsReconciled++;
       else stats.failures.push(hold ? "A stuck provider operation remains under compliance hold." : "A stuck provider operation remains unknown and locked pending operator review.");
     } catch {
