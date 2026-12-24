@@ -25,12 +25,16 @@ async function alertOperators(db: ReturnType<typeof createClient<any>>, eventId:
   const { error } = await db.from("marketplace_provider_webhook_alerts").insert({ webhook_event_id: eventId, alert_type: alertType });
   if (error?.code === "23505") return;
   if (error) { console.error("escrowpay processor: operator alert could not be recorded"); return; }
-  const { data: admins } = await db.from("profiles").select("id").eq("is_platform_admin", true);
-  if (admins?.length) await db.from("notifications").insert(admins.map((admin) => ({
+  const { data: admins, error: adminsError } = await db.from("profiles").select("id").eq("is_platform_admin", true);
+  if (adminsError) { console.error("escrowpay processor: administrator lookup failed"); return; }
+  if (admins?.length) {
+    const { error: notificationError } = await db.from("notifications").insert(admins.map((admin) => ({
     user_id: admin.id, event_type: "escrowpay_webhook_dead_letter",
     title: "EscrowPay event requires review",
     body: "A verified provider event could not be reconciled and has been moved to the dead-letter queue. Review provider operations before taking action.",
-  })));
+    })));
+    if (notificationError) console.error("escrowpay processor: operator notification could not be recorded");
+  }
 }
 
 Deno.serve(async (req: Request) => {
@@ -424,14 +428,15 @@ Deno.serve(async (req: Request) => {
   }
 
   const serviceHeaders = { Authorization: "Bearer " + service, apikey: service, "Content-Type": "application/json" };
-  const { data: refunds } = await db.from("marketplace_refund_requests").select("id,order_id,payment_id")
+  const { data: refunds, error: refundsError } = await db.from("marketplace_refund_requests").select("id,order_id,payment_id")
     .eq("status", "approved_for_provider_refund").order("requested_at", { ascending: true }).limit(25);
+  if (refundsError) throw new Error("Could not load approved provider refunds.");
   for (const refund of refunds ?? []) {
     if (Deno.env.get("ESCROWPAY_REFUND_SANDBOX_VERIFIED") !== "true" || Deno.env.get("ESCROWPAY_AUTOMATIC_REFUNDS_ENABLED") !== "true") {
       stats.refundsLocked++;
       continue;
     }
-    const response = await fetch(url + "/functions/v1/escrowpay-marketplace", {
+    const response = await providerFetch(url + "/functions/v1/escrowpay-marketplace", {
       method: "POST", headers: serviceHeaders, body: JSON.stringify({ action: "system_refund", orderId: refund.order_id, paymentId: refund.payment_id }),
     });
     if (response.ok) stats.refundsAttempted++;
@@ -439,11 +444,13 @@ Deno.serve(async (req: Request) => {
   }
 
   const now = new Date().toISOString();
-  const { data: due } = await db.from("orders").select("id").eq("status", "DELIVERED_PENDING_REVIEW")
+  const { data: due, error: dueOrdersError } = await db.from("orders").select("id").eq("status", "DELIVERED_PENDING_REVIEW")
     .not("receipt_confirmed_at", "is", null).lte("inspection_ends_at", now).limit(100);
+  if (dueOrdersError) throw new Error("Could not load orders due for provider release.");
   for (const order of due ?? []) {
-    const { data: payments } = await db.from("payments").select("id,status,provider_settlement_status")
+    const { data: payments, error: paymentsError } = await db.from("payments").select("id,status,provider_settlement_status")
       .eq("order_id", order.id).eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).eq("payment_model", "escrowpay_marketplace");
+    if (paymentsError) throw new Error("Could not load EscrowPay payees for due release.");
     if (!payments?.length) continue; // Never fall back to retired internal-wallet settlement.
     if (Deno.env.get("ESCROWPAY_RELEASE_DESTINATION_VERIFIED") !== "true" || Deno.env.get("ESCROWPAY_AUTOMATIC_RELEASE_ENABLED") !== "true") {
       stats.releasesLocked++;
@@ -461,5 +468,5 @@ Deno.serve(async (req: Request) => {
     if (orderReleaseFailed) stats.failures.push("A due payee release remains pending reconciliation.");
     else stats.dueReleases++;
   }
-  return json({ ok: true, environment: "test", ...stats });
+  return json({ ok: true, environment: providerEnvironment, ...stats });
 });
