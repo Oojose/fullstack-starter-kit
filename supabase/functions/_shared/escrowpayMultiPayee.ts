@@ -184,7 +184,7 @@ export function deliveryFeeSharesFunded(input: {
       && payment.payerId === share.payerId
       && payment.payeeId === share.payeeId
       && Math.round(Number(payment.amount) * 100) === share.amountMinor);
-    return matches.length === 1 && matches[0].status !== "funding_review"
+    return matches.length === 1 && matches[0].status === "funded"
       && String(matches[0].providerLastStatus ?? "").toLowerCase() === "funded"
       && matches[0].providerFeePayer === "payer"
       && Math.round(Number(matches[0].providerFundedAmount ?? 0) * 100) + Math.round(Number(matches[0].providerFundingFeeDeductedAmount ?? 0) * 100) === Math.round(Number(matches[0].amount) * 100)
