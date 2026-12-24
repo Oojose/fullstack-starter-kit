@@ -19,6 +19,7 @@ const retiredSymbols = ["walletRepository", "LegacyBalanceSummary", "startTopUp"
   "my_withdrawal_tier_facts",
   "paystack_subaccount_code",
   "paystack_subaccount_verified_at",
+  "paystack_reference",
   "agent_payout_withdrawal_id",
   "agent_payout_note"
 ];
