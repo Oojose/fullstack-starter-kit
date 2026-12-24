@@ -237,7 +237,7 @@ describe("EscrowPay marketplace payment migration", () => {
     expect(scheduler).toContain("syncDeliveryFeePaidAt");
     expect(fundingSync).toContain("providerFeePayer: String(record(row.provider_metadata).fee_payer ?? \"\")");
     expect(fundingSync).toContain("if (rowsError || orderError) throw");
-    expect(scheduler).toContain("if (error) throw new Error(\"Could not load delivery-fee payees");
+    expect(fundingSync).toContain("if (error) throw new Error(\"Could not load delivery-fee payees");
   });
 
   it("checks bounded provider calls and decouples webhook acknowledgement from processing", () => {
