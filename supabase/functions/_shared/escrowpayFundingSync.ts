@@ -12,13 +12,13 @@ export async function syncOrderProviderStatus(db: ReturnType<typeof createClient
     db.from("orders").select("id,status,marketplace_resolution_status,marketplace_resolution_seller_percent,buyer_id,seller_id,total,platform_commission_pct,deal_agent_id")
       .eq("id", orderId).maybeSingle(),
   ]);
-  if (rowsError || orderError) throw new Error(500, "Could not load provider payees or order for reconciliation.");
+  if (rowsError || orderError) throw new Error("Could not load provider payees or order for reconciliation.");
   if (!order || !rows?.length) return "pending";
   let dealAgentCommissionPct = 0;
   if (order.deal_agent_id) {
     const { data: deal, error: dealError } = await db.from("deals").select("commission_pct")
       .eq("order_id", orderId).eq("agent_id", order.deal_agent_id).limit(1).maybeSingle();
-    if (dealError) throw new Error(500, "Could not load deal-agent commission for reconciliation.");
+    if (dealError) throw new Error("Could not load deal-agent commission for reconciliation.");
     if (!deal) return "pending";
     dealAgentCommissionPct = Number(deal.commission_pct ?? 0);
   }
@@ -66,23 +66,23 @@ export async function syncOrderProviderStatus(db: ReturnType<typeof createClient
   if (!disputeDecisionPending) {
     if (state === "pending" && order.status === "FUNDED") {
       const { error: riskStatusError } = await db.from("orders").update({ risk_state: "at_risk" }).eq("id", orderId).eq("status", "FUNDED");
-      if (riskStatusError) throw new Error(500, "Provider funding changed, but the order risk status could not be updated.");
+      if (riskStatusError) throw new Error("Provider funding changed, but the order risk status could not be updated.");
     }
     if (state === "funded" && ["SUBMITTED", "APPROVED"].includes(order.status)) {
       const { error: fundingStatusError } = await db.from("orders").update({ status: "FUNDED" }).eq("id", orderId).in("status", ["SUBMITTED", "APPROVED"]);
-      if (fundingStatusError) throw new Error(500, "All payees are funded, but the order status could not be updated.");
+      if (fundingStatusError) throw new Error("All payees are funded, but the order status could not be updated.");
     } else if (state === "settled") {
       const { error: settledStatusError } = await db.from("orders").update({
         status: "SETTLED", settled_at: new Date().toISOString(),
         settlement_reason: order.marketplace_resolution_status === "closed_no_refund" ? "dispute_resolved" : "provider_reconciled_release",
       }).eq("id", orderId).neq("status", "REFUNDED");
-      if (settledStatusError) throw new Error(500, "Provider settlement completed, but the order status could not be updated.");
+      if (settledStatusError) throw new Error("Provider settlement completed, but the order status could not be updated.");
     } else if (state === "refunded" || (state === "mixed_terminal" && order.marketplace_resolution_status === "approved_for_provider_refund")) {
       const { error: refundedStatusError } = await db.from("orders").update({ status: "REFUNDED", marketplace_resolution_status: "provider_refunded" }).eq("id", orderId);
-      if (refundedStatusError) throw new Error(500, "Provider refund completed, but the order status could not be updated.");
+      if (refundedStatusError) throw new Error("Provider refund completed, but the order status could not be updated.");
     } else if (state === "mixed_terminal" && order.marketplace_resolution_status === "closed_no_refund") {
       const { error: disputeStatusError } = await db.from("orders").update({ status: "SETTLED", settled_at: new Date().toISOString(), settlement_reason: "dispute_resolved" }).eq("id", orderId);
-      if (disputeStatusError) throw new Error(500, "The dispute settlement completed, but the order status could not be updated.");
+      if (disputeStatusError) throw new Error("The dispute settlement completed, but the order status could not be updated.");
     }
   
   }
@@ -94,7 +94,7 @@ export async function syncDeliveryFeePaidAt(db: ReturnType<typeof createClient<a
   if (!Number.isSafeInteger(feeMinor) || feeMinor <= 0) return false;
   const { data: rows, error } = await db.from("payments").select("payer_id,amount,status,provider_last_status,provider_funded_amount,provider_released_amount,provider_refunded_amount,provider_metadata")
     .eq("order_id", String(order.id)).eq("provider_name", "escrowpay").eq("payment_model", "escrowpay_marketplace");
-  if (error) throw new Error(500, "Could not load delivery-fee payees for reconciliation.");
+  if (error) throw new Error("Could not load delivery-fee payees for reconciliation.");
   const deliveryRows = (rows ?? []).filter((row) =>
     row.provider_metadata && typeof row.provider_metadata === "object"
       && (row.provider_metadata as Record<string, unknown>).payee_role === "delivery_agent"
@@ -112,7 +112,7 @@ export async function syncDeliveryFeePaidAt(db: ReturnType<typeof createClient<a
   });
   if (funded) {
     const { error: feeUpdateError } = await db.from("orders").update({ fee_share_paid_at: new Date().toISOString() }).eq("id", String(order.id)).is("fee_share_paid_at", null);
-    if (feeUpdateError) throw new Error(500, "Could not persist funded delivery-fee status.");
+    if (feeUpdateError) throw new Error("Could not persist funded delivery-fee status.");
   }
   return funded;
 }
