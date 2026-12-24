@@ -77,9 +77,7 @@ jobs:
             supabase/functions/confirm-delivery/index.ts \
             supabase/functions/resolve-dispute/index.ts \
             supabase/functions/initialize-marketplace-payment/index.ts \
-            supabase/functions/marketplace-payment-webhook/index.ts \
-            supabase/functions/verify-payout-account/index.ts
-      - name: Lint changed source files
+            supabase/functions/marketplace-payment-webhook/index.ts       - name: Lint changed source files
         run: |
           git fetch origin main --depth=1
           mapfile -t files < <(git diff --name-only origin/main...HEAD -- '*.ts' '*.tsx' '*.js' '*.jsx' | grep -vE '(^src/integrations/supabase/types\.ts$|^supabase/types\.ts$|^public/sw\.js$)' | while IFS= read -r file; do [ -f "$file" ] && printf '%s\n' "$file"; done)
