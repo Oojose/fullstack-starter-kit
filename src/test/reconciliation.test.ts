@@ -87,7 +87,7 @@ describe("the daily money check is implemented and its deployment prerequisites 
   it("the job is cron-secret protected, scheduled, and configured without a platform JWT", () => {
     expect(job).toContain("requireCronSecret(req");
     expect(read("supabase/config.toml")).toMatch(/\[functions\.reconcile-ledger\]\s*verify_jwt = false/);
-    const schedule = read("supabase/migrations/20261224140000_schedule_ledger_and_signin_checks.sql");
+    const schedule = read("supabase/migrations/20261224162000_schedule_ledger_and_signin_checks.sql");
     const ops = read("supabase/DEPLOY_AND_UNBLOCK.md");
     expect(schedule).toContain("'reconcile-ledger'");
     expect(schedule).toContain("'check-failed-sign-ins'");
