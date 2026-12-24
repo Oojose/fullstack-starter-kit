@@ -4911,7 +4911,6 @@ export type Database = {
           payer_id: string
           payment_model: string
           paystack_reference: string | null
-          paystack_subaccount_code: string | null
           platform_commission_minor: number | null
           provider: string | null
           provider_checkout_expires_at: string | null
@@ -4952,7 +4951,6 @@ export type Database = {
           payer_id: string
           payment_model?: string
           paystack_reference?: string | null
-          paystack_subaccount_code?: string | null
           platform_commission_minor?: number | null
           provider?: string | null
           provider_checkout_expires_at?: string | null
@@ -4992,7 +4990,6 @@ export type Database = {
           payer_id?: string
           payment_model?: string
           paystack_reference?: string | null
-          paystack_subaccount_code?: string | null
           platform_commission_minor?: number | null
           provider?: string | null
           provider_checkout_expires_at?: string | null
@@ -5550,8 +5547,6 @@ export type Database = {
           marketplace_terms_version: string | null
           offerings: string[]
           on_time_rate: number
-          paystack_subaccount_code: string | null
-          paystack_subaccount_verified_at: string | null
           pickup_city: string | null
           pickup_latitude: number | null
           pickup_longitude: number | null
@@ -5573,8 +5568,6 @@ export type Database = {
           marketplace_terms_version?: string | null
           offerings?: string[]
           on_time_rate?: number
-          paystack_subaccount_code?: string | null
-          paystack_subaccount_verified_at?: string | null
           pickup_city?: string | null
           pickup_latitude?: number | null
           pickup_longitude?: number | null
@@ -5595,8 +5588,6 @@ export type Database = {
           marketplace_terms_version?: string | null
           offerings?: string[]
           on_time_rate?: number
-          paystack_subaccount_code?: string | null
-          paystack_subaccount_verified_at?: string | null
           pickup_city?: string | null
           pickup_latitude?: number | null
           pickup_longitude?: number | null
