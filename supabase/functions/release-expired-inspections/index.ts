@@ -75,7 +75,7 @@ Deno.serve(async (req: Request) => {
     if (claimError || !claim) continue; // Another worker already claimed this event.
     try {
       const { data: payment, error: paymentLookupError } = await db.from("payments").select("id,order_id,amount,currency,provider_metadata")
-        .eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).eq("provider_environment", providerEnvironment).eq("provider_transaction_id", event.provider_transaction_id).maybeSingle();
+        .eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).eq("provider_transaction_id", event.provider_transaction_id).maybeSingle();
       if (paymentLookupError) throw new Error("Could not load the provider payment mapping.");
       if (!payment) {
         const { data: sourcingPayment, error: sourcingLookupError } = await db.from("sourcing_provider_payments").select("id,request_id")
