@@ -12,7 +12,7 @@ const headers = (key: string) => ({ Accept: "application/json", "X-API-Key": key
 const unwrap = (x: any) => x?.data && typeof x.data === "object" ? x.data : x;
 const record = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 async function callSourcingEscrow(url: string, service: string, body: Record<string, unknown>) {
-  const response = await fetch(url + "/functions/v1/escrowpay-sourcing", {
+  const response = await providerFetch(url + "/functions/v1/escrowpay-sourcing", {
     method: "POST",
     headers: { Authorization: "Bearer " + service, apikey: service, "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -168,16 +168,18 @@ Deno.serve(async (req: Request) => {
   const stats = { inboxProcessed: 0, inboxFailed: 0, stuckPaymentsChecked: 0, stuckPaymentsReconciled: 0, stuckOperationsChecked: 0, stuckOperationsReconciled: 0, sourcingPaymentsChecked: 0, sourcingPaymentsReconciled: 0, dueReleases: 0, releasesLocked: 0, refundsAttempted: 0, refundsLocked: 0, failures: [] as string[] };
   // Recover abandoned claims after a worker crash, then select only events whose retry delay has elapsed.
   const staleBefore = new Date(Date.now() - 10 * 60 * 1000).toISOString();
-  await db.from("marketplace_provider_webhook_events").update({
+  const { error: staleClaimRecoveryError } = await db.from("marketplace_provider_webhook_events").update({
     processing_status: "received", next_attempt_at: new Date().toISOString(),
     last_error: "Recovered after processor lease expired.",
   }).eq("provider_name", "escrowpay").eq("processing_status", "processing").lt("last_attempt_at", staleBefore);
+  if (staleClaimRecoveryError) throw new Error("Could not recover expired webhook claims.");
 
-  const { data: inbox } = await db.from("marketplace_provider_webhook_events")
+  const { data: inbox, error: inboxError } = await db.from("marketplace_provider_webhook_events")
     .select("id,provider_transaction_id,attempt_count").eq("provider_name", "escrowpay")
     .eq("processing_status", "received").is("dead_lettered_at", null)
     .or("next_attempt_at.is.null,next_attempt_at.lte." + new Date().toISOString())
     .order("received_at", { ascending: true }).limit(50);
+  if (inboxError) throw new Error("Could not load the provider webhook inbox.");
 
   for (const event of inbox ?? []) {
     const attempt = Number(event.attempt_count ?? 0) + 1;
@@ -186,25 +188,29 @@ Deno.serve(async (req: Request) => {
       .eq("id", event.id).eq("processing_status", "received").select("id").maybeSingle();
     if (claimError || !claim) continue; // Another worker already claimed this event.
     try {
-      const { data: payment } = await db.from("payments").select("id,order_id,amount,currency,provider_metadata")
+      const { data: payment, error: paymentLookupError } = await db.from("payments").select("id,order_id,amount,currency,provider_metadata")
         .eq("provider_name", "escrowpay").eq("provider_transaction_id", event.provider_transaction_id).maybeSingle();
+      if (paymentLookupError) throw new Error("Could not load the provider payment mapping.");
       if (!payment) {
-        const { data: sourcingPayment } = await db.from("sourcing_provider_payments").select("id,request_id")
+        const { data: sourcingPayment, error: sourcingLookupError } = await db.from("sourcing_provider_payments").select("id,request_id")
           .eq("provider_transaction_id", event.provider_transaction_id).maybeSingle();
+        if (sourcingLookupError) throw new Error("Could not load the sourcing payment mapping.");
         if (!sourcingPayment) throw new Error("Payment mapping is not available yet.");
         const result = await callSourcingEscrow(url, service, { action: "process_provider_event", transactionId: event.provider_transaction_id });
         if (!result.found) throw new Error("Sourcing provider transaction mapping was not found.");
-        await db.from("marketplace_provider_webhook_events").update({
+        const { error: sourcingEventProcessedError } = await db.from("marketplace_provider_webhook_events").update({
           processing_status: "processed", processed_at: new Date().toISOString(), last_error: null,
         }).eq("id", event.id);
+        if (sourcingEventProcessedError) throw new Error("Could not mark sourcing provider event processed.");
         stats.inboxProcessed++;
         continue;
       }
       const res = await providerFetch(base + "/transactions/" + encodeURIComponent(event.provider_transaction_id), { headers: headers(key) });
       const tx = unwrap(await res.json().catch(() => ({})));
       if (!res.ok) throw new Error("provider transaction lookup failed");
-      const { data: order } = await db.from("orders").select("*")
+      const { data: order, error: orderLookupError } = await db.from("orders").select("*")
         .eq("id", payment.order_id).maybeSingle();
+      if (orderLookupError) throw new Error("Could not load the provider payment order.");
       const metadata = tx.metadata && typeof tx.metadata === "object" ? tx.metadata as Record<string, unknown> : {};
       const savedMetadata = payment.provider_metadata && typeof payment.provider_metadata === "object"
         ? payment.provider_metadata as Record<string, unknown> : {};
@@ -262,9 +268,10 @@ Deno.serve(async (req: Request) => {
         ...(fundingMismatch || hold ? { status: "funding_review" } : fullyRefunded ? { status: "refunded" } : fullySettled ? { status: "settled", settled_at: new Date().toISOString() } : fullyFundedAndHeld ? { status: "funded" } : funded > 0 ? { status: "processing" } : {}),
       }).eq("id", payment.id);
       if (paymentUpdateError) throw new Error("could not save reconciled provider payment state");
-      const { data: pendingOperations } = await db.from("marketplace_provider_operations")
+      const { data: pendingOperations, error: pendingOperationsError } = await db.from("marketplace_provider_operations")
         .select("id,operation,status,amount_minor,response_summary")
         .eq("payment_id", payment.id).in("status", ["processing", "unknown", "under_review"]).limit(50);
+      if (pendingOperationsError) throw new Error("Could not load pending provider operations.");
       for (const operation of pendingOperations ?? []) {
         const baseline = operation.response_summary && typeof operation.response_summary === "object"
           ? operation.response_summary as Record<string, unknown> : {};
@@ -276,19 +283,21 @@ Deno.serve(async (req: Request) => {
         const refundDone = operation.operation === "refund" &&
           Number.isSafeInteger(refunded) && refunded >= baselineRefunded + target;
         const completed = !hold && (releaseDone || refundDone);
-        await db.from("marketplace_provider_operations").update({
-          status: hold && !completed ? "under_review" : completed ? "succeeded" : operation.status === "under_review" ? "unknown" : operation.status,
+        const { error: pendingOperationUpdateError } = await db.from("marketplace_provider_operations").update({
+          status: hold ? "under_review" : completed ? "succeeded" : operation.status === "under_review" ? "unknown" : operation.status,
           response_summary: { ...baseline, reconciled_released_minor: released, reconciled_refunded_minor: refunded, provider_status: status },
           ...(completed ? { completed_at: new Date().toISOString() } : {}),
           updated_at: new Date().toISOString(),
         }).eq("id", operation.id);
+        if (pendingOperationUpdateError) throw new Error("Could not persist reconciled provider operation.");
       }
       if (fullyRefunded) {
-        await db.from("marketplace_refund_requests").update({
+        const { error: refundRequestUpdateError } = await db.from("marketplace_refund_requests").update({
           status: "refunded", provider_reference: event.provider_transaction_id,
           provider_response: { provider_status: status, refunded_minor: refunded },
           completed_at: new Date().toISOString(), updated_at: new Date().toISOString(),
         }).eq("payment_id", payment.id).in("status", ["approved_for_provider_refund", "provider_pending"]);
+        if (refundRequestUpdateError) throw new Error("Could not persist the provider-confirmed refund request.");
       }
       if (order) {
         await syncOrderProviderStatus(db, payment.order_id);
@@ -304,14 +313,15 @@ Deno.serve(async (req: Request) => {
       const exhausted = attempt >= 12;
       const delaySeconds = Math.min(6 * 60 * 60, 60 * (2 ** Math.min(attempt - 1, 8)));
       const nextAttempt = new Date(Date.now() + delaySeconds * 1000).toISOString();
-      await db.from("marketplace_provider_webhook_events").update({
+      const { error: retryUpdateError } = await db.from("marketplace_provider_webhook_events").update({
         processing_status: exhausted ? "dead_letter" : "received",
         dead_lettered_at: exhausted ? new Date().toISOString() : null,
         next_attempt_at: exhausted ? null : nextAttempt,
         last_error: "Provider event processing failed; reconciliation retry scheduled.",
         error_code: exhausted ? "retry_exhausted" : "processing_failed",
       }).eq("id", event.id);
-      if (exhausted) await alertOperators(db, event.id, "retry_exhausted");
+      if (retryUpdateError) stats.failures.push("A failed event could not be rescheduled; stale-claim recovery will retry it.");
+      if (exhausted && !retryUpdateError) await alertOperators(db, event.id, "retry_exhausted");
       stats.inboxFailed++;
       stats.failures.push(exhausted ? "A provider event was moved to the dead-letter queue." : "A provider event remains queued for retry.");
     }
