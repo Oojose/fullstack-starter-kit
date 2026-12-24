@@ -163,30 +163,33 @@ export function deliveryFeeSharesFunded(input: {
   payer: FeePayer;
   buyerId: string;
   sellerId: string;
+  deliveryAgentId: string;
   payments: Array<{
-    payerId: string; amount: number; payeeRole?: string | null; status?: string | null;
+    payerId: string; payeeId: string; amount: number; payeeRole?: string | null; status?: string | null;
     providerLastStatus?: string | null; providerFeePayer?: string | null; providerFundedAmount?: number | null;
     providerFundingFeeDeductedAmount?: number | null; providerReleasedAmount?: number | null; providerRefundedAmount?: number | null;
   }>;
 }): boolean {
   if (input.feeMinor === 0) return true;
-  if (!input.buyerId || !input.sellerId) return false;
+  if (!input.buyerId || !input.sellerId || !input.deliveryAgentId) return false;
   const shares = feeShares(input.feeMinor, input.payer);
   if (shares.platformMinor > 0) return false;
   const expected = [
-    ...(shares.buyerMinor > 0 ? [{ payerId: input.buyerId, amountMinor: shares.buyerMinor }] : []),
-    ...(shares.sellerMinor > 0 ? [{ payerId: input.sellerId, amountMinor: shares.sellerMinor }] : []),
+    ...(shares.buyerMinor > 0 ? [{ payerId: input.buyerId, payeeId: input.deliveryAgentId, amountMinor: shares.buyerMinor }] : []),
+    ...(shares.sellerMinor > 0 ? [{ payerId: input.sellerId, payeeId: input.deliveryAgentId, amountMinor: shares.sellerMinor }] : []),
   ];
-  return expected.every((share) => input.payments.some((payment) =>
-    payment.payeeRole === "delivery_agent"
-      && payment.status !== "funding_review"
+  if (input.payments.length !== expected.length) return false;
+  return expected.every((share) => {
+    const matches = input.payments.filter((payment) => payment.payeeRole === "delivery_agent"
       && payment.payerId === share.payerId
-      && Math.round(Number(payment.amount) * 100) === share.amountMinor
-      && String(payment.providerLastStatus ?? "").toLowerCase() === "funded"
-      && payment.providerFeePayer === "payer"
-      && Math.round(Number(payment.providerFundedAmount ?? 0) * 100) + Math.round(Number(payment.providerFundingFeeDeductedAmount ?? 0) * 100) === Math.round(Number(payment.amount) * 100)
-      && Number(payment.providerFundingFeeDeductedAmount ?? 0) === 0
-      && Number(payment.providerReleasedAmount ?? 0) === 0
-      && Number(payment.providerRefundedAmount ?? 0) === 0
-  ));
+      && payment.payeeId === share.payeeId
+      && Math.round(Number(payment.amount) * 100) === share.amountMinor);
+    return matches.length === 1 && matches[0].status !== "funding_review"
+      && String(matches[0].providerLastStatus ?? "").toLowerCase() === "funded"
+      && matches[0].providerFeePayer === "payer"
+      && Math.round(Number(matches[0].providerFundedAmount ?? 0) * 100) + Math.round(Number(matches[0].providerFundingFeeDeductedAmount ?? 0) * 100) === Math.round(Number(matches[0].amount) * 100)
+      && Number(matches[0].providerFundingFeeDeductedAmount ?? 0) === 0
+      && Number(matches[0].providerReleasedAmount ?? 0) === 0
+      && Number(matches[0].providerRefundedAmount ?? 0) === 0;
+  });
 }
