@@ -61,7 +61,7 @@ Deno.serve(async (req: Request) => {
   if (staleClaimRecoveryError) throw new Error("Could not recover expired webhook claims.");
 
   const { data: inbox, error: inboxError } = await db.from("marketplace_provider_webhook_events")
-    .select("id,provider_transaction_id,attempt_count").eq("provider_name", "escrowpay")
+    .select("id,provider_transaction_id,attempt_count").eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment)
     .eq("processing_status", "received").is("dead_lettered_at", null)
     .or("next_attempt_at.is.null,next_attempt_at.lte." + new Date().toISOString())
     .order("received_at", { ascending: true }).limit(50);
@@ -299,7 +299,7 @@ Deno.serve(async (req: Request) => {
 
   // Reconcile sourcing payee transactions independently from marketplace order payments.
   const { data: staleSourcingPayments, error: staleSourcingError } = await db.from("sourcing_provider_payments")
-    .select("request_id").not("provider_transaction_id", "is", null)
+    .select("request_id").eq("provider_environment", providerEnvironment).not("provider_transaction_id", "is", null)
     .lt("updated_at", reconciliationCutoff).order("updated_at", { ascending: true }).limit(100);
   if (staleSourcingError) stats.failures.push("Sourcing provider reconciliation query failed.");
   const staleSourcingRequests = [...new Set((staleSourcingPayments ?? []).map((row: Record<string, unknown>) => String(row.request_id)))];
@@ -324,7 +324,7 @@ Deno.serve(async (req: Request) => {
     try {
       const { data: payment, error: paymentError } = await db.from("payments")
         .select("id,order_id,payer_id,payee_id,amount,currency,provider_metadata,provider_transaction_id")
-        .eq("id", operation.payment_id).maybeSingle();
+        .eq("id", operation.payment_id).eq("provider_environment", providerEnvironment).maybeSingle();
       if (paymentError || !payment?.provider_transaction_id || payment.order_id !== operation.order_id) {
         throw new Error("payment mapping unavailable or mismatched");
       }
