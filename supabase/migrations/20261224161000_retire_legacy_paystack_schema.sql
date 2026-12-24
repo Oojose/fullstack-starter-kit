@@ -34,7 +34,7 @@ where provider in ('paystack', 'none');
 insert into public.country_payment_methods
   (country, method, provider, currency, enabled, min_minor, max_minor)
 values
-  ('NG', 'bank_transfer', 'escrowpay', 'NGN', true, null, null)
+  ('NG', 'bank_transfer', 'escrowpay', 'NGN', false, null, null)
 on conflict (country, method, provider) do update
 set currency = excluded.currency,
     enabled = false,
