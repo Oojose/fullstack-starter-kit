@@ -1,4 +1,4 @@
-/** Shapes returned by the trust-layer database functions (support, disputes, jury, verification, wallet, tracking). Field names mirror the database. */
+/** Shapes returned by the trust-layer database functions (support, disputes, jury, verification, tracking). Field names mirror the database. */
 export type SupportCategory = "account_access" | "registration_verification" | "deposit_payment" | "withdrawal_payout" | "sourcing_request" | "seller_issue" | "transporter_issue" | "delivery_incident" | "fraud_suspicious" | "technical" | "privacy" | "general" | "transaction_dispute";
 export const SUPPORT_CATEGORIES: { value: SupportCategory; label: string }[] = [
   { value: "account_access", label: "Account access" }, { value: "registration_verification", label: "Registration or verification" },
