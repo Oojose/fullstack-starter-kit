@@ -14,6 +14,7 @@ function mapPayment(r: Record<string, unknown>): PaymentIntent {
     createdAt: String(r.created_at), settledAt: typeof r.settled_at === "string" ? r.settled_at : null,
     payeeRole: role, payerId: typeof r.payer_id === "string" ? r.payer_id : null,
     payeeId: typeof r.payee_id === "string" ? r.payee_id : null,
+    providerFeePayer: metadata.fee_payer === "payer" || metadata.fee_payer === "payee" ? metadata.fee_payer : null,
     providerStatus: typeof r.provider_last_status === "string" ? r.provider_last_status : null,
     providerSettlementStatus: typeof r.provider_settlement_status === "string" ? r.provider_settlement_status : null,
     providerFundedAmount: typeof r.provider_funded_amount === "number" ? r.provider_funded_amount : Number(r.provider_funded_amount ?? 0),
