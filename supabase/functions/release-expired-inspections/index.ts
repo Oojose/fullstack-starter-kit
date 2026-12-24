@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.0";
 import { isServiceRoleBearer } from "../_shared/requireServiceRole.ts";
-import { syncOrderProviderStatus, syncDeliveryFeePaidAt } from "../_shared/escrowpayFundingSync.ts";
+import { syncOrderProviderStatus, syncDeliveryFeePaidAt, isEscrowPayFundingHold } from "../_shared/escrowpayFundingSync.ts";
 import { getEscrowPayEnvironment } from "../_shared/escrowpayEnvironment.ts";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
@@ -74,7 +74,7 @@ Deno.serve(async (req: Request) => {
       .eq("id", event.id).eq("processing_status", "received").select("id").maybeSingle();
     if (claimError || !claim) continue; // Another worker already claimed this event.
     try {
-      const { data: payment, error: paymentLookupError } = await db.from("payments").select("id,order_id,amount,currency,provider_metadata")
+      const { data: payment, error: paymentLookupError } = await db.from("payments").select("id,order_id,amount,currency,status,provider_metadata")
         .eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment).eq("provider_transaction_id", event.provider_transaction_id).maybeSingle();
       if (paymentLookupError) throw new Error("Could not load the provider payment mapping.");
       if (!payment) {
@@ -131,8 +131,13 @@ Deno.serve(async (req: Request) => {
       const refunded = Number(tx.refunded_minor ?? tx.refunded_amount_minor ?? 0);
       const held = Number(tx.escrow_held_minor ?? tx.available_minor ?? funded - released - refunded);
       const status = String(tx.status ?? "").toLowerCase();
-      const hold = ["under_review","compliance_hold","administrative_hold","on_hold","held"].includes(status) ||
-        tx.compliance_hold === true || tx.administrative_hold === true || tx.hold_active === true;
+      const hold = isEscrowPayFundingHold({
+        paymentStatus: payment.status,
+        paymentMetadata: savedMetadata,
+        orderRiskState: order.risk_state,
+        providerStatus: status,
+        providerMetadata: { ...metadata, compliance_hold: tx.compliance_hold, administrative_hold: tx.administrative_hold, hold_active: tx.hold_active },
+      });
       const valid = [funded,released,refunded,held].every(Number.isSafeInteger) && funded >= 0 && released >= 0 && refunded >= 0 && held >= 0 && released + refunded + held === funded;
       if (!valid) throw new Error("provider balance fields inconsistent");
       const fullyReleased = funded > 0 && released === funded && refunded === 0;
@@ -216,7 +221,7 @@ Deno.serve(async (req: Request) => {
   // Scheduled backstop for payments whose webhook was delayed or lost.
   const reconciliationCutoff = new Date(Date.now() - 10 * 60 * 1000).toISOString();
   const { data: stalePayments, error: stalePaymentsError } = await db.from("payments")
-    .select("id,order_id,provider_transaction_id,amount,currency,updated_at,provider_metadata")
+    .select("id,order_id,provider_transaction_id,amount,currency,status,updated_at,provider_metadata")
     .eq("provider_name", "escrowpay").eq("provider_environment", providerEnvironment)
     .in("status", ["processing", "funding_review"]).not("provider_transaction_id", "is", null)
     .lt("updated_at", reconciliationCutoff).order("updated_at", { ascending: true }).limit(50);
@@ -323,7 +328,7 @@ Deno.serve(async (req: Request) => {
     stats.stuckOperationsChecked++;
     try {
       const { data: payment, error: paymentError } = await db.from("payments")
-        .select("id,order_id,payer_id,payee_id,amount,currency,provider_metadata,provider_transaction_id")
+        .select("id,order_id,payer_id,payee_id,amount,currency,status,provider_metadata,provider_transaction_id")
         .eq("id", operation.payment_id).eq("provider_environment", providerEnvironment).maybeSingle();
       if (paymentError || !payment?.provider_transaction_id || payment.order_id !== operation.order_id) {
         throw new Error("payment mapping unavailable or mismatched");
