@@ -65,7 +65,7 @@ export function TransporterPaymentPanel({
       {query.isLoading ? (
         <p className="text-[12.5px] text-body">Checking provider payment status…</p>
       ) : query.isError ? (
-        <p role="alert" className="text-[12.5px] text-danger">Transporter payment details could not be checked. No payout was initiated.</p>
+        <p role="alert" className="text-[12.5px] text-danger">Transporter payment details could not be checked. No payment was initiated.</p>
       ) : noFeeDue ? (
         <p className="text-[12.5px] text-body">No delivery fee is due for this order. No transporter payment is required.</p>
       ) : !isOnApp ? (
