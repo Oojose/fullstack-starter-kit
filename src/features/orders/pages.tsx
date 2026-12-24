@@ -269,7 +269,7 @@ export function OrderDetailPage() {
   const feeUnpaid = feeMinor > 0 && (feePaymentQuery.isLoading || feePaymentQuery.isError || !deliveryFeeSharesFunded({
     feeMinor, payer: data.feePayer ?? "seller_pays", buyerId: data.buyerId, sellerId: data.sellerId, deliveryAgentId: data.agentId ?? "",
     payments: deliveryFeeRows.map((payment) => ({
-      payerId: payment.payerId ?? "", payeeId: payment.payeeId ?? "", amount: payment.amount, payeeRole: payment.payeeRole,
+      payerId: payment.payerId ?? "", payeeId: payment.payeeId ?? "", providerFeePayer: payment.providerFeePayer, amount: payment.amount, payeeRole: payment.payeeRole,
       providerLastStatus: payment.providerStatus, status: payment.status,
     })),
   }));
