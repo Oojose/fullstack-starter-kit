@@ -49,7 +49,7 @@ jobs:
       - name: Pin EscrowPay to test environment
         run: supabase secrets set "ESCROWPAY_ENV=test" --project-ref "$PROJECT_ID" --yes
       - name: Deploy repository functions with config-driven JWT verification and prune removed functions
-        run: supabase functions deploy --project-ref "$PROJECT_ID" --use-api --prune --yes
+        run: supabase functions deploy --remote="$PROJECT_ID" --use-api --prune --yes
       - name: Pin browser CORS origin in Supabase
         run: supabase secrets set "ALLOWED_ORIGIN=$PRODUCTION_ORIGIN" --project-ref "$PROJECT_ID" --yes
       - name: Require the public Supabase key for unauthenticated-call probes
@@ -64,6 +64,6 @@ jobs:
         run: |
           mkdir -p /tmp/edge-deployed/supabase
           cp supabase/config.toml /tmp/edge-deployed/supabase/config.toml
-          supabase functions download --use-api --project-ref "$PROJECT_ID" --workdir /tmp/edge-deployed
+          supabase functions download --use-api --remote="$PROJECT_ID" --workdir /tmp/edge-deployed
       - name: Verify deployed function source exactly matches the approved main commit
         run: node scripts/verify-edge-function-parity.mjs supabase/functions /tmp/edge-deployed/supabase/functions
