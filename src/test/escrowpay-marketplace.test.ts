@@ -233,7 +233,7 @@ describe("EscrowPay marketplace payment migration", () => {
 
   it("uses strict payee-aware fee-payer reconciliation in the scheduled worker", () => {
     expect(fundingSync).toContain("buildOrderPaymentPlan");
-c    expect(scheduler).toContain("syncOrderProviderStatus");
+    expect(scheduler).toContain("syncOrderProviderStatus");
     expect(scheduler).toContain("syncDeliveryFeePaidAt");
     expect(scheduler).toContain("providerFeePayer: String(record(row.provider_metadata).fee_payer ?? \"\")");
     expect(fundingSync).toContain("if (rowsError || orderError) throw");
