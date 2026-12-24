@@ -1,4 +1,4 @@
-import { createClient } from "npm:@supabase/supabase-js@2.45.0";
+import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { handleWebhook } from "../_shared/escrowpayWebhook.ts";
 import { getEscrowPayEnvironment } from "../_shared/escrowpayEnvironment.ts";
 
